@@ -74,6 +74,7 @@ else
   ctx='framework.getCurrCtxtId()'
   run sel-apps "$sdk" preview eval 'framework.sendEventToMmui("system", "SelectApplications")' --json
   until_eval apps "$ctx" '"result": *"Applications"'
+  sleep 1  # a key sent the instant the context changes is lost: the new screen is not drawn yet
   run key-back "$sdk" preview key back --json; has '"ok": *true'
   until_eval back-home "$ctx" '"result": *"HomeScreen"'
   run sel-set "$sdk" preview eval 'framework.sendEventToMmui("system", "SelectSettings")' --json
