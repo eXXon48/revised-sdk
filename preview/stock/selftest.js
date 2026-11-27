@@ -75,4 +75,14 @@ assert.deepStrictEqual(M.appsdk({ serviceName: "svc", methodName: "m", params: {
 assert.strictEqual(M.appsdk({ serviceName: "svc", methodName: "m" }).msgType, "methodErrorResponse");
 assert.strictEqual(M.appsdk({ serviceName: "svc", methodName: "zz" }), null);
 console.log("app_module_hooks");
+
+M = model.create({}, [{ on: "fm/Boom", go: "system/Applications" }], { fm: { events: { Boom: function () { throw new Error("x"); } } } });
+M.show(HOME);
+r = M.event({ uiaId: "fm", eventId: "Boom" });
+assert.strictEqual(target(r.now[0]), "system/Applications");   // handler failure: no frames, route still applies
+console.log("handler_throw_is_contained");
+
+M = mk(); ev(M, "system", "SelectApplications");   // a reconnect reuses M: initGui shows the pushed top, not Home
+assert.strictEqual(target(M.initGui().now[0]), "system/Applications");
+console.log("initgui_after_push_shows_top");
 console.log("ok");

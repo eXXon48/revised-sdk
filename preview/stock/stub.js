@@ -38,14 +38,15 @@ var model = require("./model");
 var rules = [], state0 = {}, apps = {};
 var FIX = path.join(__dirname, "fixtures");
 fs.readdirSync(FIX).sort().forEach(function (f) {
-  if (!/.json$/.test(f)) return;
+  if (!/\.json$/.test(f)) return;
   var j = JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
   if (f === "state.json") state0 = j; else rules = rules.concat(j);
 });
 var APPS = path.join(__dirname, "apps");
 if (fs.existsSync(APPS)) fs.readdirSync(APPS).sort().forEach(function (f) {
-  if (/.js$/.test(f)) apps[f.replace(/.js$/, "")] = require(path.join(APPS, f));
+  if (/\.js$/.test(f)) apps[f.replace(/\.js$/, "")] = require(path.join(APPS, f));
 });
+// one model for the life of the stub: a GUI reconnect keeps the screen and the state
 var M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps);
 
 var mmui = null, seq = 0, ctxSeq = 100;
@@ -71,7 +72,7 @@ function play(r) {
 }
 
 ws.listen(2700, "ihu-guiifm-protocol", function (c) {
-  mmui = c; seq = 0; M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps); log("open", "mmui", null);
+  mmui = c; seq = 0; log("open", "mmui", null);
   c.on("msg", function (o) {
     log("in", "mmui", o);
     if (o.msgType !== "event") return;

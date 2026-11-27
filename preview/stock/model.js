@@ -78,8 +78,9 @@ function create(state, rules, apps) {
   M.event = function (o) {
     var out = { now: [], later: [] }, app = apps[o.uiaId], h = app && app.events && app.events[o.eventId], res = null;
     if (h) {
-      res = h(state, payloadOf(o)) || {};
-      out.now = out.now.concat(res.frames || []);
+      try { res = h(state, payloadOf(o)) || {}; }
+      catch (e) { console.log("[preview] event handler failed: " + o.uiaId + "/" + o.eventId + ": " + String(e.message || e)); res = null; }
+      if (res) out.now = out.now.concat(res.frames || []);
     }
     if (res && res.go) go(res.go, false, out); else route(o, out);
     out.now = out.now.concat(after(o.eventId));
