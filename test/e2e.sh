@@ -5,7 +5,7 @@
 # (it passes --accept-opera-license to `preview up`).
 # Usage: REVISED_SDK=/path/to/revised-sdk sh test/e2e.sh   (default: revised-sdk on PATH)
 # Stock leg (`preview up --stock`): set REVISED_BASELINE to an extracted stock rootfs (POSIX file
-# system); its screenshots home.png, ent.png, list.png, skin-home.png go to REVISED_SHOTS (default: a temp dir
+# system); its screenshots home.png, settings.png, ent.png, list.png, skin-home.png go to REVISED_SHOTS (default: a temp dir
 # that is removed). REVISED_ENGINE = the engine binary used to inspect the container (podman).
 sdk=${REVISED_SDK:-revised-sdk}
 tmp=$(mktemp -d) || exit 2
@@ -69,6 +69,21 @@ else
   step=stock-fresh-copy; "$engine" exec revised-sdk-preview test ! -e /jci/gui/left-by-last-run || exit 1
   run stock-home "$sdk" preview eval 'framework.getCurrCtxtId()' --json; has '"result": *"HomeScreen"'
   run shot-home "$sdk" preview shot home.png --json; has '"ok": *true'
+  # navigation: the GUI's own events (a Home tile select, a settings tab click) go through the stub
+  # routes; `key back` is the knob Back key, `key home` the status-bar Home button
+  ctx='framework.getCurrCtxtId()'
+  run sel-apps "$sdk" preview eval 'framework.sendEventToMmui("system", "SelectApplications")' --json
+  until_eval apps "$ctx" '"result": *"Applications"'
+  run key-back "$sdk" preview key back --json; has '"ok": *true'
+  until_eval back-home "$ctx" '"result": *"HomeScreen"'
+  run sel-set "$sdk" preview eval 'framework.sendEventToMmui("system", "SelectSettings")' --json
+  until_eval set "$ctx" '"result": *"DisplayTab"'
+  sleep 2
+  run shot-set "$sdk" preview shot settings.png --json; has '"ok": *true'
+  run tab-clock "$sdk" preview eval 'framework.sendEventToMmui("common", "Global.IntentSettingsTab", {payload: {settingsTab: "Clock"}})' --json
+  until_eval clock "$ctx" '"result": *"ClockTab"'
+  run key-home "$sdk" preview key home --json; has '"ok": *true'
+  until_eval home-again "$ctx" '"result": *"HomeScreen"'
   run ctx-ent "$sdk" preview ctx system Entertainment --json; has '"ok": *true'
   until_eval ent 'framework.getCurrCtxtId()' '"result": *"Entertainment"'
   sleep 2
@@ -80,7 +95,7 @@ else
   step=ctx-bad-id
   out=$("$sdk" preview ctx fmradio ../x --json) && { echo "$out" >&2; exit 1; }
   has 'letters, digits or _'
-  cp home.png ent.png list.png "$shots"/ || exit 1
+  cp home.png settings.png ent.png list.png "$shots"/ || exit 1
   # the skin template against the real stock files: its diff applies, and preview installs both changes
   cd "$tmp/e2e-skin" || exit 2
   run skin-baseline "$sdk" baseline check "$REVISED_BASELINE" --json; has '"ok": *true'

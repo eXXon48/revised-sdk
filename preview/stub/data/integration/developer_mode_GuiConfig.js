@@ -54,7 +54,7 @@
         try { ws.send(JSON.stringify({ control: "env", action: "ua", value: navigator.userAgent, ts: Date.now() })); } catch (e) {}
       };
       // remote knob: daemon relays a bare keyCode line ("77") from its ctl FIFO;
-      // replay it as a keydown so controls.js handles it like the real knob.
+      // replay it as a key press so controls.js handles it like the real knob.
       ws.onmessage = function (m) {
         if (m.data === "open") { if (window.RevisedHMI) window.RevisedHMI.open(STORE_KEY); return; }   // "open" = show the store without the Apps menu
         // DEV ONLY: "js:<code>" evals in the page, result goes back to the daemon log.
@@ -99,12 +99,23 @@
     return t.tagName + "." + t.className;
   };
   // Generic Event + keyCode expando: Presto-safe (no KeyboardEvent ctor / initKeyEvent needed).
+  // A press is keydown then keyup: the stock Multicontroller acts on the keyup (Enter selects,
+  // Backspace sends Global.GoBack).
   function synthKey(k) {
     try {
-      var e = document.createEvent("Events");
-      e.initEvent("keydown", true, true);
-      e.keyCode = k; e.which = k;
-      (document.activeElement || document.body).dispatchEvent(e);
+      // the stock GUI has no key for Home: its status-bar Home button sends Global.IntentHome
+      if (k === 72 && !window.__sim && window.framework && framework.sendEventToMmui) {
+        framework.sendEventToMmui("common", "Global.IntentHome");
+        logMsg("remote key home");
+        return;
+      }
+      var t = document.activeElement || document.body, i, e, types = ["keydown", "keyup"];
+      for (i = 0; i < 2; i++) {
+        e = document.createEvent("Events");
+        e.initEvent(types[i], true, true);
+        e.keyCode = k; e.which = k;
+        t.dispatchEvent(e);
+      }
       logMsg("remote key " + k);
     } catch (err) { logMsg("remote key failed: " + err); }
   }

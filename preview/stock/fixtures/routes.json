@@ -1,0 +1,15 @@
+[
+  { "on": "system/SelectApplications", "go": "system/Applications" },
+  { "on": "system/SelectCommunication", "go": "system/Communication" },
+  { "on": "system/SelectEntertainment", "go": "system/Entertainment" },
+  { "on": "system/SelectNavigation", "go": null },
+  { "on": "system/SelectSettings", "go": "syssettings/DisplayTab" },
+  { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Display" }, "go": "syssettings/DisplayTab", "replace": true },
+  { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Clock" }, "go": "syssettings/ClockTab", "replace": true },
+  { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Devices" }, "go": "syssettings/DevicesTab", "replace": true },
+  { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "System" }, "go": "syssettings/SystemTab", "replace": true },
+  { "on": "common/Global.IntentSettingsTab", "go": null },
+  { "on": "syssettings/SelectAbout", "go": "syssettings/About" },
+  { "on": "common/Global.GoBack", "go": "back" },
+  { "on": "common/Global.IntentHome", "go": "home" }
+]

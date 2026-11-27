@@ -8,11 +8,20 @@
 // A "dbapi" rule answers a GUI method call with a methodResponse that carries the request's
 // api, methodName and reqId and the rule's params.
 //
+// Navigation rules route a GUI event to a screen, the way the native side does on the unit:
+//   { "on": "<uiaId>/<eventId>", "payload": {...}?, "go": "<uiaId>/<ctxtId>" | "back" | "home" | null,
+//     "replace": true? }
+// "payload" (optional) must match fields of the event's params.payload. The first matching rule
+// wins. A screen change pushes the current screen on a stack, or replaces the top of the stack
+// with "replace" (settings tabs); "back" pops it (nothing on an empty stack); "home" clears it
+// and shows system/HomeScreen.
+// "go": null marks an event as known but not emulated: the GUI stays where it is.
+//
 // ctxtChg, focusStack and transition frames end with one extra character, the sequence counter
 // the GUI reads: a ctxtChg starts a new value, the focusStack and transition after it reuse it.
 //
 // Control (127.0.0.1:8761):
-//   POST /ctx/<uiaId>/<ctxtId>   switch screens (ctxtChg + focusStack + transition)
+//   POST /ctx/<uiaId>/<ctxtId>   switch screens (ctxtChg + focusStack + transition), Back returns
 //   POST /send                   body = one MMUI frame or an array of frames
 // Every frame in and out is one JSON line in $STUB_LOG (default /tmp/preview-stub.log).
 var fs = require("fs"), path = require("path"), http = require("http"), ws = require("./ws");
@@ -26,6 +35,7 @@ fs.readdirSync(FIX).sort().forEach(function (f) {
 });
 
 var mmui = null, seq = 0, ctxSeq = 100;
+var HOME = "system/HomeScreen", cur = null, stack = [];   // shown screen "<uiaId>/<ctxtId>" and the Back stack
 var SEQUENCED = { ctxtChg: 1, focusStack: 1, transition: 1 };
 
 function sendMmui(m) {
@@ -34,6 +44,7 @@ function sendMmui(m) {
     seq = seq % 250 + 1;
     if (m.contextSeq === undefined) m.contextSeq = ++ctxSeq;
     if (m.params === undefined) m.params = {};
+    cur = m.uiaId + "/" + m.ctxtId;
   }
   var s = JSON.stringify(m);
   if (SEQUENCED[m.msgType]) s += String.fromCharCode(seq);
@@ -47,9 +58,46 @@ function fire(trigger) {
   });
 }
 
+// Show a screen: the three-frame set, then the screen's "ctx:" data rules once its template is up.
+function show(target) {
+  var p = target.split("/");
+  sendMmui({ msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] });
+  sendMmui({ msgType: "focusStack", appIdList: p[0] === "system" ? [{ id: "system" }] : [{ id: p[0] }, { id: "system" }] });
+  sendMmui({ msgType: "transition", enabled: false });
+  setTimeout(function () { fire("ctx:" + target); }, 1500);
+}
+
+function go(target, replace) {
+  if (!replace && cur) stack.push(cur);
+  show(target);
+}
+
+// params arrive as an object or as a JSON string
+function payloadOf(o) {
+  var p = o.params;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = null; } }
+  return (p && p.payload) || {};
+}
+
+function route(o) {
+  var key = o.uiaId + "/" + o.eventId, pl = payloadOf(o), i, r, k, ok;
+  for (i = 0; i < rules.length; i++) {
+    r = rules[i];
+    if (r.on !== key) continue;
+    ok = true;
+    for (k in r.payload || {}) if (pl[k] !== r.payload[k]) ok = false;
+    if (!ok) continue;
+    if (r.go === null) console.log("[preview] not emulated: " + key + (Object.keys(pl).length ? " " + JSON.stringify(pl) : ""));
+    else if (r.go === "home") { stack = []; show(HOME); }
+    else if (r.go === "back") { if (stack.length) show(stack.pop()); }   // Back on Home does nothing
+    else go(r.go, r.replace);
+    return;
+  }
+}
+
 ws.listen(2700, "ihu-guiifm-protocol", function (c) {
-  mmui = c; seq = 0; log("open", "mmui", null);
-  c.on("msg", function (o) { log("in", "mmui", o); if (o.msgType === "event") fire(o.eventId); });
+  mmui = c; seq = 0; cur = null; stack = []; log("open", "mmui", null);
+  c.on("msg", function (o) { log("in", "mmui", o); if (o.msgType === "event") { fire(o.eventId); route(o); } });
   c.on("raw", function (s) { log("in-raw", "mmui", s); });
   c.on("close", function () { log("close", "mmui", null); if (mmui === c) mmui = null; });
   fire("connect");
@@ -80,10 +128,7 @@ http.createServer(function (req, res) {
     var m = req.url.match(/^\/ctx\/(\w+)\/(\w+)$/);
     try {
       if (m) {
-        sendMmui({ msgType: "ctxtChg", uiaId: m[1], ctxtId: m[2] });
-        sendMmui({ msgType: "focusStack", appIdList: [{ id: m[1] }, { id: "system" }] });
-        sendMmui({ msgType: "transition", enabled: false });
-        setTimeout(function () { fire("ctx:" + m[1] + "/" + m[2]); }, 1500);
+        go(m[1] + "/" + m[2]);
       } else if (req.url === "/send") {
         [].concat(JSON.parse(body)).forEach(sendMmui);
       } else { res.writeHead(404); return res.end(); }
