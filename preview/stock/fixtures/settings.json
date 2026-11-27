@@ -8,10 +8,12 @@
     { "msgType": "msg", "msgId": "GPSSync", "uiaId": "syssettings", "params": { "payload": { "enableGpsSync": "On" } } },
     { "msgType": "msg", "msgId": "TimeFormat", "uiaId": "syssettings", "params": { "payload": { "timeFormat": "hrs24" } } }
   ] },
-  { "after": "ctx:syssettings/DevicesTab", "send": [
+  { "after": "SelectSettings", "send": [
     { "msgType": "msg", "msgId": "AndroidAutoAvailable", "uiaId": "syssettings", "params": { "payload": { "enable": "On" } } },
+    { "msgType": "msg", "msgId": "AndroidAutoConnection", "uiaId": "syssettings", "params": { "payload": { "enable": "On" } } },
     { "msgType": "msg", "msgId": "AndroidAutoSettings", "uiaId": "syssettings", "params": { "payload": { "enable": "On" } } },
     { "msgType": "msg", "msgId": "AppleCarPlayAvailable", "uiaId": "syssettings", "params": { "payload": { "enable": "On" } } },
+    { "msgType": "msg", "msgId": "AppleCarPlayConnection", "uiaId": "syssettings", "params": { "payload": { "enable": "On" } } },
     { "msgType": "msg", "msgId": "AppleCarPlaySettings", "uiaId": "syssettings", "params": { "payload": { "enable": "Off" } } }
   ] },
   { "after": "ctx:syssettings/SystemTab", "send": [
