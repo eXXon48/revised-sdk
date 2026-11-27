@@ -1,1 +1,8 @@
-{ "vehicle": {}, "system": {}, "fmradio": {}, "amradio": {}, "usbaudio": {}, "syssettings": {} }
+{
+  "vehicle": { "evData": "Old", "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
+  "system": {
+    "sources": ["FMRadio", "AMRadio", "USB_A"], "activeSource": "FMRadio", "clock": 1767268800,
+    "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
+  },
+  "fmradio": {}, "amradio": {}, "usbaudio": {}, "syssettings": {}
+}

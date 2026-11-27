@@ -85,4 +85,40 @@ console.log("handler_throw_is_contained");
 M = mk(); ev(M, "system", "SelectApplications");   // a reconnect reuses M: initGui shows the pushed top, not Home
 assert.strictEqual(target(M.initGui().now[0]), "system/Applications");
 console.log("initgui_after_push_shows_top");
+
+// real fixtures + system app module
+var fs = require("fs"), path = require("path");
+function fix(f) { return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8")); }
+function real() {
+  var Mr = model.create(fix("state.json"), fix("routes.json").concat(fix("settings.json"), fix("nav.json")), { system: require("./apps/system") });
+  Mr.show(HOME); return Mr;
+}
+function ids(frames) { return frames.map(function (f) { return f.msgId + ":" + JSON.stringify(f.params.payload); }).join("|"); }
+
+M = real();
+var later = M.show("system/Entertainment").later, txt = ids(later);
+assert.ok(/StatusMenu:.*"appName":"fmradio"/.test(txt) && /StatusMenu:.*"appName":"amradio"/.test(txt) && /StatusMenuUSBAudio:.*"usbAB":"USB_A"/.test(txt));
+console.log("entertainment_enables_fm_am_usb");
+
+later = M.show("system/Applications").later;
+assert.strictEqual(later[0].msgId, "VehicleConfigData");
+assert.strictEqual(later[0].params.payload.evData, fix("state.json").vehicle.evData);
+assert.ok(/"appName":"ecoenergy"/.test(ids(later)));
+console.log("applications_full_list");
+
+M = real();
+assert.strictEqual(target(ev(M, "system", "SelectEntertainment").now[0]), "fmradio/NowPlaying");
+ev(M, "common", "Global.IntentHome"); ev(M, "system", "SelectUSBA"); ev(M, "common", "Global.IntentHome");
+assert.strictEqual(target(ev(M, "system", "SelectEntertainment").now[0]), "usbaudio/NowPlaying");
+console.log("entertainment_resumes_source");
+
+assert.strictEqual(target(ev(M, "system", "SelectEntertainmentMenu").now[0]), "system/Entertainment");
+console.log("entertainment_menu_lists_sources");
+
+M = real(); r = M.jump("netmgmt/NetworkOptionsOffAP");
+assert.strictEqual(target(r.now[0]), "syssettings/DevicesTab");
+assert.ok(r.later.some(function (f) { return f.msgType === "ctxtChg" && target(f) === "netmgmt/NetworkOptionsOffAP"; }));
+assert.strictEqual(M.top(), "netmgmt/NetworkOptionsOffAP");
+assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), "syssettings/DevicesTab");
+console.log("cold_jump_warms_parent");
 console.log("ok");

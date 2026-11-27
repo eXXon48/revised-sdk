@@ -70,8 +70,19 @@ function create(state, rules, apps) {
 
   M.top = function () { return cur; };
   M.show = function (target) { var out = { now: [], later: [] }; show(target, out); return out; };
-  // Show a screen directly, as a route push does. Apps may add set-up steps here later.
-  M.jump = function (target) { var out = { now: [], later: [] }; go(target, false, out); return out; };
+  // Show a screen directly, as a route push does. Some templates (state.system.parents) only load
+  // on the car after their parent screen has loaded the shared list control: show the parent first and
+  // the target once the parent is up, with the parent on the Back stack.
+  M.jump = function (target) {
+    var out = { now: [], later: [] }, parents = (state.system && state.system.parents) || {}, par = parents[target.split("/")[0]], tail;
+    if (par && cur !== par) {
+      go(par, false, out);
+      tail = { now: [], later: [] };
+      go(target, false, tail);
+      out.later = out.later.concat(tail.now, tail.later);
+    } else go(target, false, out);
+    return out;
+  };
   M.initGui = function () { return M.show(cur || HOME); };
   M.connect = function () { return { now: after("connect"), later: [] }; };
 
