@@ -3,17 +3,20 @@
 // Contract ids (names only), read from the stock fmradio and amradio apps:
 //   <band>  RadioTunerStatus       payload.radioTunerStatus { freq, stationName, operationMode, picode }
 //   fmradio StationListStatusInfo  payload { StationListStatus: "AVAILABLE" }   makes the GUI request the list
-//   dbapi   radio/FmStationList    { eCode, count, totalCount, stationList }     AM has no list request
+//   dbapi   radio/FmStationList    { eCode, count, totalCount, stationList }  frequency in MHz     AM has no list request
 //   events  TuneUp, TuneDown                payload { stepCount }               tuner dial and step buttons
 //   events  ForcedSeekNextStart, ForcedSeekPreviousStart                        seek buttons (the Stop events need no answer)
 //   events  SelectStationName               payload { FMStationData { FMFrequency } }    FM list item
 //   events  SelectFavoritesStation          payload { radioData { frequency } }          preset button
 // operationMode NORMAL_MODE is the settled state; the SEEK_* modes only describe a seek in flight.
 
+// State holds kHz for both bands; the GUI reads FM in MHz (88.1) and AM in kHz (1000).
+function unit(band) { return band === "fmradio" ? 1000 : 1; }
+
 function status(band, s) {
   var r = s[band], st = r.stations.filter(function (x) { return x.frequency === r.freq; })[0];
   return { msgType: "msg", msgId: "RadioTunerStatus", uiaId: band, params: { payload: { radioTunerStatus: {
-    freq: r.freq, stationName: st ? st.stationName : "", operationMode: "NORMAL_MODE", picode: st ? st.piCode : 0 } } } };
+    freq: r.freq / unit(band), stationName: st ? st.stationName : "", operationMode: "NORMAL_MODE", picode: st ? st.piCode : 0 } } } };
 }
 
 // the tuner steps in kHz: FM by region, AM fixed
@@ -42,7 +45,7 @@ function radio(band) {
       TuneUp: stepper(1), TuneDown: stepper(-1),
       ForcedSeekNextStart: seeker(1), ForcedSeekPreviousStart: seeker(-1),
       SelectFavoritesStation: function (s, p) {
-        if (p.radioData && p.radioData.frequency !== undefined) s[band].freq = p.radioData.frequency;
+        if (p.radioData && p.radioData.frequency !== undefined) s[band].freq = Math.round(p.radioData.frequency * unit(band));
         return reply(s);
       }
     }
@@ -52,11 +55,13 @@ function radio(band) {
       return [{ msgType: "msg", msgId: "StationListStatusInfo", uiaId: band, params: { payload: { StationListStatus: "AVAILABLE" } } }];
     };
     m.events.SelectStationName = function (s, p) {
-      if (p.FMStationData) s[band].freq = p.FMStationData.FMFrequency;
+      if (p.FMStationData) s[band].freq = Math.round(p.FMStationData.FMFrequency * 1000);
       return reply(s);
     };
     m.dbapi = { "radio/FmStationList": function (s) {
-      return { eCode: 0, count: s.fmradio.stations.length, totalCount: s.fmradio.stations.length, stationList: s.fmradio.stations };
+      return { eCode: 0, count: s.fmradio.stations.length, totalCount: s.fmradio.stations.length, stationList: s.fmradio.stations.map(function (x) {
+        return { stationName: x.stationName, frequency: x.frequency / 1000, genre: x.genre, piCode: x.piCode };
+      }) };
     } };
   }
   return m;

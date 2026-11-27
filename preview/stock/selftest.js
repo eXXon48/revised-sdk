@@ -130,7 +130,7 @@ function stat(frames) {
 }
 function tune(M, uia, dir, n) { return ev(M, uia, dir, { payload: { stepCount: n || 1 } }); }
 M = real(); r = M.show("fmradio/NowPlaying");
-assert.strictEqual(stat(r.later).freq, 88100);
+assert.strictEqual(stat(r.later).freq, 88.1);
 assert.strictEqual(stat(r.later).operationMode, "NORMAL_MODE");
 console.log("fm_nowplaying_status");
 
@@ -139,23 +139,23 @@ assert.ok(r.some(function (f) { return f.msgId === "StationListStatusInfo"; }));
 var list = M.dbapi({ api: "radio", methodName: "FmStationList", params: {} });
 assert.strictEqual(list.count, 6);
 r = ev(M, "fmradio", "SelectStationName", { payload: { FMStationName: "x", FMStationData: { FMFrequency: list.stationList[2].frequency, FMPiCode: 3 } } });
-assert.strictEqual(stat(r.now).freq, 94700);
-assert.strictEqual(M.dbapi({ api: "radio", methodName: "FmStationList" }).stationList[2].frequency, 94700);
+assert.strictEqual(stat(r.now).freq, 94.7);
+assert.strictEqual(M.dbapi({ api: "radio", methodName: "FmStationList" }).stationList[2].frequency, 94.7);
 console.log("select_station_tunes");
 
 M = real(); M.show("fmradio/NowPlaying");
 r = ev(M, "fmradio", "ForcedSeekNextStart");
-assert.strictEqual(stat(r.now).freq, 91400);
+assert.strictEqual(stat(r.now).freq, 91.4);
 for (var i = 0; i < 4; i++) ev(M, "fmradio", "ForcedSeekNextStart");
-assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekNextStart").now).freq, 88100);   // last -> first
-assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekPreviousStart").now).freq, 105500);   // first -> last
+assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekNextStart").now).freq, 88.1);   // last -> first
+assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekPreviousStart").now).freq, 105.5);   // first -> last
 console.log("seek_wraps");
 
 M = real(); M.show("fmradio/NowPlaying");
-assert.strictEqual(stat(tune(M, "fmradio", "TuneUp", 3).now).freq, 88400);   // EU step 100
+assert.strictEqual(stat(tune(M, "fmradio", "TuneUp", 3).now).freq, 88.4);   // EU step 100
 M = model.create(Object.assign(fix("state.json"), { fmradio: Object.assign(fix("state.json").fmradio, { freq: 107900 }) }), [], APPS);
-assert.strictEqual(stat(tune(M, "fmradio", "TuneUp").now).freq, 87500);   // max -> min
-assert.strictEqual(stat(tune(M, "fmradio", "TuneDown").now).freq, 107900);   // min -> max
+assert.strictEqual(stat(tune(M, "fmradio", "TuneUp").now).freq, 87.5);   // max -> min
+assert.strictEqual(stat(tune(M, "fmradio", "TuneDown").now).freq, 107.9);   // min -> max
 console.log("tune_wraps");
 
 M = real();
