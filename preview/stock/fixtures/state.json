@@ -1,8 +1,28 @@
 {
-  "vehicle": { "evData": "Old", "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
+  "vehicle": { "region": "EU", "evData": "Old", "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A"], "activeSource": "FMRadio", "clock": 1767268800,
     "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
   },
-  "fmradio": {}, "amradio": {}, "usbaudio": {}, "syssettings": {}
+  "fmradio": {
+    "freq": 88100, "min": 87500, "max": 107900,
+    "stations": [
+      { "stationName": "Harbor FM", "frequency": 88100, "genre": "None", "piCode": 1 },
+      { "stationName": "Northline Radio", "frequency": 91400, "genre": "None", "piCode": 2 },
+      { "stationName": "Coastal Jazz", "frequency": 94700, "genre": "None", "piCode": 3 },
+      { "stationName": "Metro Talk", "frequency": 97300, "genre": "None", "piCode": 4 },
+      { "stationName": "Valley Classics", "frequency": 101900, "genre": "None", "piCode": 5 },
+      { "stationName": "Signal 105", "frequency": 105500, "genre": "None", "piCode": 6 }
+    ]
+  },
+  "amradio": {
+    "freq": 1000, "min": 530, "max": 1710, "step": 10,
+    "stations": [
+      { "stationName": "Old Town AM", "frequency": 630, "genre": "None", "piCode": 11 },
+      { "stationName": "Farm Report", "frequency": 900, "genre": "None", "piCode": 12 },
+      { "stationName": "Night Owl", "frequency": 1000, "genre": "None", "piCode": 13 },
+      { "stationName": "Sports 1450", "frequency": 1450, "genre": "None", "piCode": 14 }
+    ]
+  },
+  "usbaudio": {}, "syssettings": {}
 }

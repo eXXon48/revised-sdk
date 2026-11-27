@@ -10,7 +10,7 @@
 //
 // The state and route logic lives in model.js (tested by selftest.js); this file only wires the
 // sockets. fixtures/state.json is the model's initial state (not a rule file), apps/*.js are
-// optional app modules keyed by uiaId.
+// optional app modules keyed by uiaId (a file exporting { apps: { <uiaId>: module } } holds several).
 //
 // Navigation rules route a GUI event to a screen, the way the native side does on the unit:
 //   { "on": "<uiaId>/<eventId>", "payload": {...}?, "go": "<uiaId>/<ctxtId>" | "back" | "home" | null,
@@ -44,7 +44,10 @@ fs.readdirSync(FIX).sort().forEach(function (f) {
 });
 var APPS = path.join(__dirname, "apps");
 if (fs.existsSync(APPS)) fs.readdirSync(APPS).sort().forEach(function (f) {
-  if (/\.js$/.test(f)) apps[f.replace(/\.js$/, "")] = require(path.join(APPS, f));
+  if (!/\.js$/.test(f)) return;
+  var m = require(path.join(APPS, f));
+  if (m.apps) for (var u in m.apps) apps[u] = m.apps[u];   // one file may hold several apps
+  else apps[f.replace(/\.js$/, "")] = m;
 });
 // one model for the life of the stub: a GUI reconnect keeps the screen and the state
 var M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps);

@@ -89,8 +89,9 @@ console.log("initgui_after_push_shows_top");
 // real fixtures + system app module
 var fs = require("fs"), path = require("path");
 function fix(f) { return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8")); }
+var APPS = { system: require("./apps/system"), fmradio: require("./apps/radio").apps.fmradio, amradio: require("./apps/radio").apps.amradio };
 function real() {
-  var Mr = model.create(fix("state.json"), fix("routes.json").concat(fix("settings.json"), fix("nav.json")), { system: require("./apps/system") });
+  var Mr = model.create(fix("state.json"), fix("routes.json").concat(fix("settings.json")), APPS);
   Mr.show(HOME); return Mr;
 }
 function ids(frames) { return frames.map(function (f) { return f.msgId + ":" + JSON.stringify(f.params.payload); }).join("|"); }
@@ -121,4 +122,49 @@ assert.ok(r.later.some(function (f) { return f.msgType === "ctxtChg" && target(f
 assert.strictEqual(M.top(), "netmgmt/NetworkOptionsOffAP");
 assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), "syssettings/DevicesTab");
 console.log("cold_jump_warms_parent");
+
+// radio: FM and AM share handlers
+function stat(frames) {
+  var f = frames.filter(function (x) { return x.msgId === "RadioTunerStatus"; })[0];
+  return f && f.params.payload.radioTunerStatus;
+}
+function tune(M, uia, dir, n) { return ev(M, uia, dir, { payload: { stepCount: n || 1 } }); }
+M = real(); r = M.show("fmradio/NowPlaying");
+assert.strictEqual(stat(r.later).freq, 88100);
+assert.strictEqual(stat(r.later).operationMode, "NORMAL_MODE");
+console.log("fm_nowplaying_status");
+
+M = real(); r = M.show("fmradio/StationList").later;
+assert.ok(r.some(function (f) { return f.msgId === "StationListStatusInfo"; }));
+var list = M.dbapi({ api: "radio", methodName: "FmStationList", params: {} });
+assert.strictEqual(list.count, 6);
+r = ev(M, "fmradio", "SelectStationName", { payload: { FMStationName: "x", FMStationData: { FMFrequency: list.stationList[2].frequency, FMPiCode: 3 } } });
+assert.strictEqual(stat(r.now).freq, 94700);
+assert.strictEqual(M.dbapi({ api: "radio", methodName: "FmStationList" }).stationList[2].frequency, 94700);
+console.log("select_station_tunes");
+
+M = real(); M.show("fmradio/NowPlaying");
+r = ev(M, "fmradio", "ForcedSeekNextStart");
+assert.strictEqual(stat(r.now).freq, 91400);
+for (var i = 0; i < 4; i++) ev(M, "fmradio", "ForcedSeekNextStart");
+assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekNextStart").now).freq, 88100);   // last -> first
+assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekPreviousStart").now).freq, 105500);   // first -> last
+console.log("seek_wraps");
+
+M = real(); M.show("fmradio/NowPlaying");
+assert.strictEqual(stat(tune(M, "fmradio", "TuneUp", 3).now).freq, 88400);   // EU step 100
+M = model.create(Object.assign(fix("state.json"), { fmradio: Object.assign(fix("state.json").fmradio, { freq: 107900 }) }), [], APPS);
+assert.strictEqual(stat(tune(M, "fmradio", "TuneUp").now).freq, 87500);   // max -> min
+assert.strictEqual(stat(tune(M, "fmradio", "TuneDown").now).freq, 107900);   // min -> max
+console.log("tune_wraps");
+
+M = real();
+assert.strictEqual(stat(M.show("amradio/NowPlaying").later).freq, 1000);
+assert.strictEqual(stat(tune(M, "amradio", "TuneUp", 2).now).freq, 1020);
+assert.strictEqual(stat(ev(M, "amradio", "ForcedSeekNextStart").now).freq, 1450);
+assert.strictEqual(stat(ev(M, "amradio", "ForcedSeekNextStart").now).freq, 630);   // last -> first
+M = model.create(Object.assign(fix("state.json"), { amradio: Object.assign(fix("state.json").amradio, { freq: 1710 }) }), [], APPS);
+assert.strictEqual(stat(tune(M, "amradio", "TuneUp").now).freq, 530);   // max -> min
+assert.strictEqual(M.dbapi({ api: "radio", methodName: "AmStationList" }), null);
+console.log("am_same_handlers");
 console.log("ok");
