@@ -8,6 +8,10 @@
 // A "dbapi" rule answers a GUI method call with a methodResponse that carries the request's
 // api, methodName and reqId and the rule's params.
 //
+// The state and route logic lives in model.js (tested by selftest.js); this file only wires the
+// sockets. fixtures/state.json is the model's initial state (not a rule file), apps/*.js are
+// optional app modules keyed by uiaId.
+//
 // Navigation rules route a GUI event to a screen, the way the native side does on the unit:
 //   { "on": "<uiaId>/<eventId>", "payload": {...}?, "go": "<uiaId>/<ctxtId>" | "back" | "home" | null,
 //     "replace": true? }
@@ -16,6 +20,8 @@
 // with "replace" (settings tabs); "back" pops it (nothing on an empty stack); "home" clears it
 // and shows system/HomeScreen.
 // "go": null marks an event as known but not emulated: the GUI stays where it is.
+//
+// The GUI's Global.InitGui event shows the current screen again (Home when there is none).
 //
 // ctxtChg, focusStack and transition frames end with one extra character, the sequence counter
 // the GUI reads: a ctxtChg starts a new value, the focusStack and transition after it reuse it.
@@ -28,14 +34,21 @@ var fs = require("fs"), path = require("path"), http = require("http"), ws = req
 var LOG = fs.createWriteStream(process.env.STUB_LOG || "/tmp/preview-stub.log", { flags: "w" });
 function log(dir, sock, o) { LOG.write(JSON.stringify({ t: Date.now(), dir: dir, sock: sock, m: o }) + "\n"); }
 
-var rules = [];
+var model = require("./model");
+var rules = [], state0 = {}, apps = {};
 var FIX = path.join(__dirname, "fixtures");
 fs.readdirSync(FIX).sort().forEach(function (f) {
-  if (/\.json$/.test(f)) rules = rules.concat(JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8")));
+  if (!/.json$/.test(f)) return;
+  var j = JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
+  if (f === "state.json") state0 = j; else rules = rules.concat(j);
 });
+var APPS = path.join(__dirname, "apps");
+if (fs.existsSync(APPS)) fs.readdirSync(APPS).sort().forEach(function (f) {
+  if (/.js$/.test(f)) apps[f.replace(/.js$/, "")] = require(path.join(APPS, f));
+});
+var M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps);
 
 var mmui = null, seq = 0, ctxSeq = 100;
-var HOME = "system/HomeScreen", cur = null, stack = [];   // shown screen "<uiaId>/<ctxtId>" and the Back stack
 var SEQUENCED = { ctxtChg: 1, focusStack: 1, transition: 1 };
 
 function sendMmui(m) {
@@ -44,7 +57,6 @@ function sendMmui(m) {
     seq = seq % 250 + 1;
     if (m.contextSeq === undefined) m.contextSeq = ++ctxSeq;
     if (m.params === undefined) m.params = {};
-    cur = m.uiaId + "/" + m.ctxtId;
   }
   var s = JSON.stringify(m);
   if (SEQUENCED[m.msgType]) s += String.fromCharCode(seq);
@@ -52,55 +64,22 @@ function sendMmui(m) {
   mmui.send(s);
 }
 
-function fire(trigger) {
-  rules.forEach(function (r) {
-    if (r.after === trigger) r.send.forEach(function (m) { sendMmui(JSON.parse(JSON.stringify(m))); });
-  });
-}
-
-// Show a screen: the three-frame set, then the screen's "ctx:" data rules once its template is up.
-function show(target) {
-  var p = target.split("/");
-  sendMmui({ msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] });
-  sendMmui({ msgType: "focusStack", appIdList: p[0] === "system" ? [{ id: "system" }] : [{ id: p[0] }, { id: "system" }] });
-  sendMmui({ msgType: "transition", enabled: false });
-  setTimeout(function () { fire("ctx:" + target); }, 1500);
-}
-
-function go(target, replace) {
-  if (!replace && cur) stack.push(cur);
-  show(target);
-}
-
-// params arrive as an object or as a JSON string
-function payloadOf(o) {
-  var p = o.params;
-  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = null; } }
-  return (p && p.payload) || {};
-}
-
-function route(o) {
-  var key = o.uiaId + "/" + o.eventId, pl = payloadOf(o), i, r, k, ok;
-  for (i = 0; i < rules.length; i++) {
-    r = rules[i];
-    if (r.on !== key) continue;
-    ok = true;
-    for (k in r.payload || {}) if (pl[k] !== r.payload[k]) ok = false;
-    if (!ok) continue;
-    if (r.go === null) console.log("[preview] not emulated: " + key + (Object.keys(pl).length ? " " + JSON.stringify(pl) : ""));
-    else if (r.go === "home") { stack = []; show(HOME); }
-    else if (r.go === "back") { if (stack.length) show(stack.pop()); }   // Back on Home does nothing
-    else go(r.go, r.replace);
-    return;
-  }
+// Send the model's frames: "now" at once, "later" once the screen's template is up.
+function play(r) {
+  r.now.forEach(sendMmui);
+  if (r.later.length) setTimeout(function () { r.later.forEach(sendMmui); }, 1500);
 }
 
 ws.listen(2700, "ihu-guiifm-protocol", function (c) {
-  mmui = c; seq = 0; cur = null; stack = []; log("open", "mmui", null);
-  c.on("msg", function (o) { log("in", "mmui", o); if (o.msgType === "event") { fire(o.eventId); route(o); } });
+  mmui = c; seq = 0; M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps); log("open", "mmui", null);
+  c.on("msg", function (o) {
+    log("in", "mmui", o);
+    if (o.msgType !== "event") return;
+    play(o.eventId === "Global.InitGui" ? M.initGui() : M.event(o));
+  });
   c.on("raw", function (s) { log("in-raw", "mmui", s); });
   c.on("close", function () { log("close", "mmui", null); if (mmui === c) mmui = null; });
-  fire("connect");
+  play(M.connect());
 });
 ["appsdk:2800:ihu-appsdk-protocol", "dbapi:2766:ihu-dbapi-protocol"].forEach(function (d) {
   var p = d.split(":");
@@ -109,12 +88,15 @@ ws.listen(2700, "ihu-guiifm-protocol", function (c) {
     c.on("msg", function (o) {
       log("in", p[0], o);
       var mc = o.msgContent;
-      if (p[0] !== "dbapi" || o.msgType !== "method" || !mc) return;
-      rules.forEach(function (r) {
-        if (r.dbapi !== mc.api + "/" + mc.methodName) return;
-        var out = { msgType: "methodResponse", msgContent: { api: mc.api, methodName: mc.methodName, reqId: mc.reqId, params: r.params } };
-        log("out", "dbapi", out); c.send(out);
-      });
+      var out, res;
+      if (p[0] === "dbapi" && o.msgType === "method" && mc) {
+        res = M.dbapi(mc);
+        if (res) out = { msgType: "methodResponse", msgContent: { api: mc.api, methodName: mc.methodName, reqId: mc.reqId, params: res } };
+      } else if (p[0] === "appsdk" && o.msgType === "method") {
+        res = M.appsdk(o);
+        if (res) out = { msgType: res.msgType, serviceName: o.serviceName, methodName: o.methodName, reqId: o.reqId, params: res.params };
+      }
+      if (out) { log("out", p[0], out); c.send(out); }
     });
     c.on("raw", function (s) { log("in-raw", p[0], s); });
     c.on("close", function () { log("close", p[0], null); });
@@ -128,7 +110,7 @@ http.createServer(function (req, res) {
     var m = req.url.match(/^\/ctx\/(\w+)\/(\w+)$/);
     try {
       if (m) {
-        go(m[1] + "/" + m[2]);
+        play(M.jump(m[1] + "/" + m[2]));
       } else if (req.url === "/send") {
         [].concat(JSON.parse(body)).forEach(sendMmui);
       } else { res.writeHead(404); return res.end(); }

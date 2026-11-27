@@ -1,0 +1,106 @@
+// Pure state/route model behind the stock-GUI stub (no sockets, no timers).
+//
+// create(state, rules, apps) returns M. Every call that changes what the GUI shows returns
+// { now: Frame[], later: Frame[] }: "now" frames are sent at once, "later" frames once the
+// screen's template is up. Frames carry no sequence counters; the stub adds them.
+//
+// An app module (apps[uiaId]) has the optional members
+//   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
+//   events: { <eventId>: function (state, payload) -> { frames?, go? } }
+//   dbapi:  { "<api>/<method>": function (state, params) -> params }
+//   appsdk: { "<svc>/<method>": function (state, params) -> params }
+var HOME = "system/HomeScreen";
+
+// params arrive as an object or as a JSON string
+function payloadOf(o) {
+  var p = o.params;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = null; } }
+  return (p && p.payload) || {};
+}
+
+function create(state, rules, apps) {
+  var cur = null, stack = [], M = {};
+
+  function after(trigger) {
+    var out = [];
+    rules.forEach(function (r) {
+      if (r.after === trigger) r.send.forEach(function (m) { out.push(JSON.parse(JSON.stringify(m))); });
+    });
+    return out;
+  }
+
+  // The three-frame set that shows a screen; the screen's data frames follow once its template is up.
+  function show(target, out) {
+    var p = target.split("/"), app = apps[p[0]];
+    cur = target;
+    out.now.push(
+      { msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] },
+      { msgType: "focusStack", appIdList: p[0] === "system" ? [{ id: "system" }] : [{ id: p[0] }, { id: "system" }] },
+      { msgType: "transition", enabled: false });
+    out.later = out.later.concat(after("ctx:" + target));
+    if (app && app.ctx && app.ctx[p[1]]) out.later = out.later.concat(app.ctx[p[1]](state));
+  }
+
+  function go(target, replace, out) {
+    if (!replace && cur) stack.push(cur);
+    show(target, out);
+  }
+
+  function route(o, out) {
+    var key = o.uiaId + "/" + o.eventId, pl = payloadOf(o), i, r, k, ok;
+    for (i = 0; i < rules.length; i++) {
+      r = rules[i];
+      if (r.on !== key) continue;
+      ok = true;
+      for (k in r.payload || {}) if (pl[k] !== r.payload[k]) ok = false;
+      if (!ok) continue;
+      if (r.go === null) console.log("[preview] not emulated: " + key + (Object.keys(pl).length ? " " + JSON.stringify(pl) : ""));
+      else if (r.go === "home") { stack = []; show(HOME, out); }
+      else if (r.go === "back") { if (stack.length) show(stack.pop(), out); }   // Back on Home does nothing
+      else go(r.go, r.replace, out);
+      return;
+    }
+  }
+
+  // the app module's handler for "<api or service>/<method>", from the first app that has one
+  function handler(kind, key) {
+    for (var u in apps) if (apps[u][kind] && apps[u][kind][key]) return apps[u][kind][key];
+    return null;
+  }
+
+  M.top = function () { return cur; };
+  M.show = function (target) { var out = { now: [], later: [] }; show(target, out); return out; };
+  // Show a screen directly, as a route push does. Apps may add set-up steps here later.
+  M.jump = function (target) { var out = { now: [], later: [] }; go(target, false, out); return out; };
+  M.initGui = function () { return M.show(cur || HOME); };
+  M.connect = function () { return { now: after("connect"), later: [] }; };
+
+  M.event = function (o) {
+    var out = { now: [], later: [] }, app = apps[o.uiaId], h = app && app.events && app.events[o.eventId], res = null;
+    if (h) {
+      res = h(state, payloadOf(o)) || {};
+      out.now = out.now.concat(res.frames || []);
+    }
+    if (res && res.go) go(res.go, false, out); else route(o, out);
+    out.now = out.now.concat(after(o.eventId));
+    return out;
+  };
+
+  M.dbapi = function (mc) {
+    var key = mc.api + "/" + mc.methodName, h = handler("dbapi", key), i;
+    if (h) return h(state, mc.params);
+    for (i = 0; i < rules.length; i++) if (rules[i].dbapi === key) return rules[i].params;
+    return null;
+  };
+
+  M.appsdk = function (o) {
+    var h = handler("appsdk", o.serviceName + "/" + o.methodName);
+    if (!h) return null;
+    try { return { msgType: "methodResponse", params: h(state, o.params) }; }
+    catch (e) { return { msgType: "methodErrorResponse", params: { error: String(e.message || e) } }; }
+  };
+
+  return M;
+}
+
+module.exports = { create: create, payloadOf: payloadOf, HOME: HOME };

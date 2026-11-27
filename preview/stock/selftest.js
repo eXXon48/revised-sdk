@@ -1,0 +1,78 @@
+// Model self-test: node preview/stock/selftest.js
+var assert = require("assert"), model = require("./model");
+var HOME = "system/HomeScreen";
+var rules = [
+  { "on": "system/SelectApplications", "go": "system/Applications" },
+  { "on": "system/SelectSettings", "go": "syssettings/DisplayTab" },
+  { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Clock" }, "go": "syssettings/ClockTab", "replace": true },
+  { "on": "common/Global.GoBack", "go": "back" },
+  { "on": "common/Global.IntentHome", "go": "home" }
+];
+function mk() { var M = model.create({}, rules, {}); M.show(HOME); return M; }
+function ev(M, uia, id, params) { return M.event({ msgType: "event", uiaId: uia, eventId: id, params: params }); }
+function target(f) { return f.uiaId + "/" + f.ctxtId; }
+var tab = { payload: { settingsTab: "Clock" } };
+
+var M = mk(), r = ev(M, "system", "SelectApplications");
+assert.strictEqual(r.now[0].msgType, "ctxtChg");
+assert.strictEqual(target(r.now[0]), "system/Applications");
+r = ev(M, "common", "Global.GoBack");
+assert.strictEqual(target(r.now[0]), HOME);
+console.log("route_pushes_and_back_pops");
+
+M = mk();
+assert.strictEqual(ev(M, "common", "Global.GoBack").now.length, 0);
+console.log("back_on_empty_stack_is_noop");
+
+M = mk(); ev(M, "system", "SelectApplications"); ev(M, "system", "SelectSettings");
+ev(M, "common", "Global.IntentHome");
+assert.strictEqual(M.top(), HOME);
+assert.strictEqual(ev(M, "common", "Global.GoBack").now.length, 0);
+console.log("home_clears_stack");
+
+M = mk(); ev(M, "system", "SelectSettings"); ev(M, "common", "Global.IntentSettingsTab", tab);
+assert.strictEqual(M.top(), "syssettings/ClockTab");
+assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), HOME);
+console.log("replace_swaps_top");
+
+M = mk();
+assert.deepStrictEqual(M.event({ uiaId: "x", eventId: "Nope" }), { now: [], later: [] });
+console.log("unknown_event_no_frames");
+
+M = mk(); ev(M, "system", "SelectSettings"); ev(M, "common", "Global.IntentSettingsTab", JSON.stringify(tab));
+assert.strictEqual(M.top(), "syssettings/ClockTab");
+console.log("payload_string_params");
+
+M = mk(); M.show("fmradio/NowPlaying");
+assert.strictEqual(target(M.initGui().now[0]), "fmradio/NowPlaying");
+assert.strictEqual(target(model.create({}, rules, {}).initGui().now[0]), HOME);
+console.log("initgui_shows_top");
+
+M = mk(); r = M.jump("fmradio/NowPlaying");
+assert.strictEqual(target(r.now[0]), "fmradio/NowPlaying");
+assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), HOME);
+console.log("jump_goes_like_a_push");
+
+// app module: handler state change, go override, ctx frames, dbapi/appsdk
+var app = {
+  ctx: { Main: function (s) { return [{ msgType: "msg", msgId: "N", params: { n: s.n } }]; } },
+  events: { Bump: function (s) { s.n++; return { frames: [{ msgType: "msg", msgId: "B" }], go: "fm/Main" }; } },
+  dbapi: { "a/m": function (s) { return { n: s.n }; } },
+  appsdk: { "svc/m": function (s, p) { if (!p) throw new Error("bad"); return { n: s.n }; } }
+};
+var st = { n: 1 };
+M = model.create(st, [{ on: "fm/Bump", go: "system/Applications" }, { after: "Bump", send: [{ msgType: "msg", msgId: "A" }] },
+  { after: "ctx:fm/Main", send: [{ msgType: "msg", msgId: "R" }] }], { fm: app });
+r = M.event({ uiaId: "fm", eventId: "Bump" });
+assert.strictEqual(st.n, 2);
+assert.strictEqual(r.now[0].msgId, "B");
+assert.strictEqual(target(r.now[1]), "fm/Main");
+assert.strictEqual(r.now[r.now.length - 1].msgId, "A");
+assert.deepStrictEqual(r.later.map(function (f) { return f.msgId; }), ["R", "N"]);
+assert.deepStrictEqual(M.dbapi({ api: "a", methodName: "m" }), { n: 2 });
+assert.strictEqual(M.dbapi({ api: "a", methodName: "zz" }), null);
+assert.deepStrictEqual(M.appsdk({ serviceName: "svc", methodName: "m", params: {} }), { msgType: "methodResponse", params: { n: 2 } });
+assert.strictEqual(M.appsdk({ serviceName: "svc", methodName: "m" }).msgType, "methodErrorResponse");
+assert.strictEqual(M.appsdk({ serviceName: "svc", methodName: "zz" }), null);
+console.log("app_module_hooks");
+console.log("ok");
