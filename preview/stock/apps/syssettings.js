@@ -46,28 +46,35 @@ function frames(s, ids) {
   return ids.filter(function (id) { return s.syssettings[id]; }).map(function (id) { return msg("syssettings", id, s.syssettings[id]); });
 }
 
-// GUI event -> [state msg id, GUI payload field, state payload field]
+// Validators. Allowed values are the ones the stock GUI sends for each event;
+// the brightness and contrast range is the stock slider range (-5..5, step 1);
+// the time zone is an index into the 101-entry stock zone list.
+function oneOf() { var a = Array.prototype.slice.call(arguments); return function (v) { return a.indexOf(v) >= 0; }; }
+function int(min, max) { return function (v) { return typeof v === "number" && v % 1 === 0 && v >= min && v <= max; }; }
+var ONOFF = oneOf("On", "Off");
+
+// GUI event -> [state msg id, GUI payload field, state payload field, validator]
 var CHANGES = {
-  SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting"],
-  SetBrightness: ["Brightness", "brightnessValue", "brightnessSetting"],
-  SetContrast: ["Contrast", "ContrastValue", "ContrastSetting"],
-  SetToolTips: ["ToolTips", "toolTips", "toolTips"],
-  Set_VR_Example: ["Get_VR_Example", "evData", "evData"],
-  SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits"],
-  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits"],
-  SetGpsSync: ["GPSSync", "enableGpsSync", "enableGpsSync"],
-  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat"],
-  SetDaylightSavingTime: ["DayLightSavingsTime", "enable", "dst"],
-  SetTimeZone: ["TimeZone", "timeZone", "timeZone"],
-  SetAndroidAuto: ["AndroidAutoSettings", "enable", "enable"],
-  SetAppleCarPlay: ["AppleCarPlaySettings", "enable", "enable"]
+  SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting", oneOf("Auto", "Day", "Night")],
+  SetBrightness: ["Brightness", "brightnessValue", "brightnessSetting", int(-5, 5)],
+  SetContrast: ["Contrast", "ContrastValue", "ContrastSetting", int(-5, 5)],
+  SetToolTips: ["ToolTips", "toolTips", "toolTips", ONOFF],
+  Set_VR_Example: ["Get_VR_Example", "evData", "evData", ONOFF],
+  SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits", oneOf("Celsius", "Fahrenheit")],
+  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits", oneOf("Miles", "Kilometers")],
+  SetGpsSync: ["GPSSync", "enableGpsSync", "enableGpsSync", ONOFF],
+  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat", oneOf("hrs12", "hrs24")],
+  SetDaylightSavingTime: ["DayLightSavingsTime", "enable", "dst", ONOFF],
+  SetTimeZone: ["TimeZone", "timeZone", "timeZone", int(0, 100)],
+  SetAndroidAuto: ["AndroidAutoSettings", "enable", "enable", ONOFF],
+  SetAppleCarPlay: ["AppleCarPlaySettings", "enable", "enable", ONOFF]
 };
 
 var events = {};
 Object.keys(CHANGES).forEach(function (id) {
   var c = CHANGES[id];
   events[id] = function (s, p) {
-    if (p[c[1]] === undefined) return {};   // nothing to store
+    if (!p || typeof p !== "object" || !c[3](p[c[1]])) return {};   // reject, keep state
     var pl = Object.assign({}, s.syssettings[c[0]]);
     pl[c[2]] = p[c[1]];
     s.syssettings[c[0]] = pl;
@@ -96,5 +103,6 @@ module.exports = {
       return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
     }
   },
-  events: events
+  events: events,
+  changes: CHANGES
 };

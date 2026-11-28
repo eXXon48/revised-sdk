@@ -284,4 +284,40 @@ assert.strictEqual(payloadOfMsg(ev(real(), "system", "SelectSettings").now, "Hud
 r = M.show("syssettings/SystemTab").later;
 assert.ok(payloadOfMsg(r, "Get_VR_Example") && payloadOfMsg(r, "TemperatureUnit_Installed").evData === 1 && payloadOfMsg(r, "DistanceUnit_Installed").evData === 1);
 console.log("all_tabs_and_gated_items_present");
+
+// every change event stores a valid sample and echoes it; bad values change nothing and echo nothing
+var SYS = require("./apps/syssettings");
+var SAMPLES = { SetDayNightAuto: "Night", SetBrightness: 2, SetContrast: -3, SetToolTips: "Off", Set_VR_Example: "Off",
+  SetUnitsTemperature: "Fahrenheit", SetUnitsDistance: "Miles", SetGpsSync: "On", SetTimeFormat: "hrs12",
+  SetDaylightSavingTime: "On", SetTimeZone: 12, SetAndroidAuto: "Off", SetAppleCarPlay: "On" };
+var BAD = ["x", 99, null, {}, [], true, 1.5, -6, 101, "Auto|Day", "on"];
+assert.deepStrictEqual(Object.keys(SYS.changes).sort(), Object.keys(SAMPLES).sort());
+Object.keys(SYS.changes).forEach(function (id) {
+  var c = SYS.changes[id], st = fix("state.json"), pl = {};
+  M = model.create(st, fix("routes.json"), APPS); M.show(HOME);
+  pl[c[1]] = SAMPLES[id];
+  assert.strictEqual(payloadOfMsg(change(M, id, pl).now, c[0])[c[2]], SAMPLES[id], id);
+  assert.strictEqual(st.syssettings[c[0]][c[2]], SAMPLES[id], id);
+  BAD.forEach(function (b) {
+    var before = JSON.stringify(st.syssettings), bp = {};
+    bp[c[1]] = b;
+    if (c[3](b)) return;   // a few values are valid for some events (e.g. 99 is not, 1.5 never)
+    assert.strictEqual(change(M, id, bp).now.length, 0, id + " " + JSON.stringify(b));
+    assert.strictEqual(JSON.stringify(st.syssettings), before, id);
+  });
+});
+console.log("all_changes_echo_and_reject_bad_values");
+
+// a missing or non-object payload is ignored and the handler does not throw
+var st6 = fix("state.json"), before6 = JSON.stringify(st6.syssettings);
+[null, undefined, "x", 7, []].forEach(function (p) {
+  assert.deepStrictEqual(SYS.events.SetBrightness(st6, p), {});
+});
+M = model.create(st6, fix("routes.json"), APPS); M.show(HOME);
+var logged = [], log6 = console.log; console.log = function (m) { logged.push(m); };
+["{bad", "7", "null"].forEach(function (p) { assert.strictEqual(M.event({ msgType: "event", uiaId: "syssettings", eventId: "SetBrightness", params: p }).now.length, 0); });
+console.log = log6;
+assert.strictEqual(logged.length, 0);
+assert.strictEqual(JSON.stringify(st6.syssettings), before6);
+console.log("null_payload_ignored");
 console.log("ok");
