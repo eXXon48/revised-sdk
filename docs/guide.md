@@ -355,5 +355,20 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 
 - `preview up --stock [dir]` runs the stock GUI from the baseline directory (default: the one `baseline check` recorded) with stub sockets, then builds the project and installs it, so your changes show on the stock screens. The baseline is mounted read-only. The copy of the GUI lives in the container, and every `up` starts from a fresh copy.
 - `preview ctx <uiaId> <ctxtId>` opens a stock screen, for example `preview ctx system Entertainment` or `preview ctx fmradio StationList`. Ids are letters, digits or `_`.
-- The stub backend answers the GUI's navigation events, so you can move around as in the car: selecting a Home tile opens Applications, Communication, Entertainment or Settings (Navigation is not emulated and stays on Home). Settings opens on the Display tab, and the Display, Clock, Devices and System tabs and the About screen render with made-up values; the other tabs are not emulated. `preview key back` returns to the previous screen and `preview key home` to Home. In the live view, click the screen once so Opera takes the keyboard focus; then `H` also goes Home. Screens opened with `preview ctx` also return with Back.
+- The stub backend is a model of one fictitious, parked vehicle (the snapshot, below), so the stock screens behave as they do in the car. Selecting a Home tile opens Applications, Communication, Entertainment or Settings (Navigation is not emulated and stays on Home). The Entertainment menu opens FM radio, AM radio and USB audio. `preview key back` returns to the previous screen and `preview key home` to Home. In the live view, click the screen once so Opera takes the keyboard focus; then `H` also goes Home. Screens opened with `preview ctx` also return with Back. A key sent the instant the screen changes can be lost while the new screen is still drawing: wait for the new screen (`preview eval 'framework.getCurrCtxtId()'`), and send the key again if it was dropped.
+- `preview restart` builds the project, installs the package into the running preview and starts a new Opera process, because Opera caches images. It never reloads the page, and the screen you were on comes back.
 - `preview up --vnc [--vnc-port n]` adds a live view on `vnc://127.0.0.1:5900`. The VNC server has no password and is published on loopback only, but other containers on the same engine network can reach it.
+
+#### What the simulator covers
+
+- FM and AM radio: now playing, tuning, seek, presets and the FM station list. Selecting a station tunes to it.
+- USB audio: the device, the track list, play, pause, next and previous. Selecting a track plays it.
+- Settings: the Display, Clock, Devices and System tabs and the About screen, with working controls (sliders, toggles, the time zone list). The HUD tab is reachable. The Safety, Sound and Vehicle tabs open but are mostly empty, because they belong to apps the simulator does not model yet.
+- Every screen the GUI can show is reachable with `preview ctx`, but apps without a model show their stock empty state.
+
+#### The snapshot
+
+The model answers from a fixed snapshot of a fictitious vehicle: the radio bands and stations, a USB device with twelve tracks, the settings values and the clock. The snapshot is made up. It holds no data from any real unit.
+
+- The simulator shows every variant of a screen the stock code can render. It does not copy a particular car, so a Settings tab, a menu item or a toggle that a real unit hides because of its region or equipment shows up here.
+- A change you make in the GUI (a station, a slider, a toggle) is kept for the life of the preview and shown again when you leave the screen and come back. It is fictitious: nothing is saved, and `preview up` or `preview down` starts again from the snapshot. Nothing reaches a unit.
