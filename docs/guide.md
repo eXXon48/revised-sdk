@@ -84,7 +84,7 @@ Other commands report these ids:
 | `env` | error | any | Environment problem (no engine, unit unreachable, bad key). Exit code 2. |
 | `io` | error | `new`, `build` | A file cannot be read or written. |
 
-When a `preview` or `unit` action itself fails (exit 1), the rule id is the sub-command: `up`, `down`, `url`, `eval`, `shot`, `logs`, `key`.
+When a `preview` or `unit` action itself fails (exit 1), the rule id is the sub-command: `up`, `restart`, `down`, `url`, `eval`, `shot`, `logs`, `key`.
 
 ### Jail rules
 
@@ -215,6 +215,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
 | `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the baseline, `--vnc` adds a live view (see Skins). |
+| `preview restart` | Restarts Opera with an empty image cache and reconnects it to the running stub. The page is not reloaded; the stock GUI keeps its screen and state. |
 | `preview down` | Stops it. |
 | `preview url` | Prints the page URL for your own Opera. |
 | `preview eval '<js>'` | Runs JavaScript in the page and returns the result. |
@@ -348,10 +349,11 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 4. Check: `revised-sdk lint`. With a baseline recorded by `baseline check`, lint also applies every diff.
 5. Build: `revised-sdk build`.
 6. Look: `revised-sdk preview up --accept-opera-license --stock`, then `preview ctx` to open a screen and `preview shot` to save it.
+7. Look again: Opera caches images, so a changed PNG in the running preview only shows after `revised-sdk preview restart`. It restarts Opera with an empty image cache; the same screen comes back, with the same station or tab. It does not rebuild or reinstall the package: run `preview up` for that.
 
 ### Preview against the stock GUI
 
 - `preview up --stock [dir]` runs the stock GUI from the baseline directory (default: the one `baseline check` recorded) with stub sockets, then builds the project and installs it, so your changes show on the stock screens. The baseline is mounted read-only. The copy of the GUI lives in the container, and every `up` starts from a fresh copy.
 - `preview ctx <uiaId> <ctxtId>` opens a stock screen, for example `preview ctx system Entertainment` or `preview ctx fmradio StationList`. Ids are letters, digits or `_`.
-- The stub backend answers the GUI's navigation events, so you can move around as in the car: selecting a Home tile opens Applications, Communication, Entertainment or Settings (Navigation is not emulated and stays on Home). Settings opens on the Display tab, and the Display, Clock, Devices and System tabs and the About screen render with made-up values; the other tabs are not emulated. `preview key back` returns to the previous screen and `preview key home` to Home. Screens opened with `preview ctx` also return with Back.
+- The stub backend answers the GUI's navigation events, so you can move around as in the car: selecting a Home tile opens Applications, Communication, Entertainment or Settings (Navigation is not emulated and stays on Home). Settings opens on the Display tab, and the Display, Clock, Devices and System tabs and the About screen render with made-up values; the other tabs are not emulated. `preview key back` returns to the previous screen and `preview key home` to Home. In the live view, click the screen once so Opera takes the keyboard focus; then `H` also goes Home. Screens opened with `preview ctx` also return with Back.
 - `preview up --vnc [--vnc-port n]` adds a live view on `vnc://127.0.0.1:5900`. The VNC server has no password and is published on loopback only, but other containers on the same engine network can reach it.

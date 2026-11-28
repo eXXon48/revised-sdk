@@ -133,14 +133,14 @@ fn opera_license_help(detected: Option<&engine::Engine>) -> String {
     )
 }
 
-/// `preview up|down|url|eval|shot|logs|key|ctx`: drives the preview container from the host.
+/// `preview up|restart|down|url|eval|shot|logs|key|ctx`: drives the preview container from the host.
 fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std::path::Path) -> i32 {
-    const USAGE: &str = "usage: revised-sdk preview up [--accept-opera-license] [--stock [dir]] [--vnc [--vnc-port n]] | down | url | eval '<js>' | shot <file.png> | logs [n] | key <name> | ctx <uiaId> <ctxtId>";
+    const USAGE: &str = "usage: revised-sdk preview up [--accept-opera-license] [--stock [dir]] [--vnc [--vnc-port n]] | restart | down | url | eval '<js>' | shot <file.png> | logs [n] | key <name> | ctx <uiaId> <ctxtId>";
     let sub = rest.get(1).map(String::as_str).unwrap_or("");
     let cmd = format!("preview {sub}");
     let arg = rest.get(2).map(String::as_str);
     let accept = rest.iter().any(|a| a == "--accept-opera-license");
-    if !matches!(sub, "up" | "down" | "url" | "eval" | "shot" | "logs" | "key" | "ctx")
+    if !matches!(sub, "up" | "restart" | "down" | "url" | "eval" | "shot" | "logs" | "key" | "ctx")
         || (arg.is_none() && matches!(sub, "eval" | "shot" | "key"))
         || (sub == "ctx" && rest.len() != 4)
     {
@@ -185,6 +185,7 @@ fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std
             None => (u.clone(), json!({"url": u})),
         }),
         "ctx" => preview::ctx(&e, arg, &rest[3]).map(|_| (format!("ctx {arg} {}", rest[3]), json!({"uiaId": arg, "ctxtId": rest[3]}))),
+        "restart" => preview::restart(&e).map(|_| ("preview restart".into(), json!({}))),
         "down" => preview::down(&e).map(|_| ("preview down".into(), json!({}))),
         "url" => preview::url(&e).map(|u| (u.clone(), json!({"url": u}))),
         "eval" => preview::eval(&e, arg).map(|v| (v.clone(), json!({"result": v}))),

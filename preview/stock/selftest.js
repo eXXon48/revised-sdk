@@ -320,4 +320,13 @@ console.log = log6;
 assert.strictEqual(logged.length, 0);
 assert.strictEqual(JSON.stringify(st6.syssettings), before6);
 console.log("null_payload_ignored");
+// a restart reconnects the GUI to the same model: the shown screen and the state survive
+var stR = fix("state.json");
+M = model.create(stR, fix("routes.json"), APPS); M.show(HOME);
+ev(M, "system", "SelectEntertainment"); stR.fmradio.freq = 94700;
+assert.strictEqual(target(M.initGui().now[0]), "fmradio/NowPlaying");
+assert.strictEqual(M.top(), "fmradio/NowPlaying");
+assert.strictEqual(stR.fmradio.freq, 94700);
+console.log("restart_keeps_screen");
+
 console.log("ok");

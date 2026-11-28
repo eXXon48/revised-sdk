@@ -45,8 +45,8 @@ run preview-down "$sdk" preview down --json; has '"ok": *true'
 
 # poll an eval until its JSON result matches (the stock GUI draws asynchronously)
 until_eval() {
-  step=$1; i=0
-  while [ $i -lt 20 ]; do
+  step=$1; i=0; max=${4:-20}
+  while [ $i -lt "$max" ]; do
     out=$("$sdk" preview eval "$2" --json) && echo "$out" | grep -Eq "$3" && return 0
     i=$((i+1)); sleep 0.5
   done
@@ -93,6 +93,13 @@ else
   until_eval list 'document.body.innerHTML.indexOf("Harbor FM") >= 0' '"result": *"true"'
   sleep 1
   run shot-list "$sdk" preview shot list.png --json; has '"ok": *true'
+  # restart: a new Opera process, the same screen (the station list) comes back from the stub
+  opera_pids() { "$engine" exec revised-sdk-preview sh /opt/revised/preview/opera.sh pids; }
+  step=restart-pid; before=$(opera_pids)
+  run restart "$sdk" preview restart --json; has '"ok": *true'
+  step=restart-new-process; after=$(opera_pids)
+  [ -n "$after" ] && [ "$after" != "$before" ] || { echo "Opera pids: $before -> $after" >&2; exit 1; }
+  until_eval restart-screen 'document.body.innerHTML.indexOf("Harbor FM") >= 0' '"result": *"true"' 90  # a new Opera needs about 20 s to draw the GUI
   step=ctx-bad-id
   out=$("$sdk" preview ctx fmradio ../x --json) && { echo "$out" >&2; exit 1; }
   has 'letters, digits or _'

@@ -335,3 +335,11 @@ fn ctl_write_without_a_reader_returns_in_bounded_time() {
     assert!(t0.elapsed().as_secs() < 15, "{:?}", t0.elapsed());
     assert!(r.unwrap_err().contains("no reply"), "ctl must time out");
 }
+
+#[test]
+fn restart_execs_the_opera_script_in_the_container() {
+    assert_eq!(
+        restart_args(),
+        ["exec", "revised-sdk-preview", "sh", "/opt/revised/preview/opera.sh", "restart"]
+    );
+}

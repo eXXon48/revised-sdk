@@ -17,6 +17,8 @@ pub const URL: &str = "http://127.0.0.1:8750/jci/gui/index.html";
 const CTL_SECS: u64 = 15;
 const EVAL_SECS: u64 = 6;
 const UP_SECS: u64 = 90;
+/// opera.sh gives up after 20 s; the rest is the engine's `exec` overhead.
+const RESTART_SECS: u64 = 30;
 /// With `--stock`, Home appears about 21 s after Opera starts (the GUI waits for startup settings).
 const HOME_SECS: u64 = 60;
 /// What the container prints when the baseline has no stock GUI.
@@ -292,6 +294,21 @@ pub fn ctx(e: &Engine, uia: &str, ctxt: &str) -> Result<(), String> {
         "no mmui" => Err("the stock GUI is not connected to the stub sockets yet".into()),
         o => Err(format!("ctx failed: {o}")),
     }
+}
+
+/// Engine args for `preview restart`.
+pub fn restart_args() -> Vec<String> {
+    ["exec", CONTAINER, "sh", "/opt/revised/preview/opera.sh", "restart"].map(String::from).into()
+}
+
+/// Restart Opera (a new process, empty image cache; never a page reload). The stub keeps its state
+/// and the shown screen. Returns once the GUI has reconnected to the stub.
+pub fn restart(e: &Engine) -> Result<(), String> {
+    if !running(e) {
+        return Err(NOT_UP.into());
+    }
+    let args = restart_args();
+    unit::run(&e.bin.to_string_lossy(), &args, RESTART_SECS).map(|_| ())
 }
 
 pub fn down(e: &Engine) -> Result<(), String> {

@@ -76,8 +76,6 @@ if [ "${START_OPERA:-1}" = 1 ]; then
   # (`preview up --accept-opera-license`); this only records it in the throwaway profile.
   printf '[State]\nAccept License=1\n' > /tmp/operaprofile/operaprefs.ini
   sleep 1
-  DISPLAY=:99 OPERA_PERSONALDIR=/tmp/operaprofile \
-    /opera/*/opera -nosession -geometry 800x563+0-61 \
-    http://127.0.0.1:8750/jci/gui/index.html &
+  sh $P/opera.sh start
 fi
 wait

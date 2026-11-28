@@ -98,17 +98,23 @@
     }
     return t.tagName + "." + t.className;
   };
+  // The stock GUI has no key for Home: its status-bar Home button sends Global.IntentHome.
+  // Not on the stub page (window.__sim), which handles key 72 itself.
+  function goHome() {
+    if (window.__sim || !window.framework || !framework.sendEventToMmui) return false;
+    framework.sendEventToMmui("common", "Global.IntentHome");
+    return true;
+  }
+  // H on a real keyboard (VNC, your own Opera): capture phase, before the stock key handlers
+  document.addEventListener("keydown", function (e) {
+    if (e.keyCode === 72 && goHome()) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   // Generic Event + keyCode expando: Presto-safe (no KeyboardEvent ctor / initKeyEvent needed).
   // A press is keydown then keyup: the stock Multicontroller acts on the keyup (Enter selects,
   // Backspace sends Global.GoBack).
   function synthKey(k) {
     try {
-      // the stock GUI has no key for Home: its status-bar Home button sends Global.IntentHome
-      if (k === 72 && !window.__sim && window.framework && framework.sendEventToMmui) {
-        framework.sendEventToMmui("common", "Global.IntentHome");
-        logMsg("remote key home");
-        return;
-      }
+      if (k === 72 && goHome()) { logMsg("remote key home"); return; }
       var t = document.activeElement || document.body, i, e, types = ["keydown", "keyup"];
       for (i = 0; i < 2; i++) {
         e = document.createEvent("Events");
