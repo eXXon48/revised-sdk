@@ -8,7 +8,7 @@
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload) -> { frames?, go? } }
 //   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
-//   payload: { <ctxtId>: object }                                  params.payload of that screen's ctxtChg
+//   payload: { <ctxtId>: object | function (state) -> object }     params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
 //   dbapi:  { "<api>/<method>": function (state, params) -> params }
 //   appsdk: { "<svc>/<method>": function (state, params) -> params }
@@ -40,6 +40,7 @@ function create(state, rules, apps) {
   function show(target, out) {
     var p = target.split("/"), app = apps[p[0]];
     var ctxt = { msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] }, pl = app && app.payload && app.payload[p[1]];
+    if (typeof pl === "function") pl = pl(state);
     if (pl) ctxt.params = { payload: pl };
     cur = target;
     out.now.push(

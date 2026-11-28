@@ -281,6 +281,15 @@ Object.keys(TABS).forEach(function (n) {
 assert.strictEqual(payloadOfMsg(ev(real(), "system", "SelectSettings").now, "Hud_Installed").evData, 1);
 r = M.show("syssettings/SystemTab").later;
 assert.ok(payloadOfMsg(r, "Get_VR_Example") && payloadOfMsg(r, "TemperatureUnit_Installed").evData === 1 && payloadOfMsg(r, "DistanceUnit_Installed").evData === 1);
+// Safety, Vehicle and Sound: every gate that shows a row is set, and the exclusive variants take the richer side
+r = ev(real(), "system", "SelectSettings").now;
+["IgnitionStatus", "CanStatus", "VoltageStatus", "Safety_Installed", "SBS_Installed", "AutoDoorLockAT6_Installed", "SpeedAlarm_Installed"].forEach(function (id) {
+  assert.strictEqual(payloadOfMsg(r, id).evData, 1, id);
+});
+assert.strictEqual(payloadOfMsg(r, "TSRMode").evData, "TSR_New");
+assert.strictEqual(payloadOfMsg(r, "SCBS_Installed").evData, 2);
+assert.strictEqual(payloadOfMsg(r, "AutoDoorLockAT_Installed").evData, 0);
+assert.strictEqual(payloadOfMsg(r, "BoseAvailable").status, 1);
 console.log("all_tabs_and_gated_items_present");
 
 // every change event stores a valid sample and echoes it; bad values change nothing and echo nothing
@@ -387,5 +396,194 @@ assert.deepStrictEqual(M.event({ uiaId: "y", eventId: "Go" }), { now: [], later:
 console.log = log2;
 assert.strictEqual(logged2.length, 2);
 console.log("dbapi_and_after_throws_are_contained");
+
+// ---- wave A: Safety, Vehicle and Sound tabs, and the network screens ----
+var VEH = require("./apps/vehsettings"), AUD = require("./apps/audiosettings");
+function sendTo(M, uia, id, payload) { return ev(M, uia, id, { payload: payload }); }
+function fids(frames) { return frames.map(function (f) { return f.msgId; }); }
+function fresh() { var st = fix("state.json"), Mx = model.create(st, fix("routes.json"), APPS); Mx.show(HOME); return { st: st, M: Mx }; }
+var BAD2 = ["x", 99, null, {}, [], true, false, 1.5, -100, "on", "", "SBS_On|SBS_Off"];
+
+// a function payload gets the state when the screen is shown
+M = model.create({ n: 7 }, [], { fm: { payload: { Main: function (s) { return { n: s.n }; } } } });
+assert.strictEqual(M.show("fm/Main").now[0].params.payload.n, 7);
+console.log("screen_payload_may_depend_on_state");
+
+// the first context of each app sends its msg group, and the Settings select sends the cached ones before it
+M = real();
+r = fids(M.show("vehsettings/SafetyTab").later);
+["GetDA", "GetSBS", "GetSLC", "GetFOW"].forEach(function (id) { assert.ok(r.indexOf(id) >= 0, id); });
+assert.ok(r.indexOf("GetHBC") < 0);
+r = fids(M.show("vehsettings/VehicleSettingsTab").later);
+["GetHBC", "GetHeadlightOffTimer", "GetSpeedAlarm", "GetPrevSpeedAlarm"].forEach(function (id) { assert.ok(r.indexOf(id) >= 0, id); });
+assert.ok(r.indexOf("GetDA") < 0);
+r = fids(M.show("audiosettings/SoundTab").later);
+["BassSetting", "TrebleSetting", "FaderSetting", "BalanceSetting", "GuidanceVolSetting", "CenterPointSetting", "AudioPilotSetting", "BeepSettings"]
+  .forEach(function (id) { assert.ok(r.indexOf(id) >= 0, id); });
+console.log("wave_a_first_context_sends_group");
+
+function preloaded(frames) {
+  var i = fids(frames);
+  ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode"].forEach(function (id) { assert.ok(i.indexOf(id) >= 0 && i.indexOf(id) < i.indexOf("Safety_Installed"), id); });
+  VEH.groups.installed.forEach(function (id) { assert.ok(i.indexOf(id) >= 0, id); });
+  assert.ok(i.indexOf("NewBSM_Support") < i.indexOf("BSM_Installed"));
+  assert.ok(i.indexOf("BoseAvailable") >= 0 && i.indexOf("BassSetting") >= 0 && i.indexOf("GetDA") >= 0 && i.indexOf("GetHBC") >= 0);
+  assert.strictEqual(i.filter(function (x) { return x === "Hud_Installed"; }).length, 1);   // syssettings sends it; vehsettings must not repeat it
+}
+preloaded(ev(real(), "system", "SelectSettings").now);
+M = real(); M.show("vehsettings/SafetyTab");
+preloaded(M.connect().now);
+console.log("wave_a_preload_on_select_and_connect");
+
+// every vehsettings change: each valid value is stored and echoed, shows again on re-entry; others change nothing
+var STV = fix("state.json");
+assert.deepStrictEqual(Object.keys(VEH.changes).sort().filter(function (id) { return !VEH.events[id]; }), []);
+Object.keys(VEH.changes).forEach(function (id) {
+  var c = VEH.changes[id], f = fresh(), tab = VEH.groups.safety.indexOf(c[0]) >= 0 ? "vehsettings/SafetyTab" : "vehsettings/VehicleSettingsTab", pl;
+  assert.ok(VEH.vocab[c[0]].length >= 2, id);
+  VEH.vocab[c[0]].forEach(function (v) {
+    pl = {}; pl[c[1]] = v;
+    assert.strictEqual(payloadOfMsg(sendTo(f.M, "vehsettings", id, pl).now, c[0])[c[2]], v, id + " " + v);
+    assert.strictEqual(f.st.vehsettings[c[0]][c[2]], v, id);
+    assert.strictEqual(payloadOfMsg(f.M.show(tab).later, c[0])[c[2]], v, id + " re-enter");
+  });
+  var before = JSON.stringify(f.st.vehsettings);
+  BAD2.concat([undefined]).forEach(function (b) {
+    pl = {}; pl[c[1]] = b;
+    assert.strictEqual(sendTo(f.M, "vehsettings", id, pl).now.length, 0, id + " " + JSON.stringify(b));
+  });
+  assert.strictEqual(sendTo(f.M, "vehsettings", id, {}).now.length, 0, id + " missing field");
+  assert.strictEqual(sendTo(f.M, "vehsettings", id, { other: VEH.vocab[c[0]][0] }).now.length, 0, id + " wrong field");
+  assert.strictEqual(JSON.stringify(f.st.vehsettings), before, id);
+});
+// a value of another list is not valid here; the parking sensor uses its own field
+M = fresh().M;
+assert.strictEqual(sendTo(M, "vehsettings", "SetDA", { evData: "SBS_On" }).now.length, 0);
+assert.strictEqual(sendTo(M, "vehsettings", "SetHeadlightOffTimer", { evData: "CHL_30_SEC" }).now.length, 0);
+assert.strictEqual(sendTo(M, "vehsettings", "SetParkingSensor", { evData: "Off" }).now.length, 0);
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetParkingSensor", { parkingSensorSetting: "Off" }).now, "GetParkingSensor").parkingSensorSetting, "Off");
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetHeadlightOffTimer", { evData: "HOT_30_Sec" }).now, "GetHeadlightOffTimer").evData, "HOT_30_Sec");
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetLASSoundVol", { evData: "LDWS_Vol_Low" }).now, "GetLDWSBuzzerVolume").evData, "LDWS_Vol_Low");
+["SetVehicleNothing", "SetDA2"].forEach(function (id) { assert.strictEqual(sendTo(M, "vehsettings", id, { evData: "DA_On" }).now.length, 0); });
+[null, undefined, "x", 7, []].forEach(function (p) { assert.deepStrictEqual(VEH.events.SetDA(STV, p), {}); });
+console.log("vehsettings_changes_echo_and_reject_bad_values");
+
+// speed alarm: range edges, off keeps the last speed, on restores it, the slider is dead while off
+var f = fresh(); M = f.M;
+function speed(v) { return sendTo(M, "vehsettings", "SetSpeedAlarm", { evData: v }); }
+function sa() { return f.st.vehsettings.GetSpeedAlarm.evData; }
+[20, 250].forEach(function (v) { assert.strictEqual(payloadOfMsg(speed(v).now, "GetSpeedAlarm").evData, v); });
+[19, 251, 1, 0, 1.5, "120", null, {}, NaN].forEach(function (v) { assert.strictEqual(speed(v).now.length, 0, String(v)); assert.strictEqual(sa(), 250); });
+assert.strictEqual(payloadOfMsg(speed(120).now, "GetPrevSpeedAlarm").evData, 120);
+r = sendTo(M, "vehsettings", "SetSpeedAlarmOnOff", { evData: "SpeedAlarm_Off" }).now;
+assert.strictEqual(payloadOfMsg(r, "GetSpeedAlarm").evData, 1);
+assert.strictEqual(payloadOfMsg(r, "GetPrevSpeedAlarm").evData, 120);
+assert.strictEqual(speed(90).now.length, 0); assert.strictEqual(sa(), 1);
+["x", "SpeedAlarm_on", null, 1, {}].forEach(function (v) { assert.strictEqual(sendTo(M, "vehsettings", "SetSpeedAlarmOnOff", { evData: v }).now.length, 0); });
+assert.strictEqual(sa(), 1);
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetSpeedAlarmOnOff", { evData: "SpeedAlarm_On" }).now, "GetSpeedAlarm").evData, 120);
+assert.strictEqual(payloadOfMsg(M.show("vehsettings/SpeedAlarm").later, "GetSpeedAlarm").evData, 120);
+console.log("speed_alarm_edges_and_off_on");
+
+// navigation: the tab rows open their screens and Back returns to the tab
+M = real(); ev(M, "system", "SelectSettings"); sendTo(M, "common", "Global.IntentSettingsTab", { settingsTab: "Safety" });
+var NAV = { SelectDRSS: "DRSS", GoSBS: "SBS", GoFOW: "FOW", SelectBSMSystem: "BSMSystem", GoLAS: "LAS", GoMRCC: "MRCC", SelectLaneDepartureWarning: "LDWS" };
+Object.keys(NAV).forEach(function (id) {
+  assert.strictEqual(target(ev(M, "vehsettings", id).now[0]), "vehsettings/" + NAV[id], id);
+  assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), "vehsettings/SafetyTab", id);
+});
+sendTo(M, "common", "Global.IntentSettingsTab", { settingsTab: "Vehicle" });
+assert.strictEqual(target(ev(M, "vehsettings", "GoDoorLock").now[0]), "vehsettings/DoorLock");
+assert.strictEqual(target(ev(M, "vehsettings", "GoLighting").now[0]), "vehsettings/Lighting");
+assert.strictEqual(target(ev(M, "vehsettings", "SelectSpeedAlarm").now[0]), "vehsettings/SpeedAlarm");
+console.log("vehsettings_rows_open_their_screens");
+
+// audiosettings: stored, echoed, edges and bad values
+var EDGE = { SetAudioBass: [-6, 6], SetAudioTreble: [-6, 6], SetAudioFader: [-8, 8], SetAudioBalance: [-8, 8], SetAudioAutoVolume: [0, 7], SetAudioGuidanceVol: [0, 63] };
+assert.deepStrictEqual(Object.keys(AUD.changes).sort(), Object.keys(EDGE).concat(["SetAudioCenterpoint", "SetAudioAudioPilot", "SetBeepOnOff"]).sort());
+Object.keys(AUD.changes).forEach(function (id) {
+  var c = AUD.changes[id], f2 = fresh(), pl, ok = EDGE[id] ? EDGE[id].concat([EDGE[id][0] + 1]) : [true, false];
+  ok.forEach(function (v) {
+    pl = {}; pl[c[1]] = v;
+    assert.strictEqual(payloadOfMsg(sendTo(f2.M, "audiosettings", id, pl).now, c[0])[c[2]], v, id + " " + v);
+    assert.strictEqual(f2.st.audiosettings[c[0]][c[2]], v, id);
+    assert.strictEqual(payloadOfMsg(f2.M.show("audiosettings/SoundTab").later, c[0])[c[2]], v, id + " re-enter");
+  });
+  var before = JSON.stringify(f2.st.audiosettings), bad = EDGE[id] ? [EDGE[id][0] - 1, EDGE[id][1] + 1, 1.5, "1", true, null, {}, [], NaN] : [1, 0, "true", null, {}, [], "x"];
+  bad.concat([undefined]).forEach(function (b) {
+    pl = {}; pl[c[1]] = b;
+    assert.strictEqual(sendTo(f2.M, "audiosettings", id, pl).now.length, 0, id + " " + JSON.stringify(b));
+  });
+  assert.strictEqual(sendTo(f2.M, "audiosettings", id, {}).now.length, 0, id + " missing field");
+  assert.strictEqual(JSON.stringify(f2.st.audiosettings), before, id);
+});
+[null, undefined, "x", 7, []].forEach(function (p) { assert.deepStrictEqual(AUD.events.SetAudioBass(fix("state.json"), p), {}); });
+console.log("audiosettings_changes_edges_and_bad_values");
+
+// netmgmt is reached from the Devices tab (its parent screen); the lists arrive after the screen is up
+function net() { var f3 = fresh(); f3.M.show("syssettings/DevicesTab"); return f3; }
+var NET = net(); M = NET.M;
+r = ev(M, "syssettings", "SelectNetworkManagement");
+assert.strictEqual(target(r.now[0]), "netmgmt/NetworkOptionsOffAP");
+assert.ok(fids(r.now).indexOf("ScannedNetworksList") < 0 && fids(r.later).indexOf("ScannedNetworksList") >= 0 && fids(r.later).indexOf("WifiMode") >= 0);
+assert.ok(!r.now.concat(r.later).some(function (f) { return /List2Ctrl/.test(JSON.stringify(f)); }));   // ruling R3: the parent loads the list control
+var scanned = payloadOfMsg(r.later, "ScannedNetworksList");
+assert.ok(scanned.list.length === scanned.size && scanned.size >= 3);
+assert.ok(scanned.list.some(function (n) { return n.connectionState === 1; }));
+assert.ok(fids(M.show("netmgmt/OtherNetwork").later).indexOf("HiddenNetworkInfo") >= 0);
+assert.ok(payloadOfMsg(M.show("netmgmt/DeleteNetwork").later, "RememberedNetworksList").list.length >= 1);
+console.log("netmgmt_reached_from_devices_with_lists_after_screen");
+
+// the mode: valid values are stored and echoed and the screen follows; others change nothing and go nowhere
+NET = net(); M = NET.M; ev(M, "syssettings", "SelectNetworkManagement");
+function wmode(v) { return sendTo(M, "netmgmt", "SelectWifiMode", { wifiMode: v }); }
+r = wmode(1);
+assert.strictEqual(payloadOfMsg(r.now, "WifiMode").mode, 1);
+assert.strictEqual(M.top(), "netmgmt/NetworkOptionsStation");
+assert.strictEqual(payloadOfMsg(M.show("netmgmt/NetworkOptionsStation").later, "WifiMode").mode, 1);
+assert.strictEqual(target(ev(M, "common", "Global.GoBack").now[0]), "syssettings/DevicesTab");   // the mode swaps the top screen
+ev(M, "syssettings", "SelectNetworkManagement");
+[0, 2].forEach(function (v) { assert.strictEqual(payloadOfMsg(wmode(v).now, "WifiMode").mode, v); assert.strictEqual(M.top(), "netmgmt/NetworkOptionsOffAP"); });
+var keep = JSON.stringify(NET.st.netmgmt);
+[3, -1, "1", null, {}, [], 1.5, true, undefined].forEach(function (v) {
+  assert.strictEqual(wmode(v).now.length, 0, String(v));
+  assert.strictEqual(M.top(), "netmgmt/NetworkOptionsOffAP");
+});
+assert.strictEqual(sendTo(M, "netmgmt", "SelectWifiMode", {}).now.length, 0);
+assert.strictEqual(JSON.stringify(NET.st.netmgmt), keep);
+assert.strictEqual(payloadOfMsg(sendTo(M, "netmgmt", "SetWifiConnection", { offOn: 1 }).now, "WifiMode").mode, 1);
+assert.strictEqual(payloadOfMsg(sendTo(M, "netmgmt", "SetWifiConnection", { offOn: 0 }).now, "WifiStatus").onOffState, 0);
+[2, -1, "1", null, {}].forEach(function (v) { assert.strictEqual(sendTo(M, "netmgmt", "SetWifiConnection", { offOn: v }).now.length, 0); });
+console.log("netmgmt_mode_edges_and_screen_follows");
+
+// choosing a network opens Connect or Disconnect with its name; remembered networks open the delete confirmation
+NET = net(); M = NET.M; ev(M, "syssettings", "SelectNetworkManagement");
+var list = NET.st.netmgmt.ScannedNetworksList.list, on = list.filter(function (n) { return n.connectionState === 1; })[0], off = list.filter(function (n) { return n.connectionState !== 1; })[0];
+function pick(n) { return sendTo(M, "netmgmt", "SelectNetwork", { wifiNetwork: { ssid: n.name, bssid: n.bssid, netId: n.id, connState: n.connectionState, secType: n.securityType, stateFlags: n.stateFlags } }); }
+r = pick(off);
+assert.strictEqual(target(r.now[0]), "netmgmt/Connect"); assert.strictEqual(r.now[0].params.payload.networkName, off.name);
+ev(M, "common", "Global.GoBack");
+r = pick(on);
+assert.strictEqual(target(r.now[0]), "netmgmt/Disconnect"); assert.strictEqual(r.now[0].params.payload.networkName, on.name);
+ev(M, "common", "Global.GoBack");
+keep = JSON.stringify(NET.st.netmgmt);
+[null, {}, { wifiNetwork: null }, { wifiNetwork: {} }, { wifiNetwork: { ssid: 5 } }, { wifiNetwork: { ssid: "" } }, "x"].forEach(function (p) {
+  assert.strictEqual(sendTo(M, "netmgmt", "SelectNetwork", p).now.length, 0, JSON.stringify(p));
+  assert.strictEqual(M.top(), "netmgmt/NetworkOptionsOffAP");
+});
+assert.strictEqual(JSON.stringify(NET.st.netmgmt), keep);
+var rem = NET.st.netmgmt.RememberedNetworksList.list[0];
+r = sendTo(M, "netmgmt", "SelectRememberedNetwork", { netId: rem.id, name: rem.name });
+assert.strictEqual(target(r.now[0]), "netmgmt/DeleteConfirmation"); assert.strictEqual(r.now[0].params.payload.networkName, rem.name);
+ev(M, "common", "Global.GoBack");
+assert.strictEqual(sendTo(M, "netmgmt", "SelectRememberedNetwork", { netId: 1 }).now.length, 0);
+// security type: the five stock values are stored and shown again; others are ignored
+[0, 2, 4, 8, 12].forEach(function (v) {
+  assert.strictEqual(payloadOfMsg(sendTo(M, "netmgmt", "SelectSecurityType", { securityType: v }).now, "HiddenNetworkInfo").securityType, v);
+});
+assert.strictEqual(payloadOfMsg(M.show("netmgmt/OtherNetwork").later, "HiddenNetworkInfo").securityType, 12);
+[1, 3, 13, -1, "8", null, {}].forEach(function (v) { assert.strictEqual(sendTo(M, "netmgmt", "SelectSecurityType", { securityType: v }).now.length, 0); });
+assert.strictEqual(M.show("netmgmt/SecurityOptions").now[0].params.payload.currentSecurityType, 12);
+console.log("netmgmt_choices_open_screens_with_payload");
 
 console.log("ok");
