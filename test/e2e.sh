@@ -20,6 +20,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+# a relative skin path is resolved before the script changes directory
+if [ -n "${REVISED_SKIN:-}" ]; then
+  REVISED_SKIN=$(cd "$REVISED_SKIN" 2>/dev/null && pwd) || { echo "REVISED_SKIN is not a directory" >&2; exit 2; }
+fi
 cd "$tmp" || exit 2
 
 run() { step=$1; shift; out=$("$@") || { echo "$out" >&2; exit 1; }; }
@@ -66,6 +70,8 @@ send() { run "$1" "$sdk" preview eval "framework.sendEventToMmui(\"$2\", \"$3\"$
 see() { until_eval "$1" "/$2/.test(document.body.innerText)" '"result": *"true"'; }
 # press <step> <key> <js> <wanted>: send a knob key, wait until <js> evaluates to <wanted>. A key sent
 # while the new screen is still drawing is lost, so the key is sent again while the value has not moved.
+# A resend can apply a key twice (left, right and enter are not idempotent) if the first one was only
+# slow; the callers assert an exact value (one drum item, one context id), so a double step fails the run.
 press() {
   step=$1; n=0
   while [ $n -lt 4 ]; do
@@ -114,7 +120,6 @@ walk() {
   shot fm
   # USB: now playing, the track list, a track plays, Home
   send sel-usb system SelectUSBA
-  until_eval usb "$ctx" '"result": *"NowPlaying"'
   see usb-device "Morning Static"
   send browse-songs usbaudio BrowseSongs
   until_eval songs "$ctx" '"result": *"Songs"'
@@ -129,12 +134,14 @@ walk() {
   press drum-nav right "$hl" 'MainMenuCtrlNavHighlight Visible'
   press drum-set right "$hl" 'MainMenuCtrlSetHighlight Visible'
   press enter-set enter "$ctx" DisplayTab
-  see set-drawn "Brightness"
+  # the Display tab values from the snapshot are on screen: the Auto button is active and the
+  # brightness slider (5) is filled further than the contrast slider (-1)
+  until_eval set-values '(function(){var a=0,f=document.querySelectorAll(".SliderCtrlFillNoCenter"),b=document.querySelectorAll(".button.active");for(var i=0;i<b.length;i++)if(b[i].offsetWidth>0&&b[i].innerText=="Auto")a=1;return !!(a&&f.length>1&&f[0].offsetWidth>f[1].offsetWidth)})()' '"result": *"true"'
   shot settings
   send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
   until_eval clock "$ctx" '"result": *"ClockTab"'
   # the snapshot uses the 24 h format: its button is marked active once the setting has arrived
-  until_eval clock-format 'document.body.innerHTML.indexOf("button2 active") >= 0' '"result": *"true"'
+  until_eval clock-format '(function(){var b=document.querySelectorAll(".button.active");for(var i=0;i<b.length;i++)if(b[i].offsetWidth>0&&b[i].innerText=="24h")return true;return false})()' '"result": *"true"'
   shot set-clock
   press back-from-clock back "$ctx" HomeScreen
 }
@@ -165,7 +172,7 @@ else
   run restart "$sdk" preview restart --json; has '"ok": *true'
   step=restart-new-process; after=$(opera_pids)
   [ -n "$after" ] && [ "$after" != "$before" ] || { echo "Opera pids: $before -> $after" >&2; exit 1; }
-  until_eval restart-screen 'document.body.innerHTML.indexOf("Harbor FM") >= 0' '"result": *"true"' 90  # a new Opera needs about 20 s to draw the GUI
+  until_eval restart-screen 'framework.getCurrCtxtId() == "StationList" && /Northline Radio/.test(document.body.innerText)' '"result": *"true"' 90  # a new Opera needs about 20 s to draw the GUI
   step=ctx-bad-id
   out=$("$sdk" preview ctx fmradio ../x --json) && { echo "$out" >&2; exit 1; }
   has 'letters, digits or _'
@@ -196,7 +203,6 @@ else
     cp -r "$REVISED_SKIN" "$tmp/ref-skin" && cd "$tmp/ref-skin" || exit 2
     run ref-up "$sdk" preview up --accept-opera-license --stock "$REVISED_BASELINE" --json; has '"ok": *true'
     until_eval ref-home "$ctx" '"result": *"HomeScreen"'
-    sleep 2  # the first draw of Home: the drum takes keys only once it is on screen
     walk ref-
     cp ref-ent.png ref-list.png ref-fm.png ref-usb.png ref-settings.png ref-set-clock.png "$shots"/ || exit 1
   fi

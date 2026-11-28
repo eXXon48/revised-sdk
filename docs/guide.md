@@ -362,7 +362,7 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 
 #### What the simulator covers
 
-- FM and AM radio: now playing, tuning, seek, presets and the FM station list. Selecting a station tunes to it.
+- FM radio: now playing, tuning, seek, presets and the station list. Selecting a station tunes to it. AM radio has now playing, tuning, seek and presets too; the model's self-test covers it, the end-to-end script does not walk it.
 - USB audio: the device, the track list, play, pause, next and previous. Selecting a track plays it.
 - Settings: the Display, Clock, Devices and System tabs and the About screen, with working controls (sliders, toggles, the time zone list). The HUD tab is reachable. The Safety, Sound and Vehicle tabs open but are mostly empty, because they belong to apps the simulator does not model yet.
 - Every screen the GUI can show is reachable with `preview ctx`, but apps without a model show their stock empty state.
