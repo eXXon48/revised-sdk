@@ -221,4 +221,26 @@ assert.strictEqual(target(ev(u.M, "usbaudio", "SelectRootFolder").now[0]), "usba
 r = u.M.show("usbaudio/NowPlaying").later;
 assert.ok(msgOf(r, "DeviceSelected") && msgOf(r, "NowPlayingData") && msgOf(r, "ObjectInfo"));
 console.log("usb_screens");
+
+// ids match lower case: the stock GUI sends "Common" and "common"
+u = usb(); ev(u.M, "Common", "Global.Pause");
+assert.strictEqual(u.s.usbaudio.state, "Paused");
+M = mk(); ev(M, "system", "SelectApplications");
+assert.strictEqual(target(ev(M, "Common", "Global.GoBack").now[0]), HOME);
+console.log("uia_id_case_insensitive");
+
+u = usb(); r = ev(u.M, "usbaudio", "PlaySongIndex", { payload: { objectId: 99 } });
+ev(u.M, "usbaudio", "PlaySongIndex", { payload: {} });
+assert.strictEqual(u.s.usbaudio.playing, 0);
+assert.strictEqual(r.now.length, 0);
+assert.strictEqual(msgOf(ev(u.M, "common", "Global.Next").now, "ObjectInfo").params.payload.title, u.s.usbaudio.tracks[1].title);
+assert.strictEqual(browse(u.M, -5, 2).params.browseContextReply.itemList[0].itemId, 0);
+assert.strictEqual(u.M.appsdk({ serviceName: "usbms", methodName: "BrowseContext", reqId: 1, params: {} }).params.browseContextReply.itemList.length, 0);
+u = usb({ tracks: [] }); assert.strictEqual(ev(u.M, "common", "Global.Next").now.length, 0);
+console.log("usb_bad_input_keeps_state");
+
+u = usb(); assert.ok(!msgOf(u.M.show("usbaudio/Songs").later, "TimedSbn_ConnectionStatus"));   // sent when the screen first showed
+assert.ok(msgOf(u.M.initGui().later, "TimedSbn_ConnectionStatus"));   // the GUI page was reloaded
+assert.ok(!msgOf(u.M.show("usbaudio/Songs").later, "TimedSbn_ConnectionStatus"));
+console.log("connection_notice_per_gui_page");
 console.log("ok");

@@ -8,6 +8,7 @@
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload) -> { frames?, go? } }
 //   payload: { <ctxtId>: object }                                  params.payload of that screen's ctxtChg
+//   reset:  function (state)                                       the GUI page is new: forget what was sent to it
 //   dbapi:  { "<api>/<method>": function (state, params) -> params }
 //   appsdk: { "<svc>/<method>": function (state, params) -> params }
 var HOME = "system/HomeScreen";
@@ -86,10 +87,14 @@ function create(state, rules, apps) {
     } else go(target, false, out);
     return out;
   };
-  M.initGui = function () { return M.show(cur || HOME); };
-  M.connect = function () { return { now: after("connect"), later: [] }; };
+  // a new GUI page has lost what the apps told it: let each app module forget what it already sent
+  function reset() { for (var u in apps) if (apps[u].reset) apps[u].reset(state); }
+  M.initGui = function () { reset(); return M.show(cur || HOME); };
+  M.connect = function () { reset(); return { now: after("connect"), later: [] }; };
 
+  // The GUI sends the common app as "Common" in some places and "common" in others: ids are matched lower case.
   M.event = function (o) {
+    o = Object.assign({}, o, { uiaId: String(o.uiaId).toLowerCase() });
     var out = { now: [], later: [] }, app = apps[o.uiaId], h = app && app.events && app.events[o.eventId], res = null;
     if (h) {
       try { res = h(state, payloadOf(o)) || {}; }

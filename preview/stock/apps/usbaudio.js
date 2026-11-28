@@ -1,7 +1,7 @@
 // USB audio app module: fixture track list, browse over AppSDK, play, pause, next, previous.
 //
 // Contract ids (names only), read from the stock usbaudio app:
-//   usbaudio TimedSbn_ConnectionStatus  payload { status: "Connected", usb: "A", name, deviceId, type }   once per run
+//   usbaudio TimedSbn_ConnectionStatus  payload { status: "Connected", usb: "A", name, deviceId, type }   once per GUI page
 //   usbaudio MetadataBrowsingPossible   payload { deviceId, isEmpty, isEmptyRadio }   enables the root menu entries
 //   usbaudio DeviceSelected             payload { deviceId }
 //   usbaudio NowPlayingData             payload { filters { filterEnum, idLevel1..3 }, playListName, trackId,
@@ -22,7 +22,7 @@ var INVALID = 2147483647, ALL_SONGS = 6, PLAYABLE_FILE = 2;
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "usbaudio", params: { payload: payload } }; }
 
-// the connection and device frames come first; the connection notice is only sent once
+// the connection and device frames come first; the connection notice is only sent once per GUI page
 function device(s) {
   var u = s.usbaudio, out = [];
   if (!u.announced) {
@@ -36,6 +36,7 @@ function device(s) {
 
 function track(s) {
   var u = s.usbaudio, t = u.tracks[u.playing];
+  if (!t) return [];   // empty device
   return [
     msg("ObjectInfo", { trackIndex: u.playing, trackIdOffSetInList: u.playing, genre: "", artist: t.artist, title: t.title, album: t.album }),
     msg("PlaybackStatus", { deviceId: u.deviceId, trackDuration: t.duration, elapsedTime: 0 }),
@@ -48,6 +49,7 @@ function player(s) {
 }
 
 function nowPlaying(s) {
+  if (!s.usbaudio.tracks.length) return [];
   return [msg("NowPlayingData", {
     filters: { filterEnum: ALL_SONGS, idLevel1: INVALID, idLevel2: INVALID, idLevel3: INVALID },
     playListName: "", trackId: s.usbaudio.playing, trackIdOffSetInList: s.usbaudio.playing,
@@ -56,6 +58,7 @@ function nowPlaying(s) {
 
 // play the track at index i, shown on the now playing screen
 function play(s, i) {
+  if (typeof i !== "number" || i % 1 !== 0 || i < 0 || i >= s.usbaudio.tracks.length) return {};
   s.usbaudio.playing = i;
   s.usbaudio.state = "Playing";
   return { frames: nowPlaying(s), go: "usbaudio/NowPlaying" };
@@ -72,6 +75,7 @@ function transport(fn) {
 // move by n tracks, wrapping past either end of the list
 function skip(n) {
   return transport(function (u, s) {
+    if (!u.tracks.length) return {};
     u.playing = (u.playing + n + u.tracks.length) % u.tracks.length;
     u.state = "Playing";
     return { frames: track(s) };
@@ -88,18 +92,21 @@ var usbaudio = {
     Songs: device,
     NowPlaying: function (s) { return device(s).concat(nowPlaying(s)); }
   },
+  reset: reset,
   payload: { Songs: { path: "AllSongs" } },
   events: { PlaySongIndex: function (s, p) { return play(s, p.objectId); } },
   appsdk: {
     "usbms/BrowseContext": function (s, p) {
-      var b = p.browseContext, all = s.usbaudio.tracks;
-      return { browseContextReply: { totalCount: all.length, itemList: all.slice(b.offset, b.offset + b.count).map(function (t, i) {
-        return { itemName: t.title, itemId: b.offset + i, itemType: PLAYABLE_FILE };
+      var b = p.browseContext || {}, all = s.usbaudio.tracks, offset = Math.max(0, b.offset || 0), count = Math.max(0, b.count || 0);
+      return { browseContextReply: { totalCount: all.length, itemList: all.slice(offset, offset + count).map(function (t, i) {
+        return { itemName: t.title, itemId: offset + i, itemType: PLAYABLE_FILE };
       }) } };
     },
     "usbms/GetAlphabet": function () { return { getAlphabetReply: { item: [] } }; }
   }
 };
+
+function reset(s) { delete s.usbaudio.announced; }
 
 var common = {
   events: {
