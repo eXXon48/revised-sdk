@@ -134,9 +134,10 @@ walk() {
   press drum-nav right "$hl" 'MainMenuCtrlNavHighlight Visible'
   press drum-set right "$hl" 'MainMenuCtrlSetHighlight Visible'
   press enter-set enter "$ctx" DisplayTab
-  # the Display tab values from the snapshot are on screen: the Auto button is active and the
-  # brightness slider (5) is filled further than the contrast slider (-1)
-  until_eval set-values '(function(){var a=0,f=document.querySelectorAll(".SliderCtrlFillNoCenter"),b=document.querySelectorAll(".button.active");for(var i=0;i<b.length;i++)if(b[i].offsetWidth>0&&b[i].innerText=="Auto")a=1;return !!(a&&f.length>1&&f[0].offsetWidth>f[1].offsetWidth)})()' '"result": *"true"'
+  # the Display tab values from the snapshot are on screen. Each slider is found by its own label
+  # and read as fill width / track width (so a skin's geometry does not matter): brightness 5 of
+  # -5..5 fills the track (1.0), contrast -1 fills 0.4. The Auto button must be the active one.
+  until_eval set-values '(function(){function r(l){var it=document.querySelectorAll(".ListItem");for(var i=0;i<it.length;i++){if(it[i].innerText.indexOf(l)==0){var f=it[i].querySelector(".List2CtrlSliderCtrlFill"),t=it[i].querySelector(".List2CtrlSliderCtrl");if(f&&t&&t.offsetWidth>0)return f.offsetWidth/t.offsetWidth}}return -1}var a=0,k=document.querySelectorAll(".button.active");for(var j=0;j<k.length;j++)if(k[j].offsetWidth>0&&k[j].innerText=="Auto")a=1;return !!(a&&Math.abs(r("Brightness")-1)<0.02&&Math.abs(r("Contrast")-0.4)<0.02)})()' '"result": *"true"'
   shot settings
   send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
   until_eval clock "$ctx" '"result": *"ClockTab"'
