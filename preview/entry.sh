@@ -48,19 +48,8 @@ node $P/api-stub.js &
 revised-daemon --test-root $SIM --listen 0.0.0.0:2777 --ctl /tmp/rvp-ctl --wlan eth0 --catalog http://127.0.0.1:8770/v1 --log-frames on &
 ROOT=/web CATALOG=/nonexistent node /opt/revised/sim/serve.js &
 
-# install-push: copy into the push dir, ask the daemon, delete the copy either way
-f=$SIM/tmp/revised-push/$(basename "$RVP")
-cp "$RVP" "$f"
-i=0; r=
-while [ $i -lt 30 ]; do
-  r=$(node $P/wsclient.js 2777 "{\"control\":\"store\",\"action\":\"install-push\",\"value\":{\"path\":\"$f\"}}" '"op":"install-push"' 2>&1) && break
-  i=$((i+1)); sleep 0.5
-done
-rm -f "$f"
-case "$r" in
-  *'"ok":true'*) echo "[preview] installed $(basename "$RVP")" ;;
-  *) echo "[preview] install-push failed: $r" >&2; exit 3 ;;
-esac
+# install-push of the built package (install.sh is also what `preview restart` runs)
+sh $P/install.sh "$RVP" || exit 3
 
 # Opera 12.10 has no kiosk mode on Linux and fullscreen needs a window manager. Instead the X screen is
 # taller than the HMI and the Opera window hangs above the top edge, so its tab/address bars are off

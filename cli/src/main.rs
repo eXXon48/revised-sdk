@@ -185,7 +185,7 @@ fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std
             None => (u.clone(), json!({"url": u})),
         }),
         "ctx" => preview::ctx(&e, arg, &rest[3]).map(|_| (format!("ctx {arg} {}", rest[3]), json!({"uiaId": arg, "ctxtId": rest[3]}))),
-        "restart" => preview::restart(&e).map(|_| ("preview restart".into(), json!({}))),
+        "restart" => preview::restart(&e, project).map(|_| ("preview restart".into(), json!({}))),
         "down" => preview::down(&e).map(|_| ("preview down".into(), json!({}))),
         "url" => preview::url(&e).map(|u| (u.clone(), json!({"url": u}))),
         "eval" => preview::eval(&e, arg).map(|v| (v.clone(), json!({"result": v}))),

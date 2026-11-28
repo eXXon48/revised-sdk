@@ -118,6 +118,13 @@ else
   run skin-home "$sdk" preview eval 'framework.getCurrCtxtId()' --json; has '"result": *"HomeScreen"'
   run shot-skin-home "$sdk" preview shot skin-home.png --json; has '"ok": *true'
   cp skin-home.png "$shots"/ || exit 1
+  # restart rebuilds and reinstalls: a changed project PNG reaches the container
+  step=skin-edit; printf 'changed' >> skin/background.png
+  run skin-restart "$sdk" preview restart --json; has '"ok": *true'
+  step=skin-restart-png
+  want=$(md5sum skin/background.png | cut -d' ' -f1)
+  got=$("$engine" exec revised-sdk-preview md5sum /jci/gui/common/images/background.png | cut -d' ' -f1)
+  [ -n "$want" ] && [ "$got" = "$want" ] || { echo "background.png md5 $got, want $want" >&2; exit 1; }
   run stock-down "$sdk" preview down --json; has '"ok": *true'
   echo "stock leg: screenshots in $shots"
 fi

@@ -4,6 +4,7 @@
 use crate::baseline;
 use crate::build;
 use crate::engine::{abs_host_path, ensure_image, image_tag, Engine, Kind};
+use crate::modyaml;
 use crate::report::Finding;
 use crate::setup::OPERA_VOLUME;
 use crate::unit;
@@ -296,19 +297,34 @@ pub fn ctx(e: &Engine, uia: &str, ctxt: &str) -> Result<(), String> {
     }
 }
 
-/// Engine args for `preview restart`.
-pub fn restart_args() -> Vec<String> {
-    ["exec", CONTAINER, "sh", "/opt/revised/preview/opera.sh", "restart"].map(String::from).into()
+/// Engine args for `preview restart`, in order: replace the installed package `name` with the one built at `rvp_rel` (the HMI SDK
+/// reads its registry at page load, so the install must land before Opera starts), then restart Opera.
+pub fn restart_steps(rvp_rel: &str, name: &str) -> [Vec<String>; 2] {
+    let exec = |script: &[&str]| -> Vec<String> {
+        ["exec", CONTAINER, "sh"].iter().chain(script).map(|x| x.to_string()).collect()
+    };
+    [
+        exec(&["/opt/revised/preview/install.sh", &format!("/work/{rvp_rel}"), name]),
+        exec(&["/opt/revised/preview/opera.sh", "restart"]),
+    ]
 }
 
-/// Restart Opera (a new process, empty image cache; never a page reload). The stub keeps its state
-/// and the shown screen. Returns once the GUI has reconnected to the stub.
-pub fn restart(e: &Engine) -> Result<(), String> {
+/// Build the project, install the package into the running container, then restart Opera (a new
+/// process, empty image cache; never a page reload). The stub keeps its state and the shown screen.
+/// Returns once the GUI has reconnected to the stub. A failed build or install restarts nothing.
+pub fn restart(e: &Engine, project: &Path) -> Result<(), String> {
     if !running(e) {
         return Err(NOT_UP.into());
     }
-    let args = restart_args();
-    unit::run(&e.bin.to_string_lossy(), &args, RESTART_SECS).map(|_| ())
+    let rvp = build::build(project).map_err(|f| {
+        f.iter().map(|x| x.msg.clone()).collect::<Vec<_>>().join("; ")
+    })?;
+    let rel = rvp.strip_prefix(project).unwrap_or(&rvp).to_string_lossy().replace('\\', "/");
+    let name = modyaml::load(project).map_err(|f| f[0].msg.clone())?.name;
+    for args in restart_steps(&rel, &name) {
+        unit::run(&e.bin.to_string_lossy(), &args, RESTART_SECS)?;
+    }
+    Ok(())
 }
 
 pub fn down(e: &Engine) -> Result<(), String> {

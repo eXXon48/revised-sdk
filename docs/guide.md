@@ -215,7 +215,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
 | `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the baseline, `--vnc` adds a live view (see Skins). |
-| `preview restart` | Restarts Opera with an empty image cache and reconnects it to the running stub. The page is not reloaded; the stock GUI keeps its screen and state. |
+| `preview restart` | Builds the project, installs the new package into the running preview, then restarts Opera with an empty image cache. The page is not reloaded; the stock GUI keeps its screen and state. A failed build or install restarts nothing. |
 | `preview down` | Stops it. |
 | `preview url` | Prints the page URL for your own Opera. |
 | `preview eval '<js>'` | Runs JavaScript in the page and returns the result. |
@@ -349,7 +349,7 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 4. Check: `revised-sdk lint`. With a baseline recorded by `baseline check`, lint also applies every diff.
 5. Build: `revised-sdk build`.
 6. Look: `revised-sdk preview up --accept-opera-license --stock`, then `preview ctx` to open a screen and `preview shot` to save it.
-7. Look again: Opera caches images, so a changed PNG in the running preview only shows after `revised-sdk preview restart`. It restarts Opera with an empty image cache; the same screen comes back, with the same station or tab. It does not rebuild or reinstall the package: run `preview up` for that.
+7. Look again: edit the project, then run `revised-sdk preview restart` (no separate `build`). It builds, installs the package into the running preview and restarts Opera, because Opera caches images and a changed PNG only shows after a restart. The same screen comes back, with the same station or tab.
 
 ### Preview against the stock GUI
 

@@ -337,9 +337,11 @@ fn ctl_write_without_a_reader_returns_in_bounded_time() {
 }
 
 #[test]
-fn restart_execs_the_opera_script_in_the_container() {
+fn restart_installs_the_built_package_before_restarting_opera() {
+    let [install, opera] = restart_steps("dist/a-0.1.0.rvp", "a");
     assert_eq!(
-        restart_args(),
-        ["exec", "revised-sdk-preview", "sh", "/opt/revised/preview/opera.sh", "restart"]
+        install,
+        ["exec", "revised-sdk-preview", "sh", "/opt/revised/preview/install.sh", "/work/dist/a-0.1.0.rvp", "a"]
     );
+    assert_eq!(opera, ["exec", "revised-sdk-preview", "sh", "/opt/revised/preview/opera.sh", "restart"]);
 }
