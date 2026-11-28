@@ -1,0 +1,100 @@
+// System settings app module: every Settings tab with fictitious changes. A change from the GUI is
+// written to state.syssettings and echoed, so the screen shows the new value and re-enables the control.
+//
+// Contract ids (names only), read from the stock syssettings app (its _messageTable and list callbacks):
+//   state.syssettings is keyed by msg id; each value is that msg's payload.
+//   GUI event (payload field)              -> state msg (payload field)
+//   SetDayNightAuto (displayDayNightAuto)  -> DayNightMode (dayNightSetting)     Auto | Day | Night
+//   SetBrightness (brightnessValue)        -> Brightness (brightnessSetting)     -5 .. 5
+//   SetContrast (ContrastValue)            -> Contrast (ContrastSetting)         -5 .. 5
+//   SetToolTips (toolTips)                 -> ToolTips (toolTips)                On | Off
+//   Set_VR_Example (evData)                -> Get_VR_Example (evData)            On | Off
+//   SetUnitsTemperature (unitsTemperature) -> Temperature (temperatureUnits)     Fahrenheit | Celsius
+//   SetUnitsDistance (unitsDistance)       -> Distance (distanceUnits)           Miles | Kilometers
+//   SetGpsSync (enableGpsSync)             -> GPSSync (enableGpsSync)            On | Off
+//   SetTimeFormat (formatTime)             -> TimeFormat (timeFormat)            hrs12 | hrs24
+//   SetDaylightSavingTime (enable)         -> DayLightSavingsTime (dst)          On | Off
+//   SetTimeZone (timeZone)                 -> TimeZone (timeZone)                index into the time zone list
+//   SetAndroidAuto (enable)                -> AndroidAutoSettings (enable)       On | Off
+//   SetAppleCarPlay (enable)               -> AppleCarPlaySettings (enable)      On | Off
+// Other msgs a tab reads: AndroidAutoAvailable, AndroidAutoConnection, AppleCarPlayAvailable,
+//   AppleCarPlayConnection, AppleWirelessCarPlayAvailable (payload.enable), TemperatureUnit_Installed,
+//   DistanceUnit_Installed (payload.evData), LanguageSupported (payload.languageName { languageID,
+//   vrSupport, ttsSupport }). vehsettings Hud_Installed (payload.evData) is read by the vehsettings app.
+//
+// Variants. The simulator shows every variant the stock code can render, so each gate is set to the value
+// that reveals the most. Gate -> what it reveals -> value in the snapshot:
+//   vehsettings HudInstalled (from Hud_Installed evData)  HUD tab (AD-Disp)                       1, installed
+//   GUI region (framework.localize)                       System: VR examples; Clock: daylight saving.
+//                                                         Not sent: the stock default is Region_NorthAmerica.
+//   TemperatureUnit_Installed evData                      System: Temperature                     1
+//   DistanceUnit_Installed evData                         System: Distance                        1
+//   AppleCarPlayAvailable, AndroidAutoAvailable enable    Devices: CarPlay and Android Auto rows  On
+//   AppleWirelessCarPlayAvailable enable                  Devices: Network Management row (the CarPlay row
+//                                                         becomes a submenu instead of a toggle)  On
+//   AndroidAutoConnection, AppleCarPlayConnection enable  Devices: rows enabled                  On
+//   GPSSync enableGpsSync                                 Clock: Adjust Time, time zone and daylight saving
+//                                                         enabled                                 Off
+//   VehicleConfigData evData (set by the system module)   Old keeps Warning Guidance and Maintenance in Applications
+//   Not sent, so the items stay enabled: DisplayOverTemperature, NaviStatus, Global.AtSpeed.
+// The HUD, Safety, Sound and Vehicle tabs belong to the vehsettings and audiosettings apps: only routed.
+
+function msg(uiaId, msgId, payload) {
+  return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };
+}
+function frames(s, ids) {
+  return ids.filter(function (id) { return s.syssettings[id]; }).map(function (id) { return msg("syssettings", id, s.syssettings[id]); });
+}
+
+// GUI event -> [state msg id, GUI payload field, state payload field]
+var CHANGES = {
+  SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting"],
+  SetBrightness: ["Brightness", "brightnessValue", "brightnessSetting"],
+  SetContrast: ["Contrast", "ContrastValue", "ContrastSetting"],
+  SetToolTips: ["ToolTips", "toolTips", "toolTips"],
+  Set_VR_Example: ["Get_VR_Example", "evData", "evData"],
+  SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits"],
+  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits"],
+  SetGpsSync: ["GPSSync", "enableGpsSync", "enableGpsSync"],
+  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat"],
+  SetDaylightSavingTime: ["DayLightSavingsTime", "enable", "dst"],
+  SetTimeZone: ["TimeZone", "timeZone", "timeZone"],
+  SetAndroidAuto: ["AndroidAutoSettings", "enable", "enable"],
+  SetAppleCarPlay: ["AppleCarPlaySettings", "enable", "enable"]
+};
+
+var events = {};
+Object.keys(CHANGES).forEach(function (id) {
+  var c = CHANGES[id];
+  events[id] = function (s, p) {
+    if (p[c[1]] === undefined) return {};   // nothing to store
+    var pl = Object.assign({}, s.syssettings[c[0]]);
+    pl[c[2]] = p[c[1]];
+    s.syssettings[c[0]] = pl;
+    return { frames: frames(s, [c[0]]) };
+  };
+});
+
+// These msgs go out with the Settings select, before the tab data frames. The Devices tab builds its rows when it
+// opens, and the Clock tab reads the time zone when it builds its rows; a value sent afterwards only updates what
+// already exists. Hud_Installed goes with them so that loading the vehicle apps cannot hide the HUD tab.
+var PRELOAD = ["AndroidAutoAvailable", "AndroidAutoConnection", "AndroidAutoSettings", "AppleCarPlayAvailable",
+  "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone"];
+
+module.exports = {
+  ctx: {
+    DisplayTab: function (s) { return frames(s, ["DayNightMode", "Brightness", "Contrast"]); },
+    ClockTab: function (s) { return frames(s, ["GPSSync", "TimeFormat", "TimeZone", "DayLightSavingsTime"]); },
+    SystemTab: function (s) {
+      return frames(s, ["TemperatureUnit_Installed", "DistanceUnit_Installed", "ToolTips", "Get_VR_Example",
+        "Temperature", "Distance", "LanguageSupported"]);
+    },
+    SelectTimeZone: function (s) { return frames(s, ["TimeZone"]); }
+  },
+  after: {
+    SelectSettings: function (s) {
+      return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
+    }
+  },
+  events: events
+};

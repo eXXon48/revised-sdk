@@ -90,9 +90,10 @@ console.log("initgui_after_push_shows_top");
 var fs = require("fs"), path = require("path");
 function fix(f) { return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8")); }
 var APPS = { system: require("./apps/system"), fmradio: require("./apps/radio").apps.fmradio, amradio: require("./apps/radio").apps.amradio,
-  usbaudio: require("./apps/usbaudio").apps.usbaudio, common: require("./apps/usbaudio").apps.common };
+  usbaudio: require("./apps/usbaudio").apps.usbaudio, common: require("./apps/usbaudio").apps.common,
+  syssettings: require("./apps/syssettings") };
 function real() {
-  var Mr = model.create(fix("state.json"), fix("routes.json").concat(fix("settings.json")), APPS);
+  var Mr = model.create(fix("state.json"), fix("routes.json"), APPS);
   Mr.show(HOME); return Mr;
 }
 function ids(frames) { return frames.map(function (f) { return f.msgId + ":" + JSON.stringify(f.params.payload); }).join("|"); }
@@ -243,4 +244,44 @@ u = usb(); assert.ok(!msgOf(u.M.show("usbaudio/Songs").later, "TimedSbn_Connecti
 assert.ok(msgOf(u.M.initGui().later, "TimedSbn_ConnectionStatus"));   // the GUI page was reloaded
 assert.ok(!msgOf(u.M.show("usbaudio/Songs").later, "TimedSbn_ConnectionStatus"));
 console.log("connection_notice_per_gui_page");
+// settings: every tab, group frames, fictitious changes echoed
+function payloadOfMsg(frames, id) { var f = msgOf(frames, id); return f && f.params.payload; }
+function change(M, id, payload) { return ev(M, "syssettings", id, { payload: payload }); }
+
+M = real(); r = M.show("syssettings/DisplayTab").later;
+assert.deepStrictEqual(r.map(function (f) { return f.msgId; }), ["DayNightMode", "Brightness", "Contrast"]);
+console.log("tab_sends_group");
+
+M = real();
+r = change(M, "SetTimeFormat", { formatTime: "hrs12" });
+assert.strictEqual(payloadOfMsg(r.now, "TimeFormat").timeFormat, "hrs12");
+assert.strictEqual(payloadOfMsg(M.show("syssettings/ClockTab").later, "TimeFormat").timeFormat, "hrs12");
+console.log("toggle_echoes");
+
+M = real();
+assert.strictEqual(payloadOfMsg(change(M, "SetBrightness", { brightnessValue: 0 }).now, "Brightness").brightnessSetting, 0);
+assert.strictEqual(payloadOfMsg(M.show("syssettings/DisplayTab").later, "Brightness").brightnessSetting, 0);
+assert.strictEqual(payloadOfMsg(change(M, "SetContrast", { ContrastValue: 3 }).now, "Contrast").ContrastSetting, 3);
+assert.strictEqual(payloadOfMsg(change(M, "SetAndroidAuto", { enable: "Off" }).now, "AndroidAutoSettings").enable, "Off");
+assert.strictEqual(change(M, "SetBrightness", {}).now.length, 0);   // a change without its field stores nothing
+console.log("slider_echoes");
+
+M = real(); r = ev(M, "system", "SelectSettings");
+var ix = r.now.map(function (f) { return f.msgType === "ctxtChg" ? "ctxtChg" : f.msgId; });
+assert.ok(ix.indexOf("AndroidAutoAvailable") > ix.indexOf("ctxtChg"));
+assert.ok(ix.indexOf("AppleCarPlaySettings") > -1 && !r.later.some(function (f) { return f.msgId === "AndroidAutoAvailable"; }));
+assert.strictEqual(M.show("syssettings/DevicesTab").later.length, 0);
+console.log("devices_sent_on_settings_select");
+
+// the simulator shows every variant: all tabs are routed and the gated tab and items are present
+var TABS = { HUD: "vehsettings/HUDTab", Display: "syssettings/DisplayTab", Safety: "vehsettings/SafetyTab", Sound: "audiosettings/SoundTab",
+  Clock: "syssettings/ClockTab", Vehicle: "vehsettings/VehicleSettingsTab", Devices: "syssettings/DevicesTab", System: "syssettings/SystemTab" };
+M = real();
+Object.keys(TABS).forEach(function (n) {
+  assert.strictEqual(target(ev(M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: n } }).now[0]), TABS[n]);
+});
+assert.strictEqual(payloadOfMsg(ev(real(), "system", "SelectSettings").now, "Hud_Installed").evData, 1);
+r = M.show("syssettings/SystemTab").later;
+assert.ok(payloadOfMsg(r, "Get_VR_Example") && payloadOfMsg(r, "TemperatureUnit_Installed").evData === 1 && payloadOfMsg(r, "DistanceUnit_Installed").evData === 1);
+console.log("all_tabs_and_gated_items_present");
 console.log("ok");

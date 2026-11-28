@@ -1,5 +1,5 @@
 {
-  "vehicle": { "region": "EU", "evData": "Old", "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
+  "vehicle": { "region": "EU", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A"], "activeSource": "FMRadio", "clock": 1767268800,
     "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
@@ -40,5 +40,27 @@
       { "title": "Signal Fade", "artist": "Mara Voss", "album": "City Weather", "duration": 207 },
       { "title": "Last Exit", "artist": "Mara Voss", "album": "City Weather", "duration": 268 }
     ]
-  }, "syssettings": {}
+  }, "syssettings": {
+    "DayNightMode": {"dayNightSetting":"Auto"},
+    "Brightness": {"brightnessSetting":5},
+    "Contrast": {"ContrastSetting":-1},
+    "GPSSync": {"enableGpsSync":"Off"},
+    "TimeFormat": {"timeFormat":"hrs24"},
+    "TimeZone": {"timeZone":37},
+    "DayLightSavingsTime": {"dst":"Off"},
+    "ToolTips": {"toolTips":"On"},
+    "Get_VR_Example": {"evData":"On"},
+    "TemperatureUnit_Installed": {"evData":1},
+    "DistanceUnit_Installed": {"evData":1},
+    "Temperature": {"temperatureUnits":"Celsius"},
+    "Distance": {"distanceUnits":"Kilometers"},
+    "LanguageSupported": {"languageName":{"languageID":"LANGS_US_ENGLISH","vrSupport":true,"ttsSupport":true}},
+    "AndroidAutoAvailable": {"enable":"On"},
+    "AndroidAutoConnection": {"enable":"On"},
+    "AndroidAutoSettings": {"enable":"On"},
+    "AppleCarPlayAvailable": {"enable":"On"},
+    "AppleWirelessCarPlayAvailable": {"enable":"On"},
+    "AppleCarPlayConnection": {"enable":"On"},
+    "AppleCarPlaySettings": {"enable":"Off"}
+  }
 }

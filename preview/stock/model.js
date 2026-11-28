@@ -7,6 +7,7 @@
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload) -> { frames?, go? } }
+//   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
 //   payload: { <ctxtId>: object }                                  params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
 //   dbapi:  { "<api>/<method>": function (state, params) -> params }
@@ -28,6 +29,7 @@ function create(state, rules, apps) {
     rules.forEach(function (r) {
       if (r.after === trigger) r.send.forEach(function (m) { out.push(JSON.parse(JSON.stringify(m))); });
     });
+    for (var u in apps) if (apps[u].after && apps[u].after[trigger]) out = out.concat(apps[u].after[trigger](state));
     return out;
   }
 
