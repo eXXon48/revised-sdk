@@ -345,3 +345,14 @@ fn restart_installs_the_built_package_before_restarting_opera() {
     );
     assert_eq!(opera, ["exec", "revised-sdk-preview", "sh", "/opt/revised/preview/opera.sh", "restart"]);
 }
+
+#[test]
+fn eval_refuses_a_page_reload() {
+    // refused before any engine call, so no container is needed
+    let e = Engine {
+        kind: engine::Kind::Podman,
+        bin: PathBuf::from("unused"),
+    };
+    let err = eval(&e, "location.reload()").unwrap_err();
+    assert!(err.contains("reboots"), "{err}");
+}

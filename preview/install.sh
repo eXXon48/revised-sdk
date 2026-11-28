@@ -21,5 +21,8 @@ done
 rm -f "$f"
 case "$r" in
   *'"ok":true'*) echo "[preview] installed $(basename "$RVP")" ;;
-  *) echo "[preview] install-push failed: $r" >&2; exit 3 ;;
+  *)
+    echo "[preview] install-push failed: $r" >&2
+    [ -n "$NAME" ] && echo "[preview] the previous copy of $NAME was removed first: the preview now has no $NAME package and may show a stale page. Fix the error and run preview restart again." >&2
+    exit 3 ;;
 esac

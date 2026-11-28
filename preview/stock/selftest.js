@@ -89,9 +89,7 @@ console.log("initgui_after_push_shows_top");
 // real fixtures + system app module
 var fs = require("fs"), path = require("path");
 function fix(f) { return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8")); }
-var APPS = { system: require("./apps/system"), fmradio: require("./apps/radio").apps.fmradio, amradio: require("./apps/radio").apps.amradio,
-  usbaudio: require("./apps/usbaudio").apps.usbaudio, common: require("./apps/usbaudio").apps.common,
-  syssettings: require("./apps/syssettings") };
+var APPS = require("./loader").loadApps(path.join(__dirname, "apps"));   // the set the stub ships
 function real() {
   var Mr = model.create(fix("state.json"), fix("routes.json"), APPS);
   Mr.show(HOME); return Mr;
@@ -147,14 +145,14 @@ console.log("select_station_tunes");
 
 M = real(); M.show("fmradio/NowPlaying");
 r = ev(M, "fmradio", "ForcedSeekNextStart");
-assert.strictEqual(stat(r.now).freq, 91.4);
+assert.strictEqual(stat(r.now).freq, 91.5);
 for (var i = 0; i < 4; i++) ev(M, "fmradio", "ForcedSeekNextStart");
 assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekNextStart").now).freq, 88.1);   // last -> first
 assert.strictEqual(stat(ev(M, "fmradio", "ForcedSeekPreviousStart").now).freq, 105.5);   // first -> last
 console.log("seek_wraps");
 
 M = real(); M.show("fmradio/NowPlaying");
-assert.strictEqual(stat(tune(M, "fmradio", "TuneUp", 3).now).freq, 88.4);   // EU step 100
+assert.strictEqual(stat(tune(M, "fmradio", "TuneUp", 3).now).freq, 88.7);   // NA step 200
 M = model.create(Object.assign(fix("state.json"), { fmradio: Object.assign(fix("state.json").fmradio, { freq: 107900 }) }), [], APPS);
 assert.strictEqual(stat(tune(M, "fmradio", "TuneUp").now).freq, 87.5);   // max -> min
 assert.strictEqual(stat(tune(M, "fmradio", "TuneDown").now).freq, 107.9);   // min -> max
@@ -328,5 +326,66 @@ assert.strictEqual(target(M.initGui().now[0]), "fmradio/NowPlaying");
 assert.strictEqual(M.top(), "fmradio/NowPlaying");
 assert.strictEqual(stR.fmradio.freq, 94700);
 console.log("restart_keeps_screen");
+
+// a GUI page that reconnects onto a Settings screen gets the preload msgs again: they build the Devices rows and the tab bar
+M = real(); M.show("syssettings/DevicesTab");
+var ids1 = M.connect().now.map(function (f) { return f.msgId; });
+["Hud_Installed", "AndroidAutoAvailable", "AppleCarPlayAvailable", "TimeZone"].forEach(function (id) { assert.ok(ids1.indexOf(id) >= 0, id); });
+console.log("connect_replays_settings_preload");
+
+// loader: app files that share a uiaId merge, a duplicate key throws, transport goes to the active source
+var os = require("os"), loader = require("./loader");
+function appsDir(files) {
+  var d = fs.mkdtempSync(path.join(os.tmpdir(), "mmui-apps-"));
+  Object.keys(files).forEach(function (n) { fs.writeFileSync(path.join(d, n), "module.exports = " + files[n] + ";"); });
+  return d;
+}
+function tr(src, tag) { var t = {}; t[src] = { "Global.Play": "function (s) { s.played = '" + tag + "'; return {}; }" }; return t; }
+function mod(o) { return "{ " + Object.keys(o).map(function (k) { return k + ": " + o[k]; }).join(", ") + " }"; }
+var merged = loader.loadApps(appsDir({
+  "a.js": "{ apps: { common: { events: { A: function () { return {}; } } } } }",
+  "b.js": "{ apps: { common: { events: { B: function () { return {}; } } } } }"
+}));
+assert.deepStrictEqual(Object.keys(merged.common.events).sort(), ["A", "B"]);
+assert.throws(function () {
+  loader.loadApps(appsDir({ "a.js": "{ apps: { common: { events: { A: function () {} } } } }", "b.js": "{ apps: { common: { events: { A: function () {} } } } }" }));
+}, /common.events.A is already defined/);
+var two = loader.loadApps(appsDir({
+  "bt.js": mod({ transport: "{ BT: { 'Global.Play': function (s) { s.played = 'bt'; return {}; } } }" }),
+  "usb.js": mod({ transport: "{ USB_A: { 'Global.Play': function (s) { s.played = 'usb'; return {}; } } }" })
+}));
+var st2 = { system: { activeSource: "USB_A" } };
+two.common.events["Global.Play"](st2); assert.strictEqual(st2.played, "usb");
+st2.system.activeSource = "BT"; two.common.events["Global.Play"](st2); assert.strictEqual(st2.played, "bt");
+st2.system.activeSource = "FMRadio"; st2.played = null;
+assert.deepStrictEqual(two.common.events["Global.Play"](st2), {}); assert.strictEqual(st2.played, null);
+assert.throws(function () {
+  loader.loadApps(appsDir({ "a.js": mod({ transport: "{ USB_A: { 'Global.Play': function () {} } }" }), "b.js": mod({ transport: "{ USB_A: { 'Global.Play': function () {} } }" }) }));
+}, /is already defined/);
+console.log("loader_merges_and_rejects_duplicates");
+
+// radio presets: a frequency outside the band or off the step grid is ignored
+function fav(M, f) { return ev(M, "fmradio", "SelectFavoritesStation", { payload: { radioData: { frequency: f } } }); }
+var stF = fix("state.json");
+M = model.create(stF, fix("routes.json"), APPS); M.show("fmradio/NowPlaying");
+assert.strictEqual(stat(fav(M, 101.9).now).freq, 101.9);
+[120, 80, 88.2, 88.15, "x", null, {}, NaN].forEach(function (b) {
+  assert.strictEqual(stat(fav(M, b).now).freq, 101.9, JSON.stringify(b));
+  assert.strictEqual(stF.fmradio.freq, 101900);
+});
+assert.strictEqual(stat(ev(M, "fmradio", "SelectFavoritesStation", {}).now).freq, 101.9);
+M = model.create(stF, fix("routes.json"), APPS);
+assert.strictEqual(stat(ev(M, "amradio", "SelectFavoritesStation", { payload: { radioData: { frequency: 1005 } } }).now).freq, 1000);
+assert.strictEqual(stat(ev(M, "amradio", "SelectFavoritesStation", { payload: { radioData: { frequency: 1010 } } }).now).freq, 1010);
+console.log("favorite_station_validated");
+
+// a throwing dbapi or after handler is contained like an event handler
+var logged2 = [], log2 = console.log; console.log = function (m) { logged2.push(m); };
+M = model.create({}, [], { x: { dbapi: { "a/m": function () { throw new Error("d"); } }, after: { Go: function () { throw new Error("f"); } } } });
+assert.strictEqual(M.dbapi({ api: "a", methodName: "m" }), null);
+assert.deepStrictEqual(M.event({ uiaId: "y", eventId: "Go" }), { now: [], later: [] });
+console.log = log2;
+assert.strictEqual(logged2.length, 2);
+console.log("dbapi_and_after_throws_are_contained");
 
 console.log("ok");

@@ -1,5 +1,5 @@
 {
-  "vehicle": { "region": "EU", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
+  "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A"], "activeSource": "FMRadio", "clock": 1767268800,
     "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
@@ -8,7 +8,7 @@
     "freq": 88100, "min": 87500, "max": 107900,
     "stations": [
       { "stationName": "Harbor FM", "frequency": 88100, "genre": "None", "piCode": 1 },
-      { "stationName": "Northline Radio", "frequency": 91400, "genre": "None", "piCode": 2 },
+      { "stationName": "Northline Radio", "frequency": 91500, "genre": "None", "piCode": 2 },
       { "stationName": "Coastal Jazz", "frequency": 94700, "genre": "None", "piCode": 3 },
       { "stationName": "Metro Talk", "frequency": 97300, "genre": "None", "piCode": 4 },
       { "stationName": "Valley Classics", "frequency": 101900, "genre": "None", "piCode": 5 },

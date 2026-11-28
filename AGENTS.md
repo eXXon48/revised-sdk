@@ -57,7 +57,7 @@ change code.
    `--json` and read `ok` and `errors[]`.
 2. `revised-sdk preview up --accept-opera-license` runs your package against a simulated
    HMI on the PC. The flag accepts the Opera 12.10 EULA: ask the developer before you pass
-   it. Then use `preview eval`, `preview shot`, `preview key` and `preview logs`.
+   it. Then use `preview eval`, `preview shot`, `preview key`, `preview logs`, `preview ctx` (show a screen) and `preview restart` (rebuild and reinstall; never reload the page).
 3. A real unit only through the store in Developer mode: `revised-sdk push --unit
    cmu@<ip> --key <ecdsa-key-file>`. It installs the package as unsigned. Ask the
    developer before every push. `unit logs`, `unit shot` and `unit eval` read the unit.

@@ -29,7 +29,10 @@ function create(state, rules, apps) {
     rules.forEach(function (r) {
       if (r.after === trigger) r.send.forEach(function (m) { out.push(JSON.parse(JSON.stringify(m))); });
     });
-    for (var u in apps) if (apps[u].after && apps[u].after[trigger]) out = out.concat(apps[u].after[trigger](state));
+    for (var u in apps) if (apps[u].after && apps[u].after[trigger]) {
+      try { out = out.concat(apps[u].after[trigger](state)); }
+      catch (e) { console.log("[preview] after handler failed: " + u + "/" + trigger + ": " + String(e.message || e)); }
+    }
     return out;
   }
 
@@ -110,7 +113,10 @@ function create(state, rules, apps) {
 
   M.dbapi = function (mc) {
     var key = mc.api + "/" + mc.methodName, h = handler("dbapi", key), i;
-    if (h) return h(state, mc.params);
+    if (h) {
+      try { return h(state, mc.params); }
+      catch (e) { console.log("[preview] dbapi handler failed: " + key + ": " + String(e.message || e)); return null; }
+    }
     for (i = 0; i < rules.length; i++) if (rules[i].dbapi === key) return rules[i].params;
     return null;
   };

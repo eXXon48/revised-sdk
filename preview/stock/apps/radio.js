@@ -19,6 +19,12 @@ function status(band, s) {
     freq: r.freq / unit(band), stationName: st ? st.stationName : "", operationMode: "NORMAL_MODE", picode: st ? st.piCode : 0 } } } };
 }
 
+// a frequency the tuner can sit on: inside the band and on its step grid
+function onGrid(band, s, f) {
+  var r = s[band];
+  return typeof f === "number" && f % 1 === 0 && f >= r.min && f <= r.max && (f - r.min) % step(band, s) === 0;
+}
+
 // the tuner steps in kHz: FM by region, AM fixed
 function step(band, s) { return band === "fmradio" ? (s.vehicle.region === "NA" ? 200 : 100) : s.amradio.step; }
 
@@ -45,7 +51,8 @@ function radio(band) {
       TuneUp: stepper(1), TuneDown: stepper(-1),
       ForcedSeekNextStart: seeker(1), ForcedSeekPreviousStart: seeker(-1),
       SelectFavoritesStation: function (s, p) {
-        if (p.radioData && p.radioData.frequency !== undefined) s[band].freq = Math.round(p.radioData.frequency * unit(band));
+        var f = p.radioData && Math.round(p.radioData.frequency * unit(band));
+        if (onGrid(band, s, f)) s[band].freq = f;   // an out-of-band or off-grid preset is ignored
         return reply(s);
       }
     }

@@ -64,12 +64,9 @@ function play(s, i) {
   return { frames: nowPlaying(s), go: "usbaudio/NowPlaying" };
 }
 
-// the transport buttons come from the common app; only the USB source answers them
+// the transport buttons come from the common app; loader.js calls these only while USB_A is the active source
 function transport(fn) {
-  return function (s) {
-    if (s.system.activeSource !== "USB_A") return {};
-    return fn(s.usbaudio, s);
-  };
+  return function (s) { return fn(s.usbaudio, s); };
 }
 
 // move by n tracks, wrapping past either end of the list
@@ -108,11 +105,10 @@ var usbaudio = {
 
 function reset(s) { delete s.usbaudio.announced; }
 
-var common = {
-  events: {
+module.exports = {
+  apps: { usbaudio: usbaudio },
+  transport: { USB_A: {
     "Global.Play": setState("Playing"), "Global.Resume": setState("Playing"), "Global.Pause": setState("Paused"),
     "Global.Next": skip(1), "Global.Previous": skip(-1)
-  }
+  } }
 };
-
-module.exports = { apps: { usbaudio: usbaudio, common: common } };

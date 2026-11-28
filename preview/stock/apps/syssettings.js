@@ -88,6 +88,10 @@ Object.keys(CHANGES).forEach(function (id) {
 var PRELOAD = ["AndroidAutoAvailable", "AndroidAutoConnection", "AndroidAutoSettings", "AppleCarPlayAvailable",
   "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone"];
 
+function preload(s) {
+  return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
+}
+
 module.exports = {
   ctx: {
     DisplayTab: function (s) { return frames(s, ["DayNightMode", "Brightness", "Contrast"]); },
@@ -98,11 +102,8 @@ module.exports = {
     },
     SelectTimeZone: function (s) { return frames(s, ["TimeZone"]); }
   },
-  after: {
-    SelectSettings: function (s) {
-      return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
-    }
-  },
+  // "connect" repeats them for a GUI page that reconnects onto a Settings screen: the rows and the HUD tab are built from these
+  after: { SelectSettings: preload, connect: preload },
   events: events,
   changes: CHANGES
 };

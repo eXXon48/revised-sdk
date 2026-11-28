@@ -382,6 +382,10 @@ fn eval_within(e: &Engine, js: &str, secs: u64) -> Result<String, String> {
 
 /// Eval `js` in the HMI page through the DEV eval bridge.
 pub fn eval(e: &Engine, js: &str) -> Result<String, String> {
+    // a page reload in the HMI reboots a real unit; `restart` is the way to get a fresh page
+    if js.contains(".reload(") {
+        return Err("refused: reloading the HMI page reboots a unit; use `preview restart`".into());
+    }
     eval_within(e, js, EVAL_SECS)
 }
 

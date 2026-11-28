@@ -364,12 +364,13 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 
 - FM radio: now playing, tuning, seek, presets and the station list. Selecting a station tunes to it. AM radio has now playing, tuning, seek and presets too; the model's self-test covers it, the end-to-end script does not walk it.
 - USB audio: the device, the track list, play, pause, next and previous. Selecting a track plays it.
-- Settings: the Display, Clock, Devices and System tabs and the About screen, with working controls (sliders, toggles, the time zone list). The HUD tab is reachable. The Safety, Sound and Vehicle tabs open but are mostly empty, because they belong to apps the simulator does not model yet.
+- Settings: the Display, Clock, Devices and System tabs, with working controls (sliders, toggles, the time zone list). The HUD tab is reachable. The About screen and the Safety, Sound and Vehicle tabs open but are mostly empty, because they belong to apps the simulator does not model yet.
 - Every screen the GUI can show is reachable with `preview ctx`, but apps without a model show their stock empty state.
 
 #### The snapshot
 
 The model answers from a fixed snapshot of a fictitious vehicle: the radio bands and stations, a USB device with twelve tracks, the settings values and the clock. The snapshot is made up. It holds no data from any real unit.
 
+- The radio bands use the North American grid the GUI starts with: FM in steps of 0.2 MHz up to 107.9 MHz, AM 530 to 1710 kHz in steps of 10 kHz. The snapshot's FM band starts at 87.5 MHz, where the stock North American band starts at 87.7 MHz. A European unit has other bands (FM 87.5 to 108.0 MHz in steps of 0.1 MHz, AM 531 to 1602 kHz in steps of 9 kHz); the simulator does not model them.
 - The simulator shows every variant of a screen the stock code can render. It does not copy a particular car, so a Settings tab, a menu item or a toggle that a real unit hides because of its region or equipment shows up here.
 - A change you make in the GUI (a station, a slider, a toggle) is kept for the life of the preview and shown again when you leave the screen and come back. It is fictitious: nothing is saved, and `preview up` or `preview down` starts again from the snapshot. Nothing reaches a unit.

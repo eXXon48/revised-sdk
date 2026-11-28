@@ -107,6 +107,8 @@
   }
   // H on a real keyboard (VNC, your own Opera): capture phase, before the stock key handlers
   document.addEventListener("keydown", function (e) {
+    var a = document.activeElement, tag = a && a.tagName ? a.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || (a && a.isContentEditable)) return;   // H is a letter in a text field
     if (e.keyCode === 72 && goHome()) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   // Generic Event + keyCode expando: Presto-safe (no KeyboardEvent ctor / initKeyEvent needed).

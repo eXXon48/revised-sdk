@@ -68,6 +68,8 @@ hl='(function(){var n=document.querySelectorAll("[class*=Highlight]");for(var i=
 send() { run "$1" "$sdk" preview eval "framework.sendEventToMmui(\"$2\", \"$3\"${4:+, $4})" --json; }
 # the text is on screen (innerText skips hidden elements; a station name in a closed list does not count)
 see() { until_eval "$1" "/$2/.test(document.body.innerText)" '"result": *"true"'; }
+# a visible .button.active whose text is $1 (a setting's current value)
+fmt_active() { printf '(function(){var b=document.querySelectorAll(".button.active");for(var i=0;i<b.length;i++)if(b[i].offsetWidth>0&&b[i].innerText=="%s")return true;return false})()' "$1"; }
 # press <step> <key> <js> <wanted>: send a knob key, wait until <js> evaluates to <wanted>. A key sent
 # while the new screen is still drawing is lost, so the key is sent again while the value has not moved.
 # A resend can apply a key twice (left, right and enter are not idempotent) if the first one was only
@@ -142,7 +144,15 @@ walk() {
   send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
   until_eval clock "$ctx" '"result": *"ClockTab"'
   # the snapshot uses the 24 h format: its button is marked active once the setting has arrived
-  until_eval clock-format '(function(){var b=document.querySelectorAll(".button.active");for(var i=0;i<b.length;i++)if(b[i].offsetWidth>0&&b[i].innerText=="24h")return true;return false})()' '"result": *"true"'
+  until_eval clock-format "$(fmt_active 24h)" '"result": *"true"'
+  # a change is kept: switch to 12h, leave the tab and come back, 12h is still the active button
+  send set-12h syssettings SetTimeFormat '{payload: {formatTime: "hrs12"}}'
+  until_eval clock-12h "$(fmt_active 12h)" '"result": *"true"'
+  send tab-display common Global.IntentSettingsTab '{payload: {settingsTab: "Display"}}'
+  until_eval to-display "$ctx" '"result": *"DisplayTab"'
+  send tab-clock-again common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
+  until_eval clock-again "$ctx" '"result": *"ClockTab"'
+  until_eval clock-12h-kept "$(fmt_active 12h)" '"result": *"true"'
   shot set-clock
   press back-from-clock back "$ctx" HomeScreen
 }
@@ -199,6 +209,7 @@ else
   want=$(md5sum skin/background.png | cut -d' ' -f1)
   got=$("$engine" exec revised-sdk-preview md5sum /jci/gui/common/images/background.png | cut -d' ' -f1)
   [ -n "$want" ] && [ "$got" = "$want" ] || { echo "background.png md5 $got, want $want" >&2; exit 1; }
+  step=skin-restart-css; "$engine" exec revised-sdk-preview grep -q 'color: #E0E0E0;' /jci/gui/common/controls/List2/css/List2Ctrl.css || exit 1
   if [ -n "${REVISED_SKIN:-}" ]; then
     # the same walk on a reference skin project (a copy: the original is never touched)
     cp -r "$REVISED_SKIN" "$tmp/ref-skin" && cd "$tmp/ref-skin" || exit 2
