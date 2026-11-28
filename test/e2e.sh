@@ -6,7 +6,8 @@
 # Usage: REVISED_SDK=/path/to/revised-sdk sh test/e2e.sh   (default: revised-sdk on PATH)
 # Stock leg (`preview up --stock`): set REVISED_BASELINE to an extracted stock rootfs (POSIX file
 # system); its screenshots home.png, settings.png, ent.png, list.png, fm.png, usb.png, set-clock.png, skin-home.png go to REVISED_SHOTS (default: a temp dir
-# that is removed). REVISED_ENGINE = the engine binary used to inspect the container (podman).
+# that is removed). REVISED_SKIN = a skin project directory: the same navigation then runs on it (copied to a
+# temp dir) and its shots are saved as ref-*.png. REVISED_ENGINE = the engine binary used to inspect the container (podman).
 sdk=${REVISED_SDK:-revised-sdk}
 tmp=$(mktemp -d) || exit 2
 step=start
@@ -53,6 +54,91 @@ until_eval() {
   echo "$out" >&2; exit 1
 }
 
+# Navigation walk, run once on the plain stock GUI and once on a skin project (REVISED_SKIN).
+# Input: the Home drum and Back/Home go by knob keys, each step asserting where focus or the
+# context id ends up; the lists and screens below Home are reached with the GUI's own events
+# (`send`), because their focus position after a context change is not known to this script.
+# `walk <prefix>` saves its shots as <prefix>ent.png, <prefix>fm.png and so on in the current directory.
+ctx='framework.getCurrCtxtId()'
+hl='(function(){var n=document.querySelectorAll("[class*=Highlight]");for(var i=0;i<n.length;i++){if(/Visible/.test(n[i].className))return n[i].className}return "none"})()'
+send() { run "$1" "$sdk" preview eval "framework.sendEventToMmui(\"$2\", \"$3\"${4:+, $4})" --json; }
+# the text is on screen (innerText skips hidden elements; a station name in a closed list does not count)
+see() { until_eval "$1" "/$2/.test(document.body.innerText)" '"result": *"true"'; }
+# press <step> <key> <js> <wanted>: send a knob key, wait until <js> evaluates to <wanted>. A key sent
+# while the new screen is still drawing is lost, so the key is sent again while the value has not moved.
+press() {
+  step=$1; n=0
+  while [ $n -lt 4 ]; do
+    out=$("$sdk" preview key "$2" --json) || { echo "$out" >&2; exit 1; }
+    j=0
+    while [ $j -lt 6 ]; do
+      out=$("$sdk" preview eval "$3" --json) && echo "$out" | grep -Eq "\"result\": *\"$4\"" && return 0
+      j=$((j+1)); sleep 0.5
+    done
+    n=$((n+1))
+  done
+  echo "key $2 did not give $4 (last answer: $out)" >&2; exit 1
+}
+# the Home drum starts on Communication; left and right move it one item
+home_focus() { until_eval "$1" "$hl" '"result": *"MainMenuCtrl'"$2"'Highlight Visible"'; }
+walk() {
+  p=$1
+  shot() { run "shot-$1" "$sdk" preview shot "$p$1.png" --json; has '"ok": *true'; }
+  # Home -> Applications by the knob, Back
+  home_focus home-focus Com
+  press drum-ent left "$hl" 'MainMenuCtrlEntHighlight Visible'
+  press drum-app left "$hl" 'MainMenuCtrlAppHighlight Visible'
+  press enter-apps enter "$ctx" Applications
+  press back-home back "$ctx" HomeScreen
+  # Home -> Entertainment by the knob
+  home_focus home-focus-again Com
+  press drum-ent-again left "$hl" 'MainMenuCtrlEntHighlight Visible'
+  # the Entertainment tile opens the active source (FM), as in the car; the source menu is opened by event
+  press enter-ent enter "$ctx" NowPlaying
+  see ent-fm '88\.1\s+Harbor FM'
+  send sel-ent system SelectEntertainmentMenu
+  until_eval ent "$ctx" '"result": *"Entertainment"'
+  see ent-drawn "Entertainment"
+  shot ent
+  # FM: now playing, the station list, a station is selected, Back to now playing
+  send sel-fm system SelectRadioFM
+  until_eval fm "$ctx" '"result": *"NowPlaying"'
+  see fm-station '88\.1\s+Harbor FM'
+  run ctx-list "$sdk" preview ctx fmradio StationList --json; has '"ok": *true'
+  until_eval list "$ctx" '"result": *"StationList"'
+  see list-drawn "Northline Radio"
+  shot list
+  send sel-station fmradio SelectStationName '{payload: {FMStationData: {FMFrequency: 94.7}}}'
+  press back-fm back "$ctx" NowPlaying
+  see fm-tuned '94\.7\s+Coastal Jazz'
+  shot fm
+  # USB: now playing, the track list, a track plays, Home
+  send sel-usb system SelectUSBA
+  until_eval usb "$ctx" '"result": *"NowPlaying"'
+  see usb-device "Morning Static"
+  send browse-songs usbaudio BrowseSongs
+  until_eval songs "$ctx" '"result": *"Songs"'
+  see songs-drawn "Slow Lanterns"
+  send play-song usbaudio PlaySongIndex '{payload: {filter: 6, objectId: 2}}'
+  until_eval track "$ctx" '"result": *"NowPlaying"'
+  see track-title "Glass Avenue"
+  shot usb
+  press key-home home "$ctx" HomeScreen
+  # Home -> Settings by the knob, then the Clock tab, Back to Home
+  home_focus home-focus-set Com
+  press drum-nav right "$hl" 'MainMenuCtrlNavHighlight Visible'
+  press drum-set right "$hl" 'MainMenuCtrlSetHighlight Visible'
+  press enter-set enter "$ctx" DisplayTab
+  see set-drawn "Brightness"
+  shot settings
+  send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
+  until_eval clock "$ctx" '"result": *"ClockTab"'
+  # the snapshot uses the 24 h format: its button is marked active once the setting has arrived
+  until_eval clock-format 'document.body.innerHTML.indexOf("button2 active") >= 0' '"result": *"true"'
+  shot set-clock
+  press back-from-clock back "$ctx" HomeScreen
+}
+
 if [ -z "${REVISED_BASELINE:-}" ]; then
   echo "stock leg skipped: REVISED_BASELINE is not set"
 else
@@ -69,67 +155,7 @@ else
   step=stock-fresh-copy; "$engine" exec revised-sdk-preview test ! -e /jci/gui/left-by-last-run || exit 1
   run stock-home "$sdk" preview eval 'framework.getCurrCtxtId()' --json; has '"result": *"HomeScreen"'
   run shot-home "$sdk" preview shot home.png --json; has '"ok": *true'
-  # navigation: the GUI's own events go through the stub routes (`send`); `press` is the knob Back
-  # key or the status-bar Home button. Each step asserts the context id the screen ends up in.
-  ctx='framework.getCurrCtxtId()'
-  send() { run "$1" "$sdk" preview eval "framework.sendEventToMmui(\"$2\", \"$3\"${4:+, $4})" --json; }
-  # the text is on screen (innerText skips hidden elements; a station name in a closed list does not count)
-  see() { until_eval "$1" "/$2/.test(document.body.innerText)" '"result": *"true"'; }
-  # a key sent while the new screen is still drawing is lost: resend while the context has not moved
-  press() {
-    step=$1; n=0
-    while [ $n -lt 4 ]; do
-      out=$("$sdk" preview key "$2" --json) || { echo "$out" >&2; exit 1; }
-      j=0
-      while [ $j -lt 6 ]; do
-        out=$("$sdk" preview eval "$ctx" --json) && echo "$out" | grep -Eq "\"result\": *\"$3\"" && return 0
-        j=$((j+1)); sleep 0.5
-      done
-      n=$((n+1))
-    done
-    echo "key $2 did not lead to context $3: $out" >&2; exit 1
-  }
-  send sel-apps system SelectApplications
-  until_eval apps "$ctx" '"result": *"Applications"'
-  press back-home back HomeScreen
-  send sel-ent system SelectEntertainmentMenu
-  until_eval ent "$ctx" '"result": *"Entertainment"'
-  see ent-drawn "Entertainment"
-  run shot-ent "$sdk" preview shot ent.png --json; has '"ok": *true'
-  # FM: now playing, the station list, a station is selected, Back to now playing
-  send sel-fm system SelectRadioFM
-  until_eval fm "$ctx" '"result": *"NowPlaying"'
-  see fm-station '88\.1\s+Harbor FM'
-  run ctx-list "$sdk" preview ctx fmradio StationList --json; has '"ok": *true'
-  until_eval list "$ctx" '"result": *"StationList"'
-  see list-drawn "Northline Radio"
-  run shot-list "$sdk" preview shot list.png --json; has '"ok": *true'
-  send sel-station fmradio SelectStationName '{payload: {FMStationData: {FMFrequency: 94.7}}}'
-  press back-fm back NowPlaying
-  see fm-tuned '94\.7\s+Coastal Jazz'
-  run shot-fm "$sdk" preview shot fm.png --json; has '"ok": *true'
-  # USB: now playing, the track list, a track plays, Home
-  send sel-usb system SelectUSBA
-  until_eval usb "$ctx" '"result": *"NowPlaying"'
-  see usb-device "Morning Static"
-  send browse-songs usbaudio BrowseSongs
-  until_eval songs "$ctx" '"result": *"Songs"'
-  see songs-drawn "Slow Lanterns"
-  send play-song usbaudio PlaySongIndex '{payload: {filter: 6, objectId: 2}}'
-  until_eval track "$ctx" '"result": *"NowPlaying"'
-  see track-title "Glass Avenue"
-  run shot-usb "$sdk" preview shot usb.png --json; has '"ok": *true'
-  press key-home home HomeScreen
-  # Settings: the Display tab, the Clock tab, Back to Home
-  send sel-set system SelectSettings
-  until_eval set "$ctx" '"result": *"DisplayTab"'
-  see set-drawn "Brightness"
-  run shot-set "$sdk" preview shot settings.png --json; has '"ok": *true'
-  send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
-  until_eval clock "$ctx" '"result": *"ClockTab"'
-  sleep 1  # the tab bar is redrawn after the context changes; a shot taken now shows the old tab
-  run shot-clock "$sdk" preview shot set-clock.png --json; has '"ok": *true'
-  press back-from-clock back HomeScreen
+  walk ''
   # the station list again, for the restart check below
   run ctx-list-again "$sdk" preview ctx fmradio StationList --json; has '"ok": *true'
   see list-again "Harbor FM"
@@ -165,6 +191,15 @@ else
   want=$(md5sum skin/background.png | cut -d' ' -f1)
   got=$("$engine" exec revised-sdk-preview md5sum /jci/gui/common/images/background.png | cut -d' ' -f1)
   [ -n "$want" ] && [ "$got" = "$want" ] || { echo "background.png md5 $got, want $want" >&2; exit 1; }
+  if [ -n "${REVISED_SKIN:-}" ]; then
+    # the same walk on a reference skin project (a copy: the original is never touched)
+    cp -r "$REVISED_SKIN" "$tmp/ref-skin" && cd "$tmp/ref-skin" || exit 2
+    run ref-up "$sdk" preview up --accept-opera-license --stock "$REVISED_BASELINE" --json; has '"ok": *true'
+    until_eval ref-home "$ctx" '"result": *"HomeScreen"'
+    sleep 2  # the first draw of Home: the drum takes keys only once it is on screen
+    walk ref-
+    cp ref-ent.png ref-list.png ref-fm.png ref-usb.png ref-settings.png ref-set-clock.png "$shots"/ || exit 1
+  fi
   run stock-down "$sdk" preview down --json; has '"ok": *true'
   echo "stock leg: screenshots in $shots"
 fi
