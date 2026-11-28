@@ -7,6 +7,7 @@
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload) -> { frames?, go? } }
+//   payload: { <ctxtId>: object }                                  params.payload of that screen's ctxtChg
 //   dbapi:  { "<api>/<method>": function (state, params) -> params }
 //   appsdk: { "<svc>/<method>": function (state, params) -> params }
 var HOME = "system/HomeScreen";
@@ -32,9 +33,11 @@ function create(state, rules, apps) {
   // The three-frame set that shows a screen; the screen's data frames follow once its template is up.
   function show(target, out) {
     var p = target.split("/"), app = apps[p[0]];
+    var ctxt = { msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] }, pl = app && app.payload && app.payload[p[1]];
+    if (pl) ctxt.params = { payload: pl };
     cur = target;
     out.now.push(
-      { msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] },
+      ctxt,
       { msgType: "focusStack", appIdList: p[0] === "system" ? [{ id: "system" }] : [{ id: p[0] }, { id: "system" }] },
       { msgType: "transition", enabled: false });
     out.later = out.later.concat(after("ctx:" + target));

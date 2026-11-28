@@ -24,5 +24,21 @@
       { "stationName": "Sports 1450", "frequency": 1450, "genre": "None", "piCode": 14 }
     ]
   },
-  "usbaudio": {}, "syssettings": {}
+  "usbaudio": {
+    "deviceId": 1, "name": "USB A", "playing": 0, "state": "Playing",
+    "tracks": [
+      { "title": "Morning Static", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 201 },
+      { "title": "Low Tide Radio", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 187 },
+      { "title": "Glass Avenue", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 224 },
+      { "title": "Slow Lanterns", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 243 },
+      { "title": "Northbound", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 212 },
+      { "title": "Gravel and Rain", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 198 },
+      { "title": "Seventh Mile", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 256 },
+      { "title": "Dashboard Light", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 175 },
+      { "title": "Cold Coffee Sunrise", "artist": "Mara Voss", "album": "City Weather", "duration": 190 },
+      { "title": "Underpass", "artist": "Mara Voss", "album": "City Weather", "duration": 231 },
+      { "title": "Signal Fade", "artist": "Mara Voss", "album": "City Weather", "duration": 207 },
+      { "title": "Last Exit", "artist": "Mara Voss", "album": "City Weather", "duration": 268 }
+    ]
+  }, "syssettings": {}
 }

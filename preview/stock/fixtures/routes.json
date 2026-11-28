@@ -20,6 +20,10 @@
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Devices" }, "go": "syssettings/DevicesTab", "replace": true },
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "System" }, "go": "syssettings/SystemTab", "replace": true },
   { "on": "common/Global.IntentSettingsTab", "go": null },
+  { "on": "usbaudio/BrowseSongs", "go": "usbaudio/Songs" },
+  { "on": "usbaudio/SongList", "go": "usbaudio/Songs" },
+  { "on": "usbaudio/SelectRootFolder", "go": "usbaudio/USBAudio" },
+  { "on": "usbaudio/SelectSourceMenu", "go": "system/Entertainment" },
   { "on": "syssettings/SelectAbout", "go": "syssettings/About" },
   { "on": "common/Global.GoBack", "go": "back" },
   { "on": "common/Global.IntentHome", "go": "home" }

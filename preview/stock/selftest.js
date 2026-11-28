@@ -89,7 +89,8 @@ console.log("initgui_after_push_shows_top");
 // real fixtures + system app module
 var fs = require("fs"), path = require("path");
 function fix(f) { return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8")); }
-var APPS = { system: require("./apps/system"), fmradio: require("./apps/radio").apps.fmradio, amradio: require("./apps/radio").apps.amradio };
+var APPS = { system: require("./apps/system"), fmradio: require("./apps/radio").apps.fmradio, amradio: require("./apps/radio").apps.amradio,
+  usbaudio: require("./apps/usbaudio").apps.usbaudio, common: require("./apps/usbaudio").apps.common };
 function real() {
   var Mr = model.create(fix("state.json"), fix("routes.json").concat(fix("settings.json")), APPS);
   Mr.show(HOME); return Mr;
@@ -167,4 +168,57 @@ M = model.create(Object.assign(fix("state.json"), { amradio: Object.assign(fix("
 assert.strictEqual(stat(tune(M, "amradio", "TuneUp").now).freq, 530);   // max -> min
 assert.strictEqual(M.dbapi({ api: "radio", methodName: "AmStationList" }), null);
 console.log("am_same_handlers");
+
+// usb audio: fixture track list over AppSDK, play, pause, next/previous
+function usb(extra) {
+  var st = fix("state.json"); Object.assign(st.usbaudio, extra || {});
+  var Mu = model.create(st, fix("routes.json"), APPS); ev(Mu, "system", "SelectUSBA");
+  return { M: Mu, s: st };
+}
+function browse(M, offset, count) {
+  return M.appsdk({ serviceName: "usbms", methodName: "BrowseContext", reqId: 1, params: { browseContext: { offset: offset, count: count } } });
+}
+function msgOf(frames, id) { return frames.filter(function (x) { return x.msgId === id; })[0]; }
+
+var u = usb(); r = browse(u.M, 10, 5);
+assert.strictEqual(r.msgType, "methodResponse");
+assert.strictEqual(r.params.browseContextReply.itemList.length, 2);
+assert.strictEqual(r.params.browseContextReply.totalCount, 12);
+assert.strictEqual(r.params.browseContextReply.itemList[0].itemName, u.s.usbaudio.tracks[10].title);
+assert.strictEqual(u.M.appsdk({ serviceName: "usbms", methodName: "GetAlphabet", reqId: 2, params: {} }).msgType, "methodResponse");
+console.log("browse_songs_slice");
+
+u = usb(); r = ev(u.M, "usbaudio", "PlaySongIndex", { payload: { filter: {}, objectId: 3 } });
+assert.strictEqual(u.s.usbaudio.playing, 3);
+assert.strictEqual(msgOf(r.now, "ObjectInfo").params.payload.title, u.s.usbaudio.tracks[3].title);
+assert.ok(msgOf(r.now, "NowPlayingData") && msgOf(r.now, "PlaybackStatus"));
+assert.strictEqual(u.M.top(), "usbaudio/NowPlaying");
+console.log("play_song_index");
+
+u = usb({ playing: 11 }); r = ev(u.M, "common", "Global.Next");
+assert.strictEqual(u.s.usbaudio.playing, 0);
+assert.strictEqual(msgOf(r.now, "ObjectInfo").params.payload.title, u.s.usbaudio.tracks[0].title);
+ev(u.M, "common", "Global.Previous");
+assert.strictEqual(u.s.usbaudio.playing, 11);
+console.log("next_wraps");
+
+u = usb(); r = ev(u.M, "common", "Global.Pause");
+assert.strictEqual(u.s.usbaudio.state, "Paused");
+assert.strictEqual(msgOf(r.now, "PlayerState").params.payload.playerState, "PAUSE");
+r = ev(u.M, "common", "Global.Resume");
+assert.strictEqual(u.s.usbaudio.state, "Playing");
+assert.strictEqual(msgOf(r.now, "PlayerState").params.payload.playerState, "PLAY");
+console.log("pause_sets_state");
+
+M = real(); r = ev(M, "common", "Global.Next");
+assert.strictEqual(r.now.length, 0);
+console.log("transport_only_on_usb");
+
+u = usb(); r = ev(u.M, "usbaudio", "BrowseSongs");
+assert.strictEqual(r.now[0].params.payload.path, "AllSongs");
+assert.strictEqual(target(r.now[0]), "usbaudio/Songs");
+assert.strictEqual(target(ev(u.M, "usbaudio", "SelectRootFolder").now[0]), "usbaudio/USBAudio");
+r = u.M.show("usbaudio/NowPlaying").later;
+assert.ok(msgOf(r, "DeviceSelected") && msgOf(r, "NowPlayingData") && msgOf(r, "ObjectInfo"));
+console.log("usb_screens");
 console.log("ok");
