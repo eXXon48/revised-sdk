@@ -13,7 +13,7 @@
 //   dab  EnsembleListStatus    payload { ListStatus }                   true makes the GUI request the ensemble list
 //   dbapi  radio/DabNowPlayingContext   reply { eCode, ensembleName, componentName, serviceName }
 //   dbapi  radio/DabEnsembleList        reply { eCode, totalCount, ensembleList [{ ensId, chNumber, ensName }] }
-//   screens  NowPlaying, EnsembleList, DABSettings, DABBands
+//   screens  NowPlaying, DABSettings, DABBands, EnsembleList (frames only, not reachable from the GUI)
 //   events   SelectSeekNext, SelectSeekPrevious               seek buttons, short press
 //   events   ForcedSeekNextStart, ForcedSeekPreviousStart     seek buttons, hold (the Stop events need no answer)
 //   events   SelectScan, TAToggle                              toggles
@@ -26,9 +26,10 @@
 // Variants. The band row is on (BandSelectConfigStatus true) and the DAB-FM link settings are both listed; the
 // regional variant without the band row is not shown. Radio text is off, so the GUI does not ask for the
 // DabNowPlayingMetadata lists (not emulated).
-// EnsembleList: the stock screen shows its loading state in the preview. It fills its rows from a cache that the
-// StationList stage machine builds first, and DisplayEnsembleList is sent only from that screen's menu, which
-// is not reachable (DisplayStationList is not emulated). The frames above are what the car sends for it.
+// EnsembleList: the stock screen draws its rows once from a cache that EnsembleListStatus fills (through the
+// DabEnsembleList request), so that message is sent on connect, before the screen can open. DisplayEnsembleList
+// is sent only from the station list menu, and DisplayStationList is not emulated (no route), so the ensemble
+// list is not reachable from the GUI; only the screen frames and the cache are covered.
 // Not emulated: the station (component) list and its staged loading, the list update, the traffic
 // announcement dialogs, DabLinkSettingInfo changes sent by the tuner and the FM link mode.
 
@@ -105,7 +106,6 @@ module.exports = {
       if (!current(d)) return [];
       return channel(d).slice(0, 1).concat(msg("DabTunerStatus", { DabTunerStatus: { operation_mode: d.operationMode, error_status: d.errorStatus } }));
     },
-    EnsembleList: function () { return [msg("EnsembleListStatus", { ListStatus: true })]; },
     DABBands: function (s) { return [band(s.dab)]; }
   },
   events: events,
@@ -126,7 +126,8 @@ module.exports = {
         band(d), msg("RadioTextSettingStatus", { TextMode: "RADIO_TEXT_SETTING_OFF" }),
         link("DAB_LINK_SETTING", d.dabLink), link("FM_LINK_SETTING", d.fmLink),
         msg("ScanStatus", { ScanOn: d.scan }), msg("DABTAStatus", { DABTASetting: d.ta }),
-        msg("BandSelectConfigStatus", { ConfigStatus: true })
+        msg("BandSelectConfigStatus", { ConfigStatus: true }),
+        msg("EnsembleListStatus", { ListStatus: true })   // the GUI loads the ensemble list into its cache
       ];
     }
   }

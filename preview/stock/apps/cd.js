@@ -6,7 +6,7 @@
 //   cd  RepeatSetting      payload { repeatSetting: "RepeatOff" | "RepeatTrack" | "RepeatFolder" }
 //   cd  ShuffleSetting     payload { shuffleSetting: "ShuffleOff" | "ShuffleFolder" | "ShuffleDisk" }
 //   cd  CurrentMetaData    payload.status.trackMetadata { songName, artistName, albumName, folderName, discName }
-//   cd  CurrentTrackPlayStatus   payload.status { length, elapsed (each { hours, minutes, seconds }), current }
+//   cd  CurrentTrackPlayStatus   payload.status { length, elapsed (each { hours, minutes, seconds }), currentTrackNumber }
 //   cd  OperationStatus    payload { status: "Playing" | "Paused" }
 //   cd  UserSelection      payload.content { Selection_Name, FolderIsRoot, DiscIsCDDA }   list title; the list loads after it
 //   cd  Go_Back_CD_Event   no payload; the open list asks for its rows again
@@ -61,7 +61,7 @@ function track(c) {
   var t = c.tracks[c.playing];
   return [
     msg("CurrentMetaData", { status: { trackMetadata: { songName: t.songName, artistName: t.artistName, albumName: t.albumName, folderName: t.folderName, discName: c.discName } } }),
-    msg("CurrentTrackPlayStatus", { status: { length: hms(t.length), elapsed: hms(0), current: c.playing + 1 } }),
+    msg("CurrentTrackPlayStatus", { status: { length: hms(t.length), elapsed: hms(0), currentTrackNumber: c.playing + 1 } }),
     msg("OperationStatus", { status: c.state })
   ];
 }

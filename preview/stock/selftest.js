@@ -726,7 +726,7 @@ function cdList(F, index, count) {
   var F = cdFresh(), r = go(F, CD);
   assert.deepStrictEqual(fids(r), ["CurrentMetaData", "CurrentTrackPlayStatus", "OperationStatus"]);
   assert.deepStrictEqual(pl(r, "CurrentMetaData").status.trackMetadata, { songName: "Harbor Lights", artistName: "Mira Vale", albumName: "Tidewater", folderName: "Tidewater", discName: "Summer Mix" });
-  assert.deepStrictEqual(pl(r, "CurrentTrackPlayStatus").status, { length: { hours: 0, minutes: 3, seconds: 23 }, elapsed: { hours: 0, minutes: 0, seconds: 0 }, current: 1 });
+  assert.deepStrictEqual(pl(r, "CurrentTrackPlayStatus").status, { length: { hours: 0, minutes: 3, seconds: 23 }, elapsed: { hours: 0, minutes: 0, seconds: 0 }, currentTrackNumber: 1 });   // the name the stock page reads; it shows 0 without it
   assert.strictEqual(pl(r, "OperationStatus").status, "Playing");
   var c = F.M.connect().now;   // cached by the GUI whatever screen shows
   assert.strictEqual(pl(c, "DiscType").type, "DataCD"); assert.strictEqual(pl(c, "TotalTrackNumber").number, 5);
@@ -752,6 +752,8 @@ console.log("cd_first_context_and_connect_replay");
   assert.strictEqual(F.st.cd.playing, 4);
   assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "CurrentMetaData").status.trackMetadata.songName, "Harbor Lights");
   assert.strictEqual(F.st.cd.playing, 0);
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "CurrentTrackPlayStatus").status.currentTrackNumber, 2);   // one-based, follows a skip
+  ev(F.M, "common", "Global.Previous");
   assert.strictEqual(target(ev(F.M, "cd", "GoSettings", { payload: { TabID: 5 } }).now[0]), "audiosettings/SoundTab");
 })();
 console.log("cd_repeat_shuffle_transport_wrap");
@@ -859,7 +861,9 @@ console.log("dab_first_context_and_connect_replay");
   assert.deepStrictEqual(pl(r.now, "DabLinkSettingInfo").LinkInfo, { setting_type: "DAB_LINK_SETTING", setting_mode: "LINK_SETTING_OFF" });
   // the ensemble list
   assert.strictEqual(target(ev(F.M, "dab", "DisplayEnsembleList").now[0]), "dab/EnsembleList");
-  assert.strictEqual(pl(F.M.show("dab/EnsembleList").later, "EnsembleListStatus").ListStatus, true);
+  // the stock screen fills from a cache that EnsembleListStatus loads, so the GUI must get it before the screen opens
+  assert.strictEqual(pl(F.M.connect().now, "EnsembleListStatus").ListStatus, true);
+  assert.strictEqual(F.M.show("dab/EnsembleList").later.filter(function (f) { return f.msgId === "EnsembleListStatus"; }).length, 0);
   var l = F.M.dbapi({ api: "radio", methodName: "DabEnsembleList", params: { index: 0, limit: 255 } });
   assert.deepStrictEqual(l, { eCode: 0, totalCount: 2, ensembleList: F.st.dab.ensembles });
   r = sendTo(F.M, "dab", "SelectEnsembleID", { ensembleID: 4102 });
