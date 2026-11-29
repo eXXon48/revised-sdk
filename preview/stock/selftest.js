@@ -1415,7 +1415,10 @@ function rejects(F, uia, id, list) {
    ["SelectHDTrafficImage", "hdtrafficimage/HDTrafficImage"], ["SelectNavigation", "emnavi/Compass"]].forEach(function (e) {
     var G = fresh(); assert.strictEqual(target(ev(G.M, "system", e[0]).now[0]), e[1], e[0]);
   });
-  var G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectMusicDatabaseUpdate").now[0]), "sysupdate/SearchMusicDBUpdates");
+  // the Vehicle Status Monitor item opens the sub-list that holds the engine oil level item
+  G = fresh(); assert.strictEqual(target(ev(G.M, "system", "SelectVehicleStatusMonitor").now[0]), "system/VehicleStatusMonitor");
+  assert.ok(ids(G.M.show("system/VehicleStatusMonitor").later).indexOf('StatusMenu:{"statusMenu":{"appName":"vsm"') >= 0);
+  G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectMusicDatabaseUpdate").now[0]), "sysupdate/SearchMusicDBUpdates");
   // the List2 apps load from the Applications screen (R3)
   ["warnguide/WarningList", "schedmaint/MaintenanceList", "ecoenergy/Settings", "idm/Settings", "vdt/DriveChartDetails", "driverid/DriverMenu"].forEach(function (c) {
     var H = fresh(), r = H.M.jump(c);
@@ -1458,7 +1461,7 @@ console.log("warnguide_list_detail_and_bad_input");
 
 // schedmaint
 var SM_LIST = { MaintenanceList: { Disp_distance: true, Oil_setting_disp: "AutoAndManual", DistIncr_scale: 500, DistIncr_scale_mile: 250, TimeIncr_scale: 1,
-  DistanceDue_KM: 500, DistanceDue_MILE: 250, TimeDue: 30, SchedMaintsetDistDefault: 5000, SchedMntSetTimeDefault: 6, TireRotationSetDistDefault: 5000,
+  DistanceDue_KM: 500, DistanceDue_MILE: 250, TimeDue: 30, SchedMaintsetDistDefault: 5000, SchedMntSetTimeDefault: 180, TireRotationSetDistDefault: 5000,
   OilSetDistDefault: 5000, ScdMaintSetting: "On", TireRotationSetting: "On", OilChangeSetting: "Flexible", Unit: "MILE" } };
 function smFresh() { var F = fresh(); ev(F.M, "system", "SelectSchedMaint"); return F; }
 (function () {
@@ -1469,7 +1472,7 @@ function smFresh() { var F = fresh(); ev(F.M, "system", "SelectSchedMaint"); ret
   assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintDistRemaining"), [{ schedmaintdistance: { Distance: 5000, Unit: "MILE" } }]);
   assert.deepStrictEqual(ef(c, "schedmaint", "TireRotationDistRemaining"), [{ tirerotationdistance: { Distance: 5000, Unit: "MILE" } }]);
   assert.deepStrictEqual(ef(c, "schedmaint", "OilMaintenanceDistanceChange"), [{ distance: { Distance: 5000, Unit: "MILE" } }]);
-  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintTimeRemaining"), [{ schedmaintTime: 6 }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintTimeRemaining"), [{ schedmaintTime: 180 }]);
   assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintSetting"), [{ schedmaintsetting: "On" }]);
   assert.deepStrictEqual(ef(c, "schedmaint", "TireRotationSetting"), [{ tirerotationsetting: "On" }]);
   assert.deepStrictEqual(ef(c, "schedmaint", "OilMaintSetting"), [{ oilmaintsetting: "Flexible" }]);
@@ -1538,6 +1541,7 @@ console.log("schedmaint_details_settings_and_bad_input");
 function ecoFresh() { var F = fresh(); ev(F.M, "system", "SelectEcoEnergy"); return F; }
 (function () {
   var F = ecoFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "ecoenergy", "IgnitionStatus"), [{ IgnSts: "ON" }]);
   assert.deepStrictEqual(ef(c, "ecoenergy", "CurrEquippedFeature"), [{ CurrFeature: "ISTOP_IELOOP" }]);
   assert.deepStrictEqual(ef(c, "ecoenergy", "CurrAvgDriveFuelEco"), [{ CurrentAvgFuelEco: { CurdrvAvlFuel: { Drv1AvlFuelE: 254 }, CurdrvAvlFuel_unit: "USMILESPERGAL" } }]);
   assert.deepStrictEqual(ef(c, "ecoenergy", "CumulativeAvgFuelEconomy"), [{ CumulativeAvgFuelEco: { cumlEff_unit: "USMILESPERGAL", cntrlstat_fuelEff: { cumlAvgEfficiency: 261 } } }]);
@@ -1591,8 +1595,8 @@ function idmFresh() { var F = fresh(); ev(F.M, "system", "SelectIntelligentDrive
   assert.deepStrictEqual(ef(c, "idm", "CurrStageNumber"), [{ StageNum: "THREE" }]);
   assert.deepStrictEqual(ef(c, "idm", "DriverNickNameAndId"), [{ Driver_Info: { drvId: 1, drvName_exist: true, drvNickname: "Casey" } }]);
   assert.deepStrictEqual(ef(c, "idm", "IgnitionStatus"), [{ IgnSts: "ON" }]);
-  assert.deepStrictEqual(ef(c, "idm", "Message_TransitionBarScoreData"), [{ TransitionBarValues: { transBarData: { scoreTrans: [600, 640, 655, 700, 690, 710, 705, 720, 715, 720] } } }]);
-  assert.deepStrictEqual(ef(c, "idm", "CurrBarData"), [{ Curr_Bar_Data: 720 }]);
+  assert.deepStrictEqual(ef(c, "idm", "Message_TransitionBarScoreData"), [{ TransitionBarValues: { transBarData: { scoreTrans: [20, 25, 30, 28, 32, 35, 38, 40, 36, 40] } } }]);
+  assert.deepStrictEqual(ef(c, "idm", "CurrBarData"), [{ Curr_Bar_Data: 40 }]);
   assert.deepStrictEqual(ef(c, "idm", "AccelTrendzData"), [{ CurrAccel: 3 }]);
   assert.deepStrictEqual(ef(c, "idm", "BreakTrendzData"), [{ CurrBreak: 2 }]);
   assert.deepStrictEqual(ef(c, "idm", "SteerTrendzData"), [{ CurrSteer: 4 }]);
@@ -1693,8 +1697,9 @@ console.log("vdt_files_transfer_and_bad_input");
   var F = fresh();
   assert.deepStrictEqual(ef(F.M.connect().now, "hdtrafficimage", "HDTuneStatus"), [{ HDStatus: 0 }]);
   [undefined, null, 2, "0", -1].forEach(function (v) { F.st.hdtrafficimage.hdStatus = v; eNone(F.M.connect().now, "hdtrafficimage"); });
-  F = fresh(); assert.deepStrictEqual(ef(F.M.connect().now, "emnavi", "CurrentLocationInfo"), [{ isValidInfo: 1, showNeedle: 1, heading: 135, latitude: 12.3, longitude: -45.6, altitude: 56, altitudeUnit: "FT" }]);
+  F = fresh(); assert.deepStrictEqual(ef(F.M.connect().now, "emnavi", "CurrentLocationInfo"), [{ isValidInfo: 1, showNeedle: 1, heading: "SE", latitude: 12.3, longitude: -45.6, altitude: 56, altitudeUnit: "FT" }]);
   [undefined, null, {}, { isValidInfo: 2 }].forEach(function (v) { F.st.emnavi.location = v; eNone(F.M.connect().now, "emnavi"); });
+  F = fresh(); F.st.emnavi.location.heading = 135; eNone(F.M.connect().now, "emnavi");
   F = fresh(); var c = F.M.connect().now;
   assert.deepStrictEqual(ef(c, "sysupdate", "OSVersion"), [{ version: "10.20.300A" }]);
   assert.deepStrictEqual(ef(c, "sysupdate", "GraceNoteVersion"), [{ version: "2020.01" }]);

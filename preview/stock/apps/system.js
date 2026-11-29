@@ -12,6 +12,7 @@
 //   system   StatusUpdateNotifications  payload.messageCounts { countEmail, countSMS }          unread counters on the Communication menu
 //   system   StatusUpdateMissedCallCount payload { missedCallCount }
 //   system   StatusPhoneCall         payload { phoneCallStatus }      "Connecting" or "ActiveCall" shows the Active Call item
+// The Vehicle Status Monitor item opens a sub-list with the engine oil level item (routes.json); it takes the Applications messages.
 // The Communication menu enables contacts, phone, sms and email and shows sms and email. The Notifications item shows the sum of both counters; its screen is not emulated.
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
@@ -48,6 +49,14 @@ var events = {
   SelectDAB: select("DAB")
 };
 
+// the Applications list and the Vehicle Status Monitor sub-list (it holds the engine oil level item) draw from the same messages
+function applications(s) {
+  var v = s.vehicle;
+  return [msg("syssettings", "VehicleConfigData", { evData: v.evData })]
+    .concat(v.appsVisible.map(function (n) { return msg("system", "StatusMenuVisible", { appName: n, state: "Visible" }); }))
+    .concat(v.appsAvailable.map(available));
+}
+
 module.exports = {
   ctx: {
     HomeScreen: function (s) {
@@ -69,12 +78,8 @@ module.exports = {
       out.push(msg("system", "StatusMenuVisibleCarPlayWifi", { appName: "carplay", state: "Visible" }));
       return out.concat(audioSource(s));
     },
-    Applications: function (s) {
-      var v = s.vehicle;
-      return [msg("syssettings", "VehicleConfigData", { evData: v.evData })]
-        .concat(v.appsVisible.map(function (n) { return msg("system", "StatusMenuVisible", { appName: n, state: "Visible" }); }))
-        .concat(v.appsAvailable.map(available));
-    },
+    Applications: applications,
+    VehicleStatusMonitor: applications,
     Communication: function (s) {
       var out = ["syssettings", "favorites", "contacts", "phone", "sms", "email"].map(available);
       out.push(msg("system", "StatusMenuVisible", { appName: "email", state: "Visible" }), msg("system", "StatusMenuVisible", { appName: "sms", state: "Visible" }));

@@ -10,7 +10,7 @@
 //   schedmaint  SchedMaintDistRemaining      payload { schedmaintdistance { Distance, Unit } }
 //   schedmaint  TireRotationDistRemaining    payload { tirerotationdistance { Distance, Unit } }
 //   schedmaint  OilMaintenanceDistanceChange payload { distance { Distance, Unit } }
-//   schedmaint  SchedMaintTimeRemaining      payload { schedmaintTime }
+//   schedmaint  SchedMaintTimeRemaining      payload { schedmaintTime }              days; the list shows months from 30 days up
 //   schedmaint  SchedMaintSetting            payload { schedmaintsetting }      On | Off | Manual
 //   schedmaint  TireRotationSetting          payload { tirerotationsetting }    On | Off
 //   schedmaint  OilMaintSetting              payload { oilmaintsetting }        Flexible | Fixed | On | Off

@@ -1,6 +1,7 @@
 // Eco energy app module: fuel consumption, control status and effectiveness views, and the settings list.
 //
 // Contract ids (names only), read from the stock ecoenergy app (its _contextTable, _messageTable and event senders):
+//   ecoenergy  IgnitionStatus             payload { IgnSts }    ON | OFF; the sync row of Settings is greyed out until it is ON
 //   ecoenergy  CurrEquippedFeature        payload { CurrFeature }    ISTOP_IELOOP | IELOOP | ISTOP_MHYBRID | MHYBRID | ISTOP | NONE
 //   ecoenergy  CurrAvgDriveFuelEco        payload { CurrentAvgFuelEco { CurdrvAvlFuel { Drv1AvlFuelE }, CurdrvAvlFuel_unit } }
 //   ecoenergy  CumulativeAvgFuelEconomy   payload { CumulativeAvgFuelEco { cumlEff_unit, cntrlstat_fuelEff { cumlAvgEfficiency } } }
@@ -22,7 +23,7 @@
 //   ecoenergy  TotalSavedDistance         payload { DistanceSaved { TotSvdDistance, TotSvdDistance_unit } }
 //   screens  FuelConsumption, ControlStatus, Effectiveness, Settings (list), ResetConfirm (dialog)
 //   events   SelectSwitchView, SelectSourceMenu, SelectSettings (UMP buttons, routes.json), ResetConfirm (the Reset button; opens ResetConfirm)
-//            SetEndingScreenOnOff { endingScreen }  ON | OFF          SetSyncOnOff { syncOnOff }  1 | 2
+//            SetEndingScreenOnOff { endingScreen }  ON | OFF          SetSyncOnOff { syncOnOff }  1 = off, 2 = on (the checkbox)
 // The Settings screen takes its values from the ctxtChg payload { settingsEnableDisable, endingScreen, sync }.
 // Fuel values are tenths of the unit; the unit is KMPERLIT, L100KM, USMILESPERGAL or UKMILESPERGAL.
 // Entry: system SelectEcoEnergy (Applications list), in routes.json. state.ecoenergy: feature, unit, endingScreen, sync, current, cumulative,
@@ -54,6 +55,7 @@ function view(name) { return function (s) { s.ecoenergy.view = name; return []; 
 
 function frames(c) {
   var out = [], d = rows(c.drive, 20, "Drv1AvlFuelE"), h = rows(c.history, 10, "cumlAvgEfficiency"), i = c.istop || {}, e = c.ieloop || {}, f = c.effect || {};
+  if (c.ignition === "ON" || c.ignition === "OFF") out.push(msg("IgnitionStatus", { IgnSts: c.ignition }));
   if (FEATURES.indexOf(c.feature) >= 0) out.push(msg("CurrEquippedFeature", { CurrFeature: c.feature }));
   if (UNITS.indexOf(c.unit) < 0) return out;
   if (num(c.current)) out.push(msg("CurrAvgDriveFuelEco", { CurrentAvgFuelEco: { CurdrvAvlFuel: { Drv1AvlFuelE: c.current }, CurdrvAvlFuel_unit: c.unit } }));

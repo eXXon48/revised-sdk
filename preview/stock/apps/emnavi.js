@@ -2,6 +2,7 @@
 //
 // Contract ids (names only), read from the stock emnavi app (its _contextTable and _messageTable):
 //   emnavi  CurrentLocationInfo   payload { isValidInfo, showNeedle, heading, latitude, longitude, altitude, altitudeUnit }
+//                                 heading is a compass point: N, NE, E, SE, S, SW, W, NW (a point the compass does not know keeps the last one)
 //                                 isValidInfo 0 shows dashes; altitudeUnit KM shows kilometers and any other value shows feet
 //   screens  Compass (the no-navigation compass), Active (native map surface), AddressNotFound, NaviPreparing, NaviLoading
 // Entry: system SelectNavigation, in routes.json, opens Compass. No map is rendered. state.emnavi.location.
@@ -13,6 +14,8 @@
 // not reached from any control.
 // Inert: the compass has no controls. No GUI-driven change, so the state never changes.
 
+var POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+
 function num(v) { return typeof v === "number" && isFinite(v); }
 
 module.exports = {
@@ -20,7 +23,7 @@ module.exports = {
     connect: function (s) {
       var l = s.emnavi && s.emnavi.location;
       if (!l || (l.isValidInfo !== 0 && l.isValidInfo !== 1) || (l.showNeedle !== 0 && l.showNeedle !== 1) || typeof l.altitudeUnit !== "string" ||
-        !num(l.heading) || !num(l.latitude) || !num(l.longitude) || !num(l.altitude)) return [];
+        POINTS.indexOf(l.heading) < 0 || !num(l.latitude) || !num(l.longitude) || !num(l.altitude)) return [];
       return [{ msgType: "msg", msgId: "CurrentLocationInfo", uiaId: "emnavi", params: { payload: {
         isValidInfo: l.isValidInfo, showNeedle: l.showNeedle, heading: l.heading, latitude: l.latitude, longitude: l.longitude, altitude: l.altitude, altitudeUnit: l.altitudeUnit } } }];
     }

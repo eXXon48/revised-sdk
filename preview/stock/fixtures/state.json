@@ -293,12 +293,12 @@
   "warnguide": { "warnings": [20, 21, 4], "selected": null },
   "schedmaint": {
     "view": null, "unit": "MILE", "oilDisp": "AutoAndManual",
-    "scheduled": { "setting": "On", "distance": 5000, "duration": 6 },
+    "scheduled": { "setting": "On", "distance": 5000, "duration": 180 },
     "tire": { "setting": "On", "distance": 5000 },
     "oil": { "setting": "Flexible", "distance": 5000, "life": 60, "lifeCountdown": 4200 }
   },
   "ecoenergy": {
-    "view": null, "feature": "ISTOP_IELOOP", "unit": "USMILESPERGAL", "endingScreen": "ON", "sync": 1,
+    "view": null, "feature": "ISTOP_IELOOP", "unit": "USMILESPERGAL", "endingScreen": "ON", "sync": 1, "ignition": "ON",
     "current": 254, "cumulative": 261,
     "drive": [180, 195, 210, 225, 240, 255, 270, 262, 250, 238, 226, 214, 230, 246, 258, 266, 254, 248, 252, 254],
     "history": [230, 238, 244, 250, 247, 253, 258, 255, 260, 261],
@@ -307,7 +307,7 @@
     "effect": { "co2": 12, "leaves": 2, "tree": 1, "saved": 1530, "savedUnit": "MILE" }
   },
   "idm": {
-    "view": null, "stage": "THREE", "score": 72, "average": 68, "bar": 720, "bars": [600, 640, 655, 700, 690, 710, 705, 720, 715, 720],
+    "view": null, "stage": "THREE", "score": 72, "average": 68, "bar": 40, "bars": [20, 25, 30, 28, 32, 35, 38, 40, 36, 40],
     "driver": { "id": 1, "name": "Casey" }, "endingScreen": "ON", "ambient": "ON", "ignition": "ON", "eolEnding": "ON",
     "trend": { "accel": 3, "brake": 2, "steer": 4 }
   },
@@ -322,7 +322,7 @@
     "eol": { "driveChart": true, "doctor": true }, "transfer": { "driveChart": false, "doctor": false }
   },
   "hdtrafficimage": { "hdStatus": 0 },
-  "emnavi": { "location": { "isValidInfo": 1, "showNeedle": 1, "heading": 135, "latitude": 12.3, "longitude": -45.6, "altitude": 56, "altitudeUnit": "FT" } },
+  "emnavi": { "location": { "isValidInfo": 1, "showNeedle": 1, "heading": "SE", "latitude": 12.3, "longitude": -45.6, "altitude": 56, "altitudeUnit": "FT" } },
   "sysupdate": { "os": "10.20.300A", "gracenote": "2020.01", "failsafe": "1.0.0" }
 
 }

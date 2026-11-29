@@ -119,6 +119,7 @@
   { "on": "system/SelectCarPlayWifi", "go": "carplay/DeviceList" },
   { "on": "system/SelectAndroidAuto", "go": "androidauto/NoteOnUseData" },
   { "on": "carplay/SelectCPDevice", "go": "carplay/Device" },
+  { "on": "system/SelectVehicleStatusMonitor", "go": "system/VehicleStatusMonitor" },
   { "on": "system/SelectWarnGuide", "go": "warnguide/WarningList" },
   { "on": "system/SelectSchedMaint", "go": "schedmaint/MaintenanceList" },
   { "on": "system/SelectEcoEnergy", "go": "ecoenergy/FuelConsumption" },

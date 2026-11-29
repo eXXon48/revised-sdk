@@ -1,14 +1,14 @@
 // Intelligent drive master app module: the simple and training views and the settings list.
 //
 // Contract ids (names only), read from the stock idm app (its _contextTable, _messageTable and event senders):
-//   idm  CurrBarData                      payload { Curr_Bar_Data }     tenths
+//   idm  CurrBarData                      payload { Curr_Bar_Data }     tenths of a score, 0 to 50
 //   idm  CurrDriverScore                  payload { CurrScore }
 //   idm  AvgDriverScore                   payload { AvgScore }
 //   idm  DriverHighScore                  payload { HighScore }
 //   idm  AccelTrendzData                  payload { CurrAccel }
 //   idm  BreakTrendzData                  payload { CurrBreak }
 //   idm  SteerTrendzData                  payload { CurrSteer }
-//   idm  Message_TransitionBarScoreData   payload { TransitionBarValues { transBarData { scoreTrans: [int] } } }   tenths
+//   idm  Message_TransitionBarScoreData   payload { TransitionBarValues { transBarData { scoreTrans: [int] } } }   tenths of a score, 0 to 50 (the graph limit is 5)
 //   idm  DriverNickNameAndId              payload { Driver_Info { drvId, drvName_exist, drvNickname } }
 //   idm  CurrStageNumber                  payload { StageNum }          ONE | TWO | THREE | FOUR | FIVE
 //   idm  EndScrn                          payload { EndScrnSet }        ON | OFF

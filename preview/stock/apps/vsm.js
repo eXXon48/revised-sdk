@@ -5,7 +5,7 @@
 //                          Normal_Level_3Quarters, Normal_Level_Full, LowLevel, Over_High_Level_GE, Over_High_Level_DE,
 //                          Extreme_Low_Level, Extreme_High_Level, GrayOut, systemMalfunction
 //   screens  EngineOilLevel
-// Entry: system SelectEngineOilLevel (Applications list), in routes.json. state.vsm.level.
+// Entry: system SelectVehicleStatusMonitor opens the Vehicle Status Monitor sub-list, whose engine oil level item sends SelectEngineOilLevel (both in routes.json). state.vsm.level.
 //
 // after.connect: the stock handler stores the level in a page-wide cache and draws it whenever the screen is up, so the msg is
 // sent once per page on connect. A level outside the set above is not sent.
