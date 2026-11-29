@@ -601,4 +601,358 @@ assert.strictEqual(payloadOfMsg(M.show("netmgmt/OtherNetwork").later, "HiddenNet
 assert.strictEqual(M.show("netmgmt/SecurityOptions").now[0].params.payload.currentSecurityType, 12);
 console.log("netmgmt_choices_open_screens_with_payload");
 
+// ---- wave B: BT audio, CD, AUX, DAB, favorites ----
+function pl(frames, id) { var f = msgOf(frames, id); return f && f.params.payload; }
+function go(F, ctx) { return F.M.show(ctx).later; }
+
+// the Entertainment list: every source is enabled, the dab and cd entries are made visible, the BT item names the device
+(function () {
+  var F = fresh(), txt = ids(F.M.show("system/Entertainment").later);
+  ["btaudio", "auxin", "cd", "dab"].forEach(function (a) {
+    assert.ok(new RegExp("StatusMenu:.*\"appName\":\"" + a + "\"").test(txt), a);
+  });
+  assert.ok(/StatusMenuVisible:.*"appName":"dab","state":"Visible"/.test(txt) && /StatusMenuVisible:.*"appName":"cd","state":"Visible"/.test(txt));
+  var bt = pl(F.M.show("system/Entertainment").later, "StatusMenuBTAudio");
+  assert.strictEqual(bt.appStatus, "Available"); assert.strictEqual(bt.deviceName, "Pocket Phone");
+  F.st.btaudio.deviceName = "";
+  assert.strictEqual(pl(F.M.show("system/Entertainment").later, "StatusMenuBTAudio").deviceName, "");
+  ["SelectBTAudio:BTAudio:btaudio/NowPlayingAVRCP14", "SelectAuxIn:AuxIn:auxin/AuxInActive", "SelectCD:CD:cd/NowPlaying", "SelectDAB:DAB:dab/NowPlaying"].forEach(function (x) {
+    var p = x.split(":"), G = fresh();
+    assert.strictEqual(target(ev(G.M, "system", p[0]).now[0]), p[2], p[0]);
+    assert.strictEqual(G.st.system.activeSource, p[1]);
+    ev(G.M, "common", "Global.IntentHome");
+    assert.strictEqual(target(ev(G.M, "system", "SelectEntertainment").now[0]), p[2], "resume " + p[1]);
+  });
+})();
+console.log("wave_b_entertainment_sources");
+
+// AUX: one screen, one status msg; no event writes state
+(function () {
+  var F = fresh();
+  assert.strictEqual(pl(go(F, "auxin/AuxInActive"), "Sbn_DeviceStatus").status, "CONNECTED_IDLE");
+  F.st.auxin.status = "DISCONNECTED";
+  assert.strictEqual(pl(go(F, "auxin/AuxInActive"), "Sbn_DeviceStatus").status, "DISCONNECTED");
+  [undefined, null, "", "Bogus", 5, {}].forEach(function (v) {
+    F.st.auxin.status = v; assert.strictEqual(go(F, "auxin/AuxInActive").length, 0, String(v));
+  });
+  F = fresh(); ev(F.M, "system", "SelectAuxIn");
+  assert.strictEqual(target(ev(F.M, "auxin", "SelectSource").now[0]), "system/Entertainment");
+  assert.strictEqual(target(ev(F.M, "auxin", "SelectSettings").now[0]), "audiosettings/SoundTab");
+})();
+console.log("auxin_status_and_buttons");
+
+// BT audio
+var BT = "btaudio/NowPlayingAVRCP14";
+function btFresh() { var F = fresh(); ev(F.M, "system", "SelectBTAudio"); return F; }
+(function () {
+  var F = btFresh(), r = go(F, BT);
+  assert.deepStrictEqual(fids(r), ["ObjectInfo", "PlayerState", "ElapsedTime", "ShuffleState", "RepeatState", "ScanState"]);
+  assert.deepStrictEqual(pl(r, "ObjectInfo").songDetails, { titleInfo: "Signal Fires", trackDuration: 214000 });
+  assert.strictEqual(pl(r, "PlayerState").playerState, "PLAYING");
+  assert.strictEqual(pl(r, "ElapsedTime").time, 0);
+  // the device msgs reach the GUI once per page, on connect
+  var c = F.M.connect().now;
+  assert.strictEqual(pl(c, "DeviceInfo").connected, true); assert.strictEqual(pl(c, "DeviceInfo").deviceName, "Pocket Phone");
+  assert.deepStrictEqual(pl(c, "DeviceCapability").capability, { repeat: "ON", random: "ON", scanPlay: "ON" });
+  assert.strictEqual(pl(c, "SettingsSupported").SupportedSettings.RepeatAll, true);
+  assert.ok(fids(c).indexOf("SettingsSupported") < fids(c).indexOf("DeviceCapability"));   // the GUI builds its buttons from the settings when the capability arrives
+})();
+console.log("btaudio_first_context_and_connect_replay");
+
+(function () {
+  var F = btFresh(), r;
+  function tog(id, msgId, key) { var r = ev(F.M, "btaudio", id); return pl(r.now, msgId)[key]; }
+  assert.deepStrictEqual([1, 2, 3, 4].map(function () { return tog("ToggleShuffle", "ShuffleState", "shuffle"); }), ["Group", "All", "Off", "Group"]);   // wraps All -> Off
+  assert.deepStrictEqual([1, 2, 3, 4].map(function () { return tog("ToggleRepeat", "RepeatState", "repeat"); }), ["Single", "All", "Off", "Single"]);
+  assert.deepStrictEqual([1, 2, 3, 4].map(function () { return tog("ScanPlay", "ScanState", "scan"); }), ["Group", "All", "Off", "Group"]);
+  assert.strictEqual(F.st.btaudio.shuffle, "Group");
+  assert.strictEqual(pl(go(F, BT), "ShuffleState").shuffle, "Group"); assert.strictEqual(pl(go(F, BT), "RepeatState").repeat, "Single");
+  // transport: only while BTAudio is the active source; Next and Previous wrap
+  r = ev(F.M, "common", "Global.Pause");
+  assert.strictEqual(pl(r.now, "PlayerState").playerState, "PAUSED"); assert.strictEqual(F.st.btaudio.state, "PAUSED");
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Play").now, "PlayerState").playerState, "PLAYING");
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Previous").now, "ObjectInfo").songDetails.titleInfo, "Open Window");
+  assert.strictEqual(F.st.btaudio.playing, 4);
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "ObjectInfo").songDetails.titleInfo, "Signal Fires");
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "ElapsedTime").time, 0);
+  var G = fresh(); assert.strictEqual(ev(G.M, "common", "Global.Next").now.length, 0); assert.strictEqual(G.st.btaudio.playing, 0);
+})();
+console.log("btaudio_toggles_and_transport_wrap");
+
+(function () {
+  var F = btFresh(), r = ev(F.M, "btaudio", "SelectRootMenu");
+  assert.strictEqual(target(r.now[0]), "btaudio/FileNavigation");
+  var cf = pl(F.M.show("btaudio/FileNavigation").later, "CurrentFolder");
+  assert.deepStrictEqual(cf, { folderName: "Bluetooth", subItemCount: 3, isRootFolder: true, isPlaylist: false });
+  r = sendTo(F.M, "btaudio", "GetSongList", { count: 2, offset: 1 }).now;
+  assert.deepStrictEqual(r.map(function (f) { return f.params.payload.folderItem; }), [
+    { name: "Evening", index: 2, attribute: 0, type: "Folder" }, { name: "Open Window", index: 3, attribute: 0, type: "File" }]);   // the rows count from 1
+  r = sendTo(F.M, "btaudio", "SelectFolder", { folder: "Road Trip", index: 1, attribute: 0 }).now;
+  assert.deepStrictEqual(pl(r, "CurrentFolder"), { folderName: "Road Trip", subItemCount: 2, isRootFolder: false, isPlaylist: false });
+  assert.strictEqual(F.st.btaudio.path, 0);
+  assert.strictEqual(sendTo(F.M, "btaudio", "GetSongList", { count: 25, offset: 0 }).now.length, 2);
+  r = ev(F.M, "common", "Global.MenuUp").now;
+  assert.strictEqual(pl(r, "CurrentFolder").isRootFolder, true); assert.strictEqual(F.st.btaudio.path, null);
+  assert.strictEqual(ev(F.M, "common", "Global.MenuUp").now.length, 0);   // already at the root
+  sendTo(F.M, "btaudio", "SelectFolder", { folder: "Evening", index: 2, attribute: 0 });
+  r = sendTo(F.M, "btaudio", "SelectTrack", { track: "Late Train Home", index: 2, attribute: 0 });
+  assert.strictEqual(target(r.now[0]), BT); assert.strictEqual(F.st.btaudio.playing, 3); assert.strictEqual(F.st.btaudio.state, "PLAYING");
+  assert.strictEqual(pl(go(F, BT), "ObjectInfo").songDetails.titleInfo, "Late Train Home");
+})();
+console.log("btaudio_browse_and_play");
+
+(function () {
+  var F = btFresh(); ev(F.M, "btaudio", "SelectRootMenu"); var keep = JSON.stringify(F.st.btaudio), top = F.M.top();
+  [undefined, null, {}, { index: 99 }, { index: -1 }, { index: 1.5 }, { index: "1" }, { index: 0 }, { index: 1 }].forEach(function (p) {   // rows count from 1: 0 is no row, 1 is a folder
+    assert.strictEqual(sendTo(F.M, "btaudio", "SelectTrack", p).now.length, 0, "track " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { index: 99 }, { index: -1 }, { index: 1.5 }, { index: "1" }, { index: 0 }, { index: 3 }].forEach(function (p) {   // 3 is a track, not a folder
+    assert.strictEqual(sendTo(F.M, "btaudio", "SelectFolder", p).now.length, 0, "folder " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { count: -1, offset: 0 }, { count: 2, offset: -1 }, { count: 1.5, offset: 0 }, { count: "2", offset: 0 }, { count: 2 }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "btaudio", "GetSongList", p).now.length, 0, "list " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st.btaudio), keep); assert.strictEqual(F.M.top(), top);
+})();
+console.log("btaudio_bad_input_keeps_state");
+
+// CD (data disc)
+var CD = "cd/NowPlaying";
+function cdFresh() { var F = fresh(); ev(F.M, "system", "SelectCD"); return F; }
+function cdList(F, index, count) {
+  return F.M.appsdk({ serviceName: "cd", methodName: "GetFolderContents_Req", reqId: 1, params: { index: index, itemsCount: count } }).params;
+}
+(function () {
+  var F = cdFresh(), r = go(F, CD);
+  assert.deepStrictEqual(fids(r), ["CurrentMetaData", "CurrentTrackPlayStatus", "OperationStatus"]);
+  assert.deepStrictEqual(pl(r, "CurrentMetaData").status.trackMetadata, { songName: "Harbor Lights", artistName: "Mira Vale", albumName: "Tidewater", folderName: "Tidewater", discName: "Summer Mix" });
+  assert.deepStrictEqual(pl(r, "CurrentTrackPlayStatus").status, { length: { hours: 0, minutes: 3, seconds: 23 }, elapsed: { hours: 0, minutes: 0, seconds: 0 }, current: 1 });
+  assert.strictEqual(pl(r, "OperationStatus").status, "Playing");
+  var c = F.M.connect().now;   // cached by the GUI whatever screen shows
+  assert.strictEqual(pl(c, "DiscType").type, "DataCD"); assert.strictEqual(pl(c, "TotalTrackNumber").number, 5);
+  assert.strictEqual(pl(c, "RepeatSetting").repeatSetting, "RepeatOff"); assert.strictEqual(pl(c, "ShuffleSetting").shuffleSetting, "ShuffleOff");
+})();
+console.log("cd_first_context_and_connect_replay");
+
+(function () {
+  var F = cdFresh();
+  ["RepeatTrack", "RepeatFolder", "RepeatOff"].forEach(function (v) {
+    assert.strictEqual(pl(sendTo(F.M, "cd", "SelectRepeatData", { repeatDataSetting: v }).now, "RepeatSetting").repeatSetting, v);
+  });
+  ["ShuffleFolder", "ShuffleDisk", "ShuffleOff"].forEach(function (v) {
+    assert.strictEqual(pl(sendTo(F.M, "cd", "SelectShuffleData", { shuffleDataSetting: v }).now, "ShuffleSetting").shuffleSetting, v);
+  });
+  sendTo(F.M, "cd", "SelectRepeatData", { repeatDataSetting: "RepeatFolder" });
+  assert.strictEqual(F.st.cd.repeat, "RepeatFolder");
+  assert.strictEqual(pl(F.M.connect().now, "RepeatSetting").repeatSetting, "RepeatFolder");
+  // transport: Next and Previous wrap; Pause and Resume echo the operation status
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Pause").now, "OperationStatus").status, "Paused");
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Resume").now, "OperationStatus").status, "Playing");
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Previous").now, "CurrentMetaData").status.trackMetadata.songName, "Interlude");
+  assert.strictEqual(F.st.cd.playing, 4);
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "CurrentMetaData").status.trackMetadata.songName, "Harbor Lights");
+  assert.strictEqual(F.st.cd.playing, 0);
+  assert.strictEqual(target(ev(F.M, "cd", "GoSettings", { payload: { TabID: 5 } }).now[0]), "audiosettings/SoundTab");
+})();
+console.log("cd_repeat_shuffle_transport_wrap");
+
+(function () {
+  var F = cdFresh(), r = ev(F.M, "cd", "SelectTrackList");
+  assert.strictEqual(target(r.now[0]), "cd/TrackList");
+  assert.strictEqual(pl(F.M.show("cd/TrackList").later, "UserSelection").content.DiscIsCDDA, false);
+  var l = cdList(F, 0, 25);
+  assert.strictEqual(l.totalItemsInFolder, 5); assert.strictEqual(l.listSize, 5);
+  assert.strictEqual(l.itemList.item_List[2].item_Name, "Long Way Round"); assert.strictEqual(l.itemList.item_List[2].item_Index, 2); assert.strictEqual(l.itemList.item_List[2].item_Type, 84);
+  l = cdList(F, 3, 25); assert.strictEqual(l.listSize, 2); assert.strictEqual(l.itemList.item_List[0].item_Index, 3);
+  r = sendTo(F.M, "cd", "SelectTrackNumber", { trackNumber: 3 });
+  assert.strictEqual(target(r.now[0]), CD); assert.strictEqual(F.st.cd.playing, 3);
+  // the content list: folders first, then the files in the root
+  F = cdFresh(); r = ev(F.M, "cd", "SelectRootFolder");
+  assert.strictEqual(target(r.now[0]), "cd/ContentList");
+  assert.deepStrictEqual(pl(F.M.show("cd/ContentList").later, "UserSelection").content, { Selection_Name: "Summer Mix", FolderIsRoot: true, DiscIsCDDA: false });
+  l = cdList(F, 0, 25).itemList.item_List;
+  assert.deepStrictEqual(l.map(function (x) { return x.item_Type + ":" + x.item_Name; }), ["70:Tidewater", "70:Switchback", "84:Interlude"]);
+  r = sendTo(F.M, "cd", "SelectFolderName", { folderIndex: 1 });
+  assert.deepStrictEqual(fids(r.now), ["UserSelection", "Go_Back_CD_Event"]); assert.strictEqual(F.st.cd.path, 1);   // the open list reloads, no new screen
+  assert.strictEqual(F.M.top(), "cd/ContentList");
+  assert.deepStrictEqual(pl(r.now, "UserSelection").content, { Selection_Name: "Switchback", FolderIsRoot: false, DiscIsCDDA: false });
+  l = cdList(F, 0, 25).itemList.item_List; assert.deepStrictEqual(l.map(function (x) { return x.item_Name; }), ["Long Way Round", "Kite Weather"]);
+  r = sendTo(F.M, "cd", "SelectAudioFileName", { audioFileIndex: 1 });
+  assert.strictEqual(F.st.cd.playing, 3); assert.strictEqual(target(r.now[0]), CD);
+  r = ev(F.M, "cd", "SelectCurrentFolder"); assert.strictEqual(target(r.now[0]), "cd/ContentList");
+  assert.strictEqual(F.st.cd.path, 1);
+  r = ev(F.M, "cd", "SelectRootFolder"); assert.strictEqual(F.st.cd.path, null);
+  sendTo(F.M, "cd", "SelectFolderName", { folderIndex: 0 });
+  r = ev(F.M, "common", "Global.MenuUp");   // the back button goes up one folder; at the root it does nothing
+  assert.strictEqual(F.st.cd.path, null); assert.strictEqual(pl(r.now, "UserSelection").content.FolderIsRoot, true);
+  assert.strictEqual(ev(F.M, "common", "Global.MenuUp").now.length, 0);
+})();
+console.log("cd_lists_and_play");
+
+(function () {
+  var F = cdFresh(); ev(F.M, "cd", "SelectRootFolder"); var keep = JSON.stringify(F.st.cd), top = F.M.top();
+  [undefined, null, {}, { repeatDataSetting: "Bogus" }, { repeatDataSetting: "RepeatAll" }, { repeatDataSetting: 1 }, { repeatDataSetting: "" }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "cd", "SelectRepeatData", p).now.length, 0, JSON.stringify(p));
+  });
+  [undefined, null, {}, { shuffleDataSetting: "Bogus" }, { shuffleDataSetting: "ShuffleOn" }, { shuffleDataSetting: 0 }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "cd", "SelectShuffleData", p).now.length, 0, JSON.stringify(p));
+  });
+  [undefined, null, {}, { folderIndex: 2 }, { folderIndex: -1 }, { folderIndex: 0.5 }, { folderIndex: "0" }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "cd", "SelectFolderName", p).now.length, 0, "folder " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { audioFileIndex: 0 }, { audioFileIndex: 99 }, { audioFileIndex: -1 }, { audioFileIndex: "2" }].forEach(function (p) {   // 0 is a folder in the root list
+    assert.strictEqual(sendTo(F.M, "cd", "SelectAudioFileName", p).now.length, 0, "file " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { trackNumber: 5 }, { trackNumber: -1 }, { trackNumber: 1.5 }, { trackNumber: "1" }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "cd", "SelectTrackNumber", p).now.length, 0, "track " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st.cd), keep); assert.strictEqual(F.M.top(), top);
+  // a list request with a bad window gets an empty or clamped page, not a crash
+  assert.strictEqual(cdList(F, -4, 25).itemList.item_List[0].item_Index, 0);
+  assert.strictEqual(cdList(F, 0, -1).listSize, 0);
+  var E = cdFresh(); E.st.cd.tracks = []; assert.strictEqual(ev(E.M, "common", "Global.Next").now.length, 0);
+})();
+console.log("cd_bad_input_keeps_state");
+
+// DAB
+var DAB = "dab/NowPlaying";
+function dabFresh() { var F = fresh(); ev(F.M, "system", "SelectDAB"); return F; }
+(function () {
+  var F = dabFresh(), r = go(F, DAB);
+  assert.deepStrictEqual(pl(r, "ChannelInfo").ChannelInfo, { chNum: "11B", ensId: 4101, sid: 50001, cmpId: 1 });
+  assert.deepStrictEqual(pl(r, "DabTunerStatus").DabTunerStatus, { operation_mode: "NORMAL_RECIEVING_MODE", error_status: "STATUS_NO_ERROR" });
+  var ctx = F.M.dbapi({ api: "radio", methodName: "DabNowPlayingContext", params: {} });
+  assert.deepStrictEqual(ctx, { eCode: 0, ensembleName: "Harbor Mux", componentName: "Harbor One", serviceName: "Harbor One" });
+  var c = F.M.connect().now;
+  assert.strictEqual(pl(c, "BandSettingStatus").Band, "BAND_BOTH");
+  assert.strictEqual(pl(c, "RadioTextSettingStatus").TextMode, "RADIO_TEXT_SETTING_OFF");
+  assert.strictEqual(pl(c, "ScanStatus").ScanOn, false); assert.strictEqual(pl(c, "DABTAStatus").DABTASetting, false);
+  assert.strictEqual(pl(c, "BandSelectConfigStatus").ConfigStatus, true);
+  var links = c.filter(function (f) { return f.msgId === "DabLinkSettingInfo"; }).map(function (f) { return f.params.payload.LinkInfo.setting_type + ":" + f.params.payload.LinkInfo.setting_mode; });
+  assert.deepStrictEqual(links, ["DAB_LINK_SETTING:LINK_SETTING_ON", "FM_LINK_SETTING:LINK_SETTING_OFF"]);
+})();
+console.log("dab_first_context_and_connect_replay");
+
+(function () {
+  var F = dabFresh(), r;
+  assert.strictEqual(pl(ev(F.M, "dab", "ForcedSeekPreviousStart").now, "ChannelInfo").ChannelInfo.sid, 50011);   // wraps to the last service
+  assert.strictEqual(F.st.dab.service, 2);
+  assert.strictEqual(pl(ev(F.M, "dab", "ForcedSeekNextStart").now, "ChannelInfo").ChannelInfo.sid, 50001);   // and back to the first
+  assert.strictEqual(pl(ev(F.M, "dab", "ForcedSeekNextStart").now, "ChannelInfo").ChannelInfo.sid, 50002);
+  assert.strictEqual(F.M.dbapi({ api: "radio", methodName: "DabNowPlayingContext", params: {} }).serviceName, "Coast Talk");
+  assert.strictEqual(ev(F.M, "dab", "ForcedSeekNextStop").now.length, 0);
+  assert.strictEqual(pl(ev(F.M, "dab", "SelectSeekNext").now, "ChannelInfo").ChannelInfo.sid, 50011);   // the short press steps the same way
+  assert.strictEqual(pl(ev(F.M, "dab", "SelectSeekPrevious").now, "ChannelInfo").ChannelInfo.sid, 50002);
+  assert.strictEqual(pl(ev(F.M, "dab", "SelectScan").now, "ScanStatus").ScanOn, true);
+  assert.strictEqual(pl(ev(F.M, "dab", "SelectScan").now, "ScanStatus").ScanOn, false);
+  assert.strictEqual(pl(ev(F.M, "dab", "TAToggle").now, "DABTAStatus").DABTASetting, true);
+  assert.strictEqual(F.st.dab.ta, true);
+  // bands and links
+  assert.strictEqual(target(ev(F.M, "dab", "DisplayBandSettings").now[0]), "dab/DABBands");
+  assert.strictEqual(pl(ev(F.M, "dab", "BandIIISelected").now, "BandSettingStatus").Band, "BAND_BAND3");
+  assert.strictEqual(pl(ev(F.M, "dab", "LBandSelected").now, "BandSettingStatus").Band, "BAND_LBAND");
+  assert.strictEqual(pl(ev(F.M, "dab", "BOTHSelected").now, "BandSettingStatus").Band, "BAND_BOTH");
+  ev(F.M, "dab", "LBandSelected"); assert.strictEqual(pl(F.M.connect().now, "BandSettingStatus").Band, "BAND_LBAND");
+  r = sendTo(F.M, "dab", "Update_DAB_FM_Link", { OnOffFlag: true });
+  assert.deepStrictEqual(pl(r.now, "DabLinkSettingInfo").LinkInfo, { setting_type: "FM_LINK_SETTING", setting_mode: "LINK_SETTING_ON" });
+  r = sendTo(F.M, "dab", "Update_DAB_DAB_Link", { OnOffFlag: false });
+  assert.deepStrictEqual(pl(r.now, "DabLinkSettingInfo").LinkInfo, { setting_type: "DAB_LINK_SETTING", setting_mode: "LINK_SETTING_OFF" });
+  // the ensemble list
+  assert.strictEqual(target(ev(F.M, "dab", "DisplayEnsembleList").now[0]), "dab/EnsembleList");
+  assert.strictEqual(pl(F.M.show("dab/EnsembleList").later, "EnsembleListStatus").ListStatus, true);
+  var l = F.M.dbapi({ api: "radio", methodName: "DabEnsembleList", params: { index: 0, limit: 255 } });
+  assert.deepStrictEqual(l, { eCode: 0, totalCount: 2, ensembleList: F.st.dab.ensembles });
+  r = sendTo(F.M, "dab", "SelectEnsembleID", { ensembleID: 4102 });
+  assert.strictEqual(F.st.dab.service, 2); assert.strictEqual(pl(r.now, "ChannelInfo").ChannelInfo.ensId, 4102);
+  assert.strictEqual(target(ev(F.M, "dab", "DisplayDABSettings").now[0]), "dab/DABSettings");
+})();
+console.log("dab_seek_bands_links_ensembles");
+
+(function () {
+  var F = dabFresh(); ev(F.M, "dab", "DisplayDABSettings"); var keep = JSON.stringify(F.st.dab), top = F.M.top();
+  [undefined, null, {}, { ensembleID: 1 }, { ensembleID: "4101" }, { ensembleID: null }, { ensembleID: 4101.5 }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "dab", "SelectEnsembleID", p).now.length, 0, JSON.stringify(p));
+  });
+  ["Update_DAB_FM_Link", "Update_DAB_DAB_Link"].forEach(function (id) {
+    [undefined, null, {}, { OnOffFlag: 1 }, { OnOffFlag: "true" }, { OnOffFlag: null }].forEach(function (p) {
+      assert.strictEqual(sendTo(F.M, "dab", id, p).now.length, 0, id + JSON.stringify(p));
+    });
+  });
+  assert.strictEqual(JSON.stringify(F.st.dab), keep); assert.strictEqual(F.M.top(), top);
+  F.st.dab.services = []; assert.strictEqual(ev(F.M, "dab", "ForcedSeekNextStart").now.length, 0);
+  assert.strictEqual(go(F, DAB).length, 0);
+})();
+console.log("dab_bad_input_keeps_state");
+
+// favorites: radio presets that point at the FM and AM state
+var FAV = "favorites/FavoritesRadioTab";
+function favList(F) { return F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 0, startIndex: 0, maxItems: 50 } }).params; }
+(function () {
+  var F = fresh(), r = go(F, FAV);
+  assert.deepStrictEqual(pl(r, "ActiveFavId"), { favId: 1, favPlayStatus: true });   // FM 88.1 is tuned
+  var l = favList(F);
+  assert.strictEqual(l.return_category, 0);
+  assert.deepStrictEqual(l.favList.arr_fav, [
+    { id: 1, name: "Harbor FM", type: 1, stationName: "Harbor FM", frequency: "88.1" },
+    { id: 2, name: "Coastal Jazz", type: 1, stationName: "Coastal Jazz", frequency: "94.7" },
+    { id: 3, name: "Night Owl", type: 0, stationName: "Night Owl", frequency: "1000" }]);
+  assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 1, startIndex: 0, maxItems: 50 } }).params.favList.arr_fav.length, 0);
+  F.st.fmradio.freq = 91500; assert.ok(!/ActiveFavId/.test(ids(go(F, FAV))));   // no preset is playing
+  F = fresh();
+  assert.ok(/StatusMenu:.*"appName":"favorites"/.test(ids(F.M.show("system/Communication").later)));
+  assert.strictEqual(target(ev(F.M, "system", "SelectFavoritesComm").now[0]), FAV);
+  ["fmradio", "amradio", "btaudio", "cd", "auxin", "dab"].forEach(function (a) { assert.strictEqual(target(ev(fresh().M, a, "SelectSource").now[0]), "system/Entertainment", a); });
+  ["fmradio", "amradio", "dab"].forEach(function (a) { assert.strictEqual(target(ev(fresh().M, a, "SelectFavorites").now[0]), FAV, a); });
+})();
+console.log("favorites_first_context_and_list");
+
+(function () {
+  var F = fresh(), r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Radio", favId: 2, position: 1, selection: "RadioFM" });
+  assert.strictEqual(F.st.fmradio.freq, 94700); assert.strictEqual(target(r.now[0]), "fmradio/NowPlaying");
+  assert.strictEqual(stat(go(F, "fmradio/NowPlaying")).freq, 94.7);
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Radio", favId: 3, position: 2, selection: "RadioAM" });
+  assert.strictEqual(F.st.amradio.freq, 1000); assert.strictEqual(F.st.system.activeSource, "AMRadio"); assert.strictEqual(target(r.now[0]), "amradio/NowPlaying");
+  assert.deepStrictEqual(pl(go(F, FAV), "ActiveFavId"), { favId: 3, favPlayStatus: true });
+  // long press opens the edit screen, delete removes the preset, add stores the tuned station
+  F = fresh(); F.M.show(FAV); r = sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 2, position: 1 });
+  assert.strictEqual(target(r.now[0]), "favorites/EditFavoritesRadio");
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 2, position: 1 });
+  r = sendTo(F.M, "favorites", "SelectEditDelete", { favId: 2, position: 1 });
+  assert.deepStrictEqual(F.st.favorites.radio.map(function (f) { return f.id; }), [1, 3]); assert.strictEqual(target(r.now[0]), FAV);
+  assert.strictEqual(favList(F).favList.arr_fav.length, 2);
+  F.st.fmradio.freq = 97300; F.M.show(FAV); ev(F.M, "favorites", "SelectAddEditFavorite");
+  assert.strictEqual(F.M.top(), "favorites/AddEditFavoritesRadio");
+  ev(F.M, "favorites", "SelectAddRadioCurrent");
+  var last = F.st.favorites.radio[2]; assert.deepStrictEqual([last.id, last.band, last.frequency], [4, "fmradio", 97300]);
+  assert.strictEqual(F.M.top(), FAV);
+  ev(F.M, "favorites", "SelectAddEditFavorite"); ev(F.M, "favorites", "SelectAddRadioCurrent");   // already stored
+  assert.strictEqual(F.st.favorites.radio.length, 3);
+  // the list is full at favorites.max
+  F.st.favorites.max = 3; F.st.fmradio.freq = 101900; ev(F.M, "favorites", "SelectAddEditFavorite"); ev(F.M, "favorites", "SelectAddRadioCurrent");
+  assert.strictEqual(F.st.favorites.radio.length, 3);
+})();
+console.log("favorites_select_edit_add");
+
+(function () {
+  var F = fresh(), top = F.M.top();
+  [undefined, null, {}, { favId: 99 }, { favId: "1" }, { favId: -1 }, { favId: 1.5 }, { favId: null }].forEach(function (p) {
+    ["SelectFavoriteList", "SelectFavoriteListLong", "SelectEditDelete"].forEach(function (id) {
+      assert.strictEqual(sendTo(F.M, "favorites", id, p).now.length, 0, id + JSON.stringify(p));
+    });
+  });
+  // a preset off the step grid of its band is not tuned
+  F.st.favorites.radio.push({ id: 9, band: "fmradio", frequency: 88150 }, { id: 10, band: "amradio", frequency: 99999 }, { id: 11, band: "dab", frequency: 88100 });
+  var before = JSON.stringify(F.st);
+  [9, 10, 11].forEach(function (id) { assert.strictEqual(sendTo(F.M, "favorites", "SelectFavoriteList", { favId: id }).now.length, 0, "fav " + id); });
+  assert.strictEqual(JSON.stringify(F.st), before);
+  // the list request: a bad category answers with an empty list, a bad window is clamped
+  [{ category: 7 }, {}, { category: "0" }, null].forEach(function (p) {
+    assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: p }).params.favList.arr_fav.length, 0, JSON.stringify(p));
+  });
+  assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 0, startIndex: -3, maxItems: 1 } }).params.favList.arr_fav[0].id, 1);
+  assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 0, startIndex: 0, maxItems: -1 } }).params.favList.arr_fav.length, 0);
+  assert.strictEqual(JSON.stringify(F.st), before); assert.strictEqual(F.M.top(), top);
+})();
+console.log("favorites_bad_input_keeps_state");
+
 console.log("ok");

@@ -3,6 +3,7 @@
 // Contract ids (names only), read from the stock system and syssettings apps:
 //   system   StatusMenu          payload.statusMenu { appName, appStatus: "Available" }   enables a menu item
 //   system   StatusMenuVisible   payload { appName, state: "Visible" }                     shows an item
+//   system   StatusMenuBTAudio   payload { appStatus: "Available", deviceName }          names the phone on the Bluetooth item
 //   system   StatusMenuUSBAudio  payload.statusMenuUSBAudio { usbAB: "USB_A"|"USB_B", displayName,
 //                                                              statusMenu { appStatus } }  enables a USB source
 //   system   StatusUpdateAudioSource  payload.statusAudio { audioSource, audioActive: "Play" }  now-playing icon
@@ -11,9 +12,14 @@
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
-var SOURCE_APP = { FMRadio: "fmradio", AMRadio: "amradio", BTAudio: "btaudio", AuxIn: "auxin" };
+var SOURCE_APP = { FMRadio: "fmradio", AMRadio: "amradio", BTAudio: "btaudio", AuxIn: "auxin", CD: "cd", DAB: "dab" };
 // audioSourceId -> screen shown when the source is selected or resumed
-var SOURCE_CTX = { FMRadio: "fmradio/NowPlaying", AMRadio: "amradio/NowPlaying", USB_A: "usbaudio/NowPlaying" };
+var SOURCE_CTX = {
+  FMRadio: "fmradio/NowPlaying", AMRadio: "amradio/NowPlaying", USB_A: "usbaudio/NowPlaying",
+  BTAudio: "btaudio/NowPlayingAVRCP14", AuxIn: "auxin/AuxInActive", CD: "cd/NowPlaying", DAB: "dab/NowPlaying"
+};
+// these two Entertainment items start hidden in the list; StatusMenuVisible shows them
+var HIDDEN_UNTIL_SHOWN = { CD: "cd", DAB: "dab" };
 
 function msg(uiaId, msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };
@@ -30,7 +36,11 @@ var events = {
   SelectEntertainment: function (s) { return { go: SOURCE_CTX[s.system.activeSource] || "system/Entertainment" }; },
   SelectRadioFM: select("FMRadio"),
   SelectRadioAM: select("AMRadio"),
-  SelectUSBA: select("USB_A")
+  SelectUSBA: select("USB_A"),
+  SelectBTAudio: select("BTAudio"),
+  SelectAuxIn: select("AuxIn"),
+  SelectCD: select("CD"),
+  SelectDAB: select("DAB")
 };
 
 module.exports = {
@@ -39,10 +49,16 @@ module.exports = {
       return [msg("syssettings", "SendCurrentTimeEpoch", { u32TimestampSec: s.system.clock }), audioSource(s)];
     },
     Entertainment: function (s) {
-      var out = s.system.sources.map(function (id) {
-        return /^USB_/.test(id)
-          ? msg("system", "StatusMenuUSBAudio", { statusMenuUSBAudio: { usbAB: id, displayName: "", statusMenu: { appName: "usbaudio", appStatus: "Available" } } })
-          : available(SOURCE_APP[id] || id);
+      var out = [];
+      s.system.sources.forEach(function (id) {
+        if (/^USB_/.test(id)) {
+          out.push(msg("system", "StatusMenuUSBAudio", { statusMenuUSBAudio: { usbAB: id, displayName: "", statusMenu: { appName: "usbaudio", appStatus: "Available" } } }));
+          return;
+        }
+        if (HIDDEN_UNTIL_SHOWN[id]) out.push(msg("system", "StatusMenuVisible", { appName: HIDDEN_UNTIL_SHOWN[id], state: "Visible" }));
+        out.push(available(SOURCE_APP[id] || id));
+        // the Bluetooth item names the paired phone
+        if (id === "BTAudio") out.push(msg("system", "StatusMenuBTAudio", { appStatus: "Available", deviceName: s.btaudio.deviceName }));
       });
       return out.concat(audioSource(s));
     },
@@ -52,7 +68,7 @@ module.exports = {
         .concat(v.appsVisible.map(function (n) { return msg("system", "StatusMenuVisible", { appName: n, state: "Visible" }); }))
         .concat(v.appsAvailable.map(available));
     },
-    Communication: function () { return [available("syssettings")]; }
+    Communication: function () { return [available("syssettings"), available("favorites")]; }
   },
   events: events
 };

@@ -6,7 +6,7 @@
 //
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
-//   events: { <eventId>: function (state, payload) -> { frames?, go? } }
+//   events: { <eventId>: function (state, payload) -> { frames?, go? } }   go is a screen "<uiaId>/<ctxtId>", "back" or "home"; return {} on invalid input (the route table then applies)
 //   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
 //   payload: { <ctxtId>: object | function (state) -> object }     params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
@@ -54,7 +54,10 @@ function create(state, rules, apps) {
     if (app && app.ctx && app.ctx[p[1]]) out.later = out.later.concat(app.ctx[p[1]](state));
   }
 
+  // "home" clears the Back stack; "back" pops it (on Home it does nothing)
   function go(target, replace, out) {
+    if (target === "home") { stack = []; show(HOME, out); return; }
+    if (target === "back") { if (stack.length) show(stack.pop(), out); return; }
     if (!replace && cur) stack.push(cur);
     show(target, out);
   }
@@ -68,8 +71,6 @@ function create(state, rules, apps) {
       for (k in r.payload || {}) if (pl[k] !== r.payload[k]) ok = false;
       if (!ok) continue;
       if (r.go === null) console.log("[preview] not emulated: " + key + (Object.keys(pl).length ? " " + JSON.stringify(pl) : ""));
-      else if (r.go === "home") { stack = []; show(HOME, out); }
-      else if (r.go === "back") { if (stack.length) show(stack.pop(), out); }   // Back on Home does nothing
       else go(r.go, r.replace, out);
       return;
     }

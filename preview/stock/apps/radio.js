@@ -74,4 +74,4 @@ function radio(band) {
   return m;
 }
 
-module.exports = { apps: { fmradio: radio("fmradio"), amradio: radio("amradio") } };
+module.exports = { apps: { fmradio: radio("fmradio"), amradio: radio("amradio") }, onGrid: onGrid };

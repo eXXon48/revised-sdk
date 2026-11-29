@@ -1,7 +1,7 @@
 {
   "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
   "system": {
-    "sources": ["FMRadio", "AMRadio", "USB_A"], "activeSource": "FMRadio", "clock": 1767268800,
+    "sources": ["FMRadio", "AMRadio", "USB_A", "BTAudio", "AuxIn", "CD", "DAB"], "activeSource": "FMRadio", "clock": 1767268800,
     "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
   },
   "fmradio": {
@@ -186,5 +186,49 @@
     "ScannedNetworksList": {"size":4,"list":[{"name":"Harbor-Guest","connectionState":1,"signalStrength":82,"securityType":8,"bssid":"02:00:5e:00:53:11","id":1,"stateFlags":0},{"name":"Lakeside-5G","connectionState":0,"signalStrength":64,"securityType":12,"bssid":"02:00:5e:00:53:12","id":2,"stateFlags":0},{"name":"Cafe-Open","connectionState":0,"signalStrength":40,"securityType":0,"bssid":"02:00:5e:00:53:13","id":3,"stateFlags":0},{"name":"Workshop-WEP","connectionState":0,"signalStrength":22,"securityType":2,"bssid":"02:00:5e:00:53:14","id":4,"stateFlags":0}]},
     "RememberedNetworksList": {"size":2,"list":[{"name":"Harbor-Guest","connectionState":1,"signalStrength":82,"securityType":8,"bssid":"02:00:5e:00:53:11","id":1,"stateFlags":0},{"name":"Old-Router","connectionState":0,"signalStrength":0,"securityType":4,"bssid":"02:00:5e:00:53:17","id":7,"stateFlags":0}]},
     "HiddenNetworkInfo": {"networkName":"","password":"","securityType":8}
+  },
+  "btaudio": {
+    "connected": true, "deviceName": "Pocket Phone", "playing": 0, "state": "PLAYING", "shuffle": "Off", "repeat": "Off", "scan": "Off", "path": null,
+    "tracks": [
+      { "titleInfo": "Signal Fires", "trackDuration": 214000 },
+      { "titleInfo": "Blue Hour Drive", "trackDuration": 187000 },
+      { "titleInfo": "Paper Boats", "trackDuration": 241000 },
+      { "titleInfo": "Late Train Home", "trackDuration": 198000 },
+      { "titleInfo": "Open Window", "trackDuration": 226000 }
+    ],
+    "folders": [ { "name": "Road Trip", "tracks": [0, 1] }, { "name": "Evening", "tracks": [2, 3] } ],
+    "rootTracks": [4]
+  },
+  "auxin": { "status": "CONNECTED_IDLE" },
+  "cd": {
+    "discType": "DataCD", "discName": "Summer Mix", "playing": 0, "state": "Playing", "repeat": "RepeatOff", "shuffle": "ShuffleOff", "path": null,
+    "tracks": [
+      { "songName": "Harbor Lights", "artistName": "Mira Vale", "albumName": "Tidewater", "folderName": "Tidewater", "length": 203, "folder": 0 },
+      { "songName": "Salt and Sun", "artistName": "Mira Vale", "albumName": "Tidewater", "folderName": "Tidewater", "length": 188, "folder": 0 },
+      { "songName": "Long Way Round", "artistName": "The Night Kites", "albumName": "Switchback", "folderName": "Switchback", "length": 231, "folder": 1 },
+      { "songName": "Kite Weather", "artistName": "The Night Kites", "albumName": "Switchback", "folderName": "Switchback", "length": 176, "folder": 1 },
+      { "songName": "Interlude", "artistName": "Mira Vale", "albumName": "", "folderName": "", "length": 95, "folder": null }
+    ],
+    "folders": ["Tidewater", "Switchback"]
+  },
+  "dab": {
+    "service": 0, "operationMode": "NORMAL_RECIEVING_MODE", "errorStatus": "STATUS_NO_ERROR", "band": "BAND_BOTH", "scan": false, "ta": false, "dabLink": true, "fmLink": false,
+    "ensembles": [
+      { "ensId": 4101, "chNumber": "11B", "ensName": "Harbor Mux" },
+      { "ensId": 4102, "chNumber": "12D", "ensName": "Northline Mux" }
+    ],
+    "services": [
+      { "ensId": 4101, "chNum": "11B", "sid": 50001, "cmpId": 1, "serviceName": "Harbor One", "componentName": "Harbor One" },
+      { "ensId": 4101, "chNum": "11B", "sid": 50002, "cmpId": 2, "serviceName": "Coast Talk", "componentName": "Coast Talk" },
+      { "ensId": 4102, "chNum": "12D", "sid": 50011, "cmpId": 1, "serviceName": "Northline Gold", "componentName": "Northline Gold" }
+    ]
+  },
+  "favorites": {
+    "max": 8,
+    "radio": [
+      { "id": 1, "band": "fmradio", "frequency": 88100 },
+      { "id": 2, "band": "fmradio", "frequency": 94700 },
+      { "id": 3, "band": "amradio", "frequency": 1000 }
+    ]
   }
 }
