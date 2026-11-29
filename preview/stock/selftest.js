@@ -959,4 +959,364 @@ console.log("favorites_select_edit_add");
 })();
 console.log("favorites_bad_input_keeps_state");
 
+// ---- wave C: communication (phone, contacts, sms, btpairing, email) ----
+function mc(F, api, method, params) { return F.M.dbapi({ api: api, methodName: method, params: params }); }
+function sdk(F, method, params) { return F.M.appsdk({ serviceName: "msg", methodName: method, reqId: 1, params: params }); }
+// both messaging apps send a NotificationPayload on connect: pick by app
+function plu(frames, uia, id) { var f = frames.filter(function (x) { return x.uiaId === uia && x.msgId === id; })[0]; return f && f.params.payload; }
+function nofr(r, what) { assert.strictEqual(r.now.length, 0, what); }
+
+// the Communication menu: items are enabled and shown, counters and the call item follow the state
+(function () {
+  var F = fresh(), later = F.M.show("system/Communication").later, txt = ids(later);
+  ["syssettings", "favorites", "contacts", "phone", "sms", "email"].forEach(function (a) {
+    assert.ok(txt.indexOf('StatusMenu:{"statusMenu":{"appName":"' + a + '"') >= 0, a);
+  });
+  assert.ok(/StatusMenuVisible:\{"appName":"email","state":"Visible"\}/.test(txt));
+  assert.ok(/StatusMenuVisible:\{"appName":"sms","state":"Visible"\}/.test(txt));
+  assert.deepStrictEqual(pl(later, "StatusUpdateNotifications"), { messageCounts: { countEmail: 1, countSMS: 1 } });
+  assert.deepStrictEqual(pl(later, "StatusUpdateMissedCallCount"), { missedCallCount: 2 });
+  assert.strictEqual(msgOf(later, "StatusPhoneCall"), undefined);
+  F.st.phone.call = { callId: 1, number: "555-0142", type: "Connecting", mute: "off" };
+  assert.deepStrictEqual(pl(F.M.show("system/Communication").later, "StatusPhoneCall"), { phoneCallStatus: "Connecting" });
+  var routes = { SelectPhone: "phone/DialPad", SelectCallHistory: "phone/RecentCalls", SelectContacts: "contacts/Contacts",
+    SelectSms: "sms/SMSInbox", SelectEmail: "email/EmailInbox", SelectActiveCall: "phone/ActiveCall" };
+  Object.keys(routes).forEach(function (k) { assert.strictEqual(target(ev(fresh().M, "system", k).now[0]), routes[k], k); });
+  assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectBluetooth").now[0]), "btpairing/BTConnectionManager");
+  // the List2 apps load under their parent screen
+  ["phone/RecentCalls", "contacts/Contacts", "sms/SMSInbox", "email/EmailInbox"].forEach(function (t) {
+    var j = fresh().M.jump(t);
+    assert.strictEqual(target(j.now[0]), "system/Communication", t);
+    assert.ok(j.later.some(function (f) { return f.msgType === "ctxtChg" && target(f) === t; }), t);
+  });
+  var j = fresh().M.jump("btpairing/BTConnectionManager");
+  assert.strictEqual(target(j.now[0]), "syssettings/DevicesTab");
+})();
+console.log("comm_menu_routes_and_parents");
+
+// phone: connect cache, history list, tab toggle, dial pad, call at the dialing screen
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(pl(c, "PbConnectStatus"), { connStatus: "connected", deviceId: 1 });
+  assert.deepStrictEqual(pl(c, "DbGreyOut"), { ContactsDb: false, CallHistoryDb: false });
+  // a cache filled before the list opens must come with connect, not with the list's own context
+  assert.strictEqual(F.M.show("phone/RecentCalls").later.filter(function (f) { return f.msgId === "PbConnectStatus" || f.msgId === "DbGreyOut"; }).length, 0);
+  assert.deepStrictEqual(mc(F, "pb", "OpenCallHistoryDb", { deviceId: 1 }), { eCode: 0 });
+  var q = { deviceId: 1, limit: 25, offset: 0, category: "LastAll", sort: "Date" }, all = mc(F, "pb", "GetCallHistory", q);
+  assert.deepStrictEqual(all, { eCode: 0, count: 4, totalCount: 4, offset: 0, callHistories: [
+    { id: 1, displayName: "Rowan Pike", number: "555-0142", category: "Received", timestamp: 1767265200 },
+    { id: 2, displayName: "", number: "555-0177", category: "Missed", timestamp: 1767258000 },
+    { id: 3, displayName: "Tessa Quill", number: "555-0123", category: "Dialled", timestamp: 1767182400 },
+    { id: 4, displayName: "Marlow Fenn", number: "555-0108", category: "Missed", timestamp: 1767096000 }] });
+  assert.deepStrictEqual(mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 25, offset: 0, category: "Missed" }).callHistories.map(function (h) { return h.id; }), [2, 4]);
+  assert.deepStrictEqual(mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 25, offset: 0, category: "Dialled" }).callHistories.map(function (h) { return h.id; }), [3]);
+  var w = mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 1, offset: 1, category: "LastAll" });   // window edges
+  assert.deepStrictEqual([w.count, w.totalCount, w.offset, w.callHistories[0].id], [1, 4, 1, 2]);
+  w = mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 25, offset: 9, category: "LastAll" });
+  assert.deepStrictEqual([w.eCode, w.count, w.totalCount], [0, 0, 4]);
+  assert.strictEqual(mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 0, offset: 0, category: "LastAll" }).count, 0);
+  assert.deepStrictEqual(mc(F, "pb", "CloseCallHistoryDb", { deviceId: 1 }), { eCode: 0 });
+  // the tab toggle replaces the screen and the tab shows again when the screen is entered again
+  F.M.show(HOME); ev(F.M, "system", "SelectCallHistory");
+  assert.deepStrictEqual(F.M.show("phone/RecentCalls").now[0].params.payload, { recentTab: 1 });
+  var r = sendTo(F.M, "phone", "SelectRecentCallsToggle", { recentTab: 2 });
+  assert.strictEqual(F.st.phone.recentTab, 2); assert.strictEqual(target(r.now[0]), "phone/RecentCalls");
+  assert.deepStrictEqual(r.now[0].params.payload, { recentTab: 2 });
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);   // replaced, not pushed
+  ev(F.M, "system", "SelectCallHistory");
+  assert.deepStrictEqual(F.M.show("phone/RecentCalls").now[0].params.payload, { recentTab: 2 });
+  assert.strictEqual(sendTo(F.M, "phone", "SelectRecentCallsToggle", { recentTab: 1 }).now[0].params.payload.recentTab, 1);
+})();
+console.log("phone_connect_history_and_tab");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectPhone");
+  assert.strictEqual(F.M.top(), "phone/DialPad");
+  sendTo(F.M, "phone", "DialpadUpdateNumericField", { phoneNumber: "5550142" });
+  assert.strictEqual(F.st.phone.number, "5550142");
+  var r = ev(F.M, "phone", "CallDialpadNumber");
+  assert.strictEqual(F.M.top(), "phone/ActiveCall");   // the dialing screen, the call goes no further
+  assert.deepStrictEqual(F.st.phone.call, { callId: 1, number: "5550142", type: "Connecting", mute: "off" });
+  assert.strictEqual(F.st.phone.number, "");
+  assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "Connecting" });
+  var info = { activeCallInfoMsg: { type: "Connecting", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "5550142", isActive: true } };
+  assert.deepStrictEqual(pl(F.M.show("phone/ActiveCall").later, "ActiveCallInfo"), info);
+  // mute flips and wraps back
+  assert.strictEqual(pl(ev(F.M, "phone", "SelectMuteCall").now, "ActiveCallInfo").activeCallInfoMsg.mute, "on");
+  assert.strictEqual(F.st.phone.call.mute, "on");
+  assert.strictEqual(pl(ev(F.M, "phone", "SelectMuteCall").now, "ActiveCallInfo").activeCallInfoMsg.mute, "off");
+  // a second call is refused while one is on the screen
+  var keep = JSON.stringify(F.st.phone);
+  nofr(sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" }), "second call");
+  assert.strictEqual(JSON.stringify(F.st.phone), keep);
+  r = ev(F.M, "phone", "SelectEndCall");
+  assert.strictEqual(F.st.phone.call, null); assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "NoCall" });
+  assert.strictEqual(F.M.top(), "phone/DialPad");
+  assert.strictEqual(F.M.show("phone/ActiveCall").later.length, 0);   // no call, nothing to show
+  nofr(ev(F.M, "phone", "SelectMuteCall"), "mute without a call");
+  nofr(ev(F.M, "phone", "SelectEndCall"), "end without a call");
+  // redial and recent call numbers start a call too
+  r = sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  assert.strictEqual(F.st.phone.call.number, "555-0142"); assert.strictEqual(F.M.top(), "phone/ActiveCall");
+  ev(F.M, "phone", "SelectEndCall");
+  sendTo(F.M, "phone", "SystemRedial", { phoneNumber: "555-0123" });
+  assert.strictEqual(F.st.phone.call.number, "555-0123");
+  // the other controls on the call screen are inert
+  keep = JSON.stringify(F.st);
+  ["SelectAddCall", "SelectDtmfShow", "SelectDtmfHide"].forEach(function (id) { nofr(ev(F.M, "phone", id), id); });
+  nofr(sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "5" }), "digit");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("phone_dial_and_call");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectPhone");
+  var keep = JSON.stringify(F.st), top = F.M.top();
+  [undefined, null, {}, { phoneNumber: 5550142 }, { phoneNumber: "abc" }, { phoneNumber: "5550142x" }, { phoneNumber: new Array(32).join("1") }, { phoneNumber: null }].forEach(function (p) {
+    nofr(sendTo(F.M, "phone", "DialpadUpdateNumericField", p), "field " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { phoneNumber: "" }, { phoneNumber: 1 }, { phoneNumber: "call me" }, { phoneNumber: new Array(32).join("5") }].forEach(function (p) {
+    ["CallRecent", "SystemRedial"].forEach(function (id) { nofr(sendTo(F.M, "phone", id, p), id + JSON.stringify(p)); });
+  });
+  nofr(ev(F.M, "phone", "CallDialpadNumber"), "empty dial pad");
+  [undefined, null, {}, { recentTab: 0 }, { recentTab: 3 }, { recentTab: "1" }, { recentTab: 1.5 }, { recentTab: null }, { recentTab: -1 }].forEach(function (p) {
+    nofr(sendTo(F.M, "phone", "SelectRecentCallsToggle", p), "tab " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+  // list requests with a bad window or device answer with an error code and change nothing
+  [null, {}, { deviceId: 2, limit: 25, offset: 0, category: "LastAll" }, { deviceId: "1", limit: 25, offset: 0, category: "LastAll" },
+    { deviceId: 1, limit: -1, offset: 0, category: "LastAll" }, { deviceId: 1, limit: 25, offset: "0", category: "LastAll" },
+    { deviceId: 1, limit: 1.5, offset: 0, category: "LastAll" }, { deviceId: 1, limit: 25, offset: -1, category: "LastAll" },
+    { deviceId: 1, limit: 25, offset: 0, category: "Bogus" }].forEach(function (p) {
+    assert.notStrictEqual(mc(F, "pb", "GetCallHistory", p).eCode, 0, JSON.stringify(p));
+  });
+  assert.notStrictEqual(mc(F, "pb", "OpenCallHistoryDb", { deviceId: 2 }).eCode, 0);
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.phone.calls = []; assert.strictEqual(mc(F, "pb", "GetCallHistory", { deviceId: 1, limit: 25, offset: 0, category: "LastAll" }).totalCount, 0);
+})();
+console.log("phone_bad_input_keeps_state");
+
+// contacts
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(pl(c, "PhoneConnectionStatus"), { phoneStatus: { phoneConnStatus: "CONNECTED", deviceId: 1 } });
+  assert.strictEqual(F.M.show("contacts/Contacts").later.filter(function (f) { return f.msgId === "PhoneConnectionStatus"; }).length, 0);
+  assert.deepStrictEqual(mc(F, "pb", "OpenContactsDb", { deviceId: 1 }), { eCode: 0 });
+  var ix = mc(F, "pb", "GetContactsIndex", { deviceId: 1, filter: "All" }), at = { M: 0, R: 1, T: 2, W: 3 };
+  assert.deepStrictEqual(ix, { eCode: 0, count: 26, indexList: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(function (l) { return { label: l, index: at[l] === undefined ? -1 : at[l] }; }) });
+  var q = { deviceId: 1, limit: 25, offset: 0, ctoType: "ThumbnailImage", sort: "Name", filter: "All" }, l = mc(F, "pb", "GetContacts", q);
+  assert.deepStrictEqual(l, { eCode: 0, totalCount: 4, count: 4, offset: 0, contacts: [
+    { displayName: "Marlow Fenn", contactId: 1, ctoPath: "", dbSeqNo: 0 }, { displayName: "Rowan Pike", contactId: 2, ctoPath: "", dbSeqNo: 0 },
+    { displayName: "Tessa Quill", contactId: 3, ctoPath: "", dbSeqNo: 0 }, { displayName: "Wren Ashby", contactId: 4, ctoPath: "", dbSeqNo: 0 }] });
+  q.filter = "Calls"; assert.deepStrictEqual(mc(F, "pb", "GetContacts", q).contacts.map(function (x) { return x.contactId; }), [1, 2, 3]);   // those in the call history
+  q.filter = "All"; q.offset = 3; q.limit = 2; l = mc(F, "pb", "GetContacts", q);
+  assert.deepStrictEqual([l.count, l.totalCount, l.offset, l.contacts[0].contactId], [1, 4, 3, 4]);
+  q.offset = 9; l = mc(F, "pb", "GetContacts", q); assert.deepStrictEqual([l.eCode, l.count, l.totalCount], [0, 0, 4]);
+  assert.deepStrictEqual(mc(F, "pb", "GetContactDetails", { deviceId: 1, contactId: 3, ctoType: "ThumbnailImage", region: "Other" }), {
+    eCode: 0, displayName: "Tessa Quill", contactId: 3, numbers: [{ number: "555-0123", category: "Mobile" }], orderId: 3, ctoPath: "", dbSeqNo: 0,
+    address: { street: "12 Quay Lane", city: "Harbor Point", region: "Coastshire", country: "Examplia", zipcode: "00000" } });
+  assert.strictEqual(mc(F, "pb", "GetContactDetails", { deviceId: 1, contactId: 2, ctoType: "ThumbnailImage", region: "Other" }).numbers.length, 2);
+  assert.strictEqual(mc(F, "pb", "GetContactDetails", { deviceId: 1, contactId: 1, ctoType: "ThumbnailImage", region: "Other" }).address, undefined);
+  // the number match ignores punctuation
+  var m = mc(F, "pb", "GetContactByMatchedNumber", { deviceId: 1, number: "5550142", ctoType: "ThumbnailImage" });
+  assert.deepStrictEqual(m, { eCode: 0, contacts: [{ contactId: 2, displayName: "Rowan Pike", ctoPath: "", dbSeqNo: 0, numbers: [{ number: "555-0142", category: "Mobile" }, { number: "555-0155", category: "Work" }] }] });
+  assert.notStrictEqual(mc(F, "pb", "GetContactByMatchedNumber", { deviceId: 1, number: "555-0199", ctoType: "ThumbnailImage" }).eCode, 0);
+  assert.deepStrictEqual(mc(F, "pb", "FreeContactObjectsByIds", { deviceId: 1, ids: [1] }), { eCode: 0 });
+  assert.deepStrictEqual(mc(F, "pb", "CloseContactsDb", { deviceId: 1 }), { eCode: 0 });
+})();
+console.log("contacts_connect_and_lists");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectContacts");
+  assert.strictEqual(F.M.top(), "contacts/Contacts");
+  var r = sendTo(F.M, "contacts", "BrowseContactName", { contactDetails: { contactName: "Tessa Quill", id: 3 } });
+  assert.strictEqual(F.st.contacts.selected, 3); assert.strictEqual(F.M.top(), "contacts/ContactDetails");
+  assert.deepStrictEqual(pl(F.M.show("contacts/ContactDetails").later, "SendContactId"), { contactId: 3 });
+  ev(F.M, "common", "Global.GoBack");
+  sendTo(F.M, "contacts", "BrowseContactName", { contactDetails: { contactName: "Marlow Fenn", id: 1 } });   // entering again shows the new contact
+  assert.deepStrictEqual(pl(F.M.show("contacts/ContactDetails").later, "SendContactId"), { contactId: 1 });
+  // a number on the details screen starts a call at the dialing screen
+  r = sendTo(F.M, "contacts", "SelectPhoneNumber", { phoneNumber: "555-0108" });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0108");
+  assert.strictEqual(target(ev(fresh().M, "contacts", "ImportContacts").now[0]), "contacts/EditContacts");
+  // the import and delete flows stop at their first screen
+  F = fresh(); ev(F.M, "contacts", "ImportContacts"); var keep = JSON.stringify(F.st);
+  ["ImportAll", "ImportSingle", "ImportCancel", "RemoveContact"].forEach(function (id) { nofr(ev(F.M, "contacts", id), id); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("contacts_details_call_and_import");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectContacts");
+  var keep = JSON.stringify(F.st), top = F.M.top();
+  [undefined, null, {}, { contactDetails: null }, { contactDetails: {} }, { contactDetails: { id: 0 } }, { contactDetails: { id: 5 } }, { contactDetails: { id: "3" } },
+    { contactDetails: { id: -1 } }, { contactDetails: { id: 1.5 } }].forEach(function (p) {
+    nofr(sendTo(F.M, "contacts", "BrowseContactName", p), "browse " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { phoneNumber: "" }, { phoneNumber: 5 }, { phoneNumber: "x" }].forEach(function (p) {
+    nofr(sendTo(F.M, "contacts", "SelectPhoneNumber", p), "number " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+  [null, {}, { deviceId: 2, limit: 25, offset: 0, ctoType: "ThumbnailImage", sort: "Name", filter: "All" },
+    { deviceId: 1, limit: -1, offset: 0, ctoType: "ThumbnailImage", sort: "Name", filter: "All" },
+    { deviceId: 1, limit: 25, offset: "0", ctoType: "ThumbnailImage", sort: "Name", filter: "All" },
+    { deviceId: 1, limit: 25, offset: 0, ctoType: "ThumbnailImage", sort: "Name", filter: "Bogus" }].forEach(function (p) {
+    assert.notStrictEqual(mc(F, "pb", "GetContacts", p).eCode, 0, JSON.stringify(p));
+  });
+  [null, {}, { deviceId: 2 }, { deviceId: 1, contactId: 0 }, { deviceId: 1, contactId: 9 }, { deviceId: 1, contactId: "1" }].forEach(function (p) {
+    assert.notStrictEqual(mc(F, "pb", "GetContactDetails", p).eCode, 0, JSON.stringify(p));
+  });
+  [null, {}, { deviceId: 1, number: 5 }, { deviceId: 1, number: "" }, { deviceId: 2, number: "5550142" }].forEach(function (p) {
+    assert.notStrictEqual(mc(F, "pb", "GetContactByMatchedNumber", p).eCode, 0, JSON.stringify(p));
+  });
+  assert.notStrictEqual(mc(F, "pb", "GetContactsIndex", { deviceId: 2 }).eCode, 0);
+  assert.notStrictEqual(mc(F, "pb", "OpenContactsDb", { deviceId: 2 }).eCode, 0);
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.contacts.contacts = []; var e = mc(F, "pb", "GetContacts", { deviceId: 1, limit: 25, offset: 0, ctoType: "ThumbnailImage", sort: "Name", filter: "All" });
+  assert.deepStrictEqual([e.eCode, e.totalCount, e.count], [0, 0, 0]);
+  assert.strictEqual(mc(F, "pb", "GetContactsIndex", { deviceId: 1 }).indexList[0].index, -1);
+})();
+console.log("contacts_bad_input_keeps_state");
+
+// sms
+function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, context_in: 0, filter: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } }, request_type: 1 }); }
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(pl(c, "AutoDownloadStatus"), { Status: false });
+  assert.deepStrictEqual(plu(c, "sms", "NotificationPayload"), { notifyPayload: { NotificationType: "NOTIFICATION_TYPE_MAP_CONNECTED" } });
+  assert.deepStrictEqual(pl(c, "DownloadedMessagesPayload"), { messageList: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } } });
+  assert.deepStrictEqual(sdk(F, "Connect", { context_in: 0, client_type_in: 1, callbacks_in: 0 }), { msgType: "methodResponse", params: { status: 100, connection: 1 } });
+  var l = smsList(F);
+  assert.strictEqual(l.msgType, "methodResponse");
+  assert.deepStrictEqual(l.params, { status: 100, message_list: { totalMessagesCount: 3, newMessagesAvailable: false, messages: [
+    { id: 1, sender: "Rowan Pike", senderPhotoPath: "", datetime: 1767265800, status: 1 },
+    { id: 2, sender: "Tessa Quill", senderPhotoPath: "", datetime: 1767182400, status: 0 },
+    { id: 3, sender: "Marlow Fenn", senderPhotoPath: "", datetime: 1767009600, status: 0 }] } });
+  // opening a message marks it read; the list and the unread counter show it
+  ev(F.M, "system", "SelectSms"); assert.strictEqual(F.M.top(), "sms/SMSInbox");
+  var r = sendTo(F.M, "sms", "SelectConversation", { conversation: 1 });
+  assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.sms.messages[0].status, 0);
+  assert.deepStrictEqual(pl(F.M.show("sms/SMSMessageDetail").later, "SelectConversationPayload"), { messageDisplay: {
+    instance: { instanceID: 10 }, datetime: 1767265800, sender: { name: "Rowan Pike", senderPhotoPath: "" }, hasAttachments: false,
+    body: F.st.sms.messages[0].body, OPTION_Play: false, OPTION_Reply: false, OPTION_Delete: false, OPTION_Call: false, isFirst: true, isLast: true } });
+  assert.strictEqual(smsList(F).params.message_list.messages[0].status, 0);
+  assert.strictEqual(pl(F.M.show("system/Communication").later, "StatusUpdateNotifications").messageCounts.countSMS, 0);
+  sendTo(F.M, "sms", "SelectConversation", { conversation: 3 });   // the last id of the list
+  assert.deepStrictEqual(pl(F.M.show("sms/SMSMessageDetail").later, "SelectConversationPayload").messageDisplay.sender.name, "Marlow Fenn");
+  // the update row ends its Updating state by repeating the downloaded-messages message and changes nothing
+  var keep = JSON.stringify(F.st);
+  assert.deepStrictEqual(pl(ev(F.M, "sms", "ImportMessages").now, "DownloadedMessagesPayload"), { messageList: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } } });
+  // the reply, delete, compose and send flows are not emulated
+  ["SelectReply", "SelectDelete", "SelectBody", "Send", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.sms.messages = []; assert.deepStrictEqual(smsList(F).params.message_list, { messages: [], totalMessagesCount: 0, newMessagesAvailable: false });
+})();
+console.log("sms_connect_list_and_detail");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectSms"); var keep = JSON.stringify(F.st), top = F.M.top();
+  [undefined, null, {}, { conversation: 0 }, { conversation: 4 }, { conversation: -1 }, { conversation: "1" }, { conversation: 1.5 }, { conversation: null }].forEach(function (p) {
+    nofr(sendTo(F.M, "sms", "SelectConversation", p), "conversation " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+  [undefined, null, {}, { filter: null }, { filter: {} }, { filter: { instanceID: "10" } }, { filter: { instanceID: 99 } }, { filter: { instanceID: 0 } }].forEach(function (p) {
+    assert.strictEqual(sdk(F, "GetMessageList", p).msgType, "methodErrorResponse", JSON.stringify(p));
+  });
+  assert.strictEqual(sdk(F, "Connect", null).msgType, "methodErrorResponse");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("sms_bad_input_keeps_state");
+
+// btpairing
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(pl(c, "BTStatusAndList"), { pairedDeviceList: { status: 1, listItem: [
+    { itemLabel: "Pocket Phone", status: 1, connect_disconnect_Success: 3, isDeviceConnectedToCarPlay: false }] } });
+  assert.deepStrictEqual(pl(c, "BatteryStatus"), { currValue: 4, PhoneBatteryStatusAvailable: true });
+  assert.deepStrictEqual(pl(c, "SignalStrengthStatus"), { signalStrengthValue: 4 });
+  assert.strictEqual(F.M.show("btpairing/BTConnectionManager").later.filter(function (f) { return f.msgId === "BTStatusAndList"; }).length, 0);
+  ev(F.M, "syssettings", "SelectBluetooth"); assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
+  var r = ev(F.M, "btpairing", "ToggleBluetoothOff");
+  assert.strictEqual(F.st.btpairing.enabled, false); assert.strictEqual(pl(r.now, "BTStatusAndList").pairedDeviceList.status, 0);
+  assert.strictEqual(pl(F.M.connect().now, "BTStatusAndList").pairedDeviceList.status, 0);   // a reconnecting page gets the new status
+  assert.strictEqual(pl(ev(F.M, "btpairing", "ToggleBluetoothOff").now, "BTStatusAndList").pairedDeviceList.status, 0);   // already off
+  assert.strictEqual(pl(ev(F.M, "btpairing", "ToggleBluetoothOn").now, "BTStatusAndList").pairedDeviceList.status, 1);
+  assert.strictEqual(F.st.btpairing.enabled, true);
+  // the first screens of the other flows
+  assert.strictEqual(target(ev(F.M, "btpairing", "SelectBluetoothSettings").now[0]), "btpairing/BluetoothSettings");
+  ev(F.M, "common", "Global.GoBack");
+  assert.strictEqual(target(ev(F.M, "btpairing", "AddNewDevice").now[0]), "btpairing/Discoverable");
+  assert.deepStrictEqual(pl(F.M.show("btpairing/Discoverable").later, "Connect"), { code: "123456" });   // a made-up passkey
+  // selecting a paired device and the pairing, connect and delete steps stop here
+  var keep = JSON.stringify(F.st);
+  nofr(sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" }), "device");
+  ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "SelectAllDevices", "RemoveDevice", "ChangePairCode"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
+  nofr(sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "0000" }), "pair code");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.btpairing.devices = [];
+  assert.deepStrictEqual(pl(F.M.connect().now, "BTStatusAndList").pairedDeviceList.listItem, []);
+  assert.strictEqual(pl(F.M.connect().now, "BatteryStatus").PhoneBatteryStatusAvailable, false);   // no phone, no levels
+})();
+console.log("btpairing_connect_toggle_and_first_screens");
+
+// email
+function mailList(F, id) { return sdk(F, "GetMessageList", { connection_in: 1, context_in: 0, filter: { instanceID: id, sender: { typeMask: 0, contactID: 0 } }, request_type: 1 }); }
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(plu(c, "email", "NotificationPayload"), { NotifyPayload: { NotificationType: "NOTIFICATION_TYPE_MAP_CONNECTED" } });
+  assert.deepStrictEqual(pl(c, "AppDownloadedMessagesPayload"), { messageList: { instanceID: 65535, sender: { typeMask: 0, contactID: 0 } } });
+  assert.deepStrictEqual(pl(c, "MainListAccountDetails"), { accountDetails: { name: "All Inboxes", id: 65535 } });
+  assert.strictEqual(c.filter(function (f) { return f.msgId === "SelectInboxSelectorPayload"; }).length, 0);
+  assert.deepStrictEqual(pl(F.M.show("email/InboxSelector").later, "SelectInboxSelectorPayload"), { emailInstances: { count: 3, instances: [{ name: "All Inboxes", id: 65535 }, { name: "Harbor Mail", id: 1 }, { name: "Work Inbox", id: 2 }] } });
+  assert.strictEqual(F.M.show("email/EmailInbox").later.filter(function (f) { return f.msgId === "MainListAccountDetails" || f.msgId === "SelectInboxSelectorPayload"; }).length, 0);
+  assert.deepStrictEqual(mailList(F, 65535).params, { status: 100, message_list: { totalMessagesCount: 3, newMessagesAvailable: false, messages: [
+    { id: 1, sender: "Harbor Library", senderPhotoPath: "", datetime: 1767262200, status: 1, instance: 1 },
+    { id: 2, sender: "Wren Ashby", senderPhotoPath: "", datetime: 1767175800, status: 0, instance: 2 },
+    { id: 3, sender: "Quay Cinema", senderPhotoPath: "", datetime: 1767089400, status: 0, instance: 1 }] } });
+  assert.deepStrictEqual(mailList(F, 2).params.message_list.messages.map(function (m) { return m.id; }), [2]);
+  assert.strictEqual(mailList(F, 1).params.message_list.totalMessagesCount, 2);
+  // choosing an account: the title follows, the list is that account's, a reconnect keeps it
+  ev(F.M, "system", "SelectEmail"); ev(F.M, "email", "SelectInboxSelector");
+  assert.strictEqual(F.M.top(), "email/InboxSelector");
+  var r = sendTo(F.M, "email", "SelectAccountName", { InstanceID: 2, accountName: "Work Inbox" });
+  assert.strictEqual(F.st.email.account, 2); assert.strictEqual(F.M.top(), "email/EmailInbox");
+  assert.deepStrictEqual(pl(r.now, "MainListAccountDetails"), { accountDetails: { name: "Work Inbox", id: 2 } });
+  assert.deepStrictEqual(pl(F.M.connect().now, "MainListAccountDetails"), { accountDetails: { name: "Work Inbox", id: 2 } });
+  ev(F.M, "email", "SelectInboxSelector"); r = ev(F.M, "email", "SelectAllAccounts");
+  assert.strictEqual(F.st.email.account, 65535); assert.strictEqual(pl(r.now, "MainListAccountDetails").accountDetails.name, "All Inboxes");
+  // opening a message marks it read and sends its detail
+  r = sendTo(F.M, "email", "SelectEmailItem", { emailItem: 1 });
+  assert.strictEqual(F.M.top(), "email/EmailMessageDetail"); assert.strictEqual(F.st.email.messages[0].status, 0);
+  assert.deepStrictEqual(pl(F.M.show("email/EmailMessageDetail").later, "SelectEmailItemPayload"), { message_display: {
+    instance: { id: 1 }, datetime: 1767262200, sender: { name: "Harbor Library" }, recipients: { contacts: [{ name: "Driver", type: "MSG_CONTACT_RECIPIENT_TO" }] },
+    subject: "Your loan is due soon", hasAttachments: false, body: F.st.email.messages[0].body, isFirst: true, isLast: true } });
+  assert.strictEqual(mailList(F, 65535).params.message_list.messages[0].status, 0);
+  assert.strictEqual(pl(F.M.show("system/Communication").later, "StatusUpdateNotifications").messageCounts.countEmail, 0);
+  sendTo(F.M, "email", "SelectEmailItem", { emailItem: 3 });
+  assert.strictEqual(pl(F.M.show("email/EmailMessageDetail").later, "SelectEmailItemPayload").message_display.sender.name, "Quay Cinema");
+  var keep = JSON.stringify(F.st);
+  assert.deepStrictEqual(pl(ev(F.M, "email", "SelectImportEmail").now, "AppDownloadedMessagesPayload"), { messageList: { instanceID: 65535, sender: { typeMask: 0, contactID: 0 } } });
+  ["SelectReply", "SelectReplyAll", "SelectDelete", "SelectMessage"].forEach(function (id) { nofr(ev(F.M, "email", id), id); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.email.messages = []; assert.strictEqual(mailList(F, 65535).params.message_list.totalMessagesCount, 0);
+})();
+console.log("email_connect_accounts_and_detail");
+
+(function () {
+  var F = fresh(); ev(F.M, "system", "SelectEmail"); var keep = JSON.stringify(F.st), top = F.M.top();
+  [undefined, null, {}, { emailItem: 0 }, { emailItem: 4 }, { emailItem: -1 }, { emailItem: "1" }, { emailItem: 1.5 }, { emailItem: null }].forEach(function (p) {
+    nofr(sendTo(F.M, "email", "SelectEmailItem", p), "item " + JSON.stringify(p));
+  });
+  [undefined, null, {}, { InstanceID: 0, accountName: "Work Inbox" }, { InstanceID: 3, accountName: "Work Inbox" }, { InstanceID: "2", accountName: "Work Inbox" },
+    { InstanceID: 2 }, { InstanceID: 2, accountName: "Harbor Mail" }, { InstanceID: 65535, accountName: "All Inboxes" }, { InstanceID: 2.5, accountName: "Work Inbox" }].forEach(function (p) {
+    nofr(sendTo(F.M, "email", "SelectAccountName", p), "account " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+  [undefined, null, {}, { filter: null }, { filter: {} }, { filter: { instanceID: "1" } }, { filter: { instanceID: 3 } }, { filter: { instanceID: 0 } }, { filter: { instanceID: 65534 } }].forEach(function (p) {
+    assert.strictEqual(sdk(F, "GetMessageList", p).msgType, "methodErrorResponse", JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("email_bad_input_keeps_state");
+
 console.log("ok");

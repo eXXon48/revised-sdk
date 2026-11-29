@@ -1,0 +1,43 @@
+// The "msg" message service, shared by the sms and email apps: one connection and one list call, told apart by the instance id.
+//
+// Contract ids (names only), read from the stock sms and email apps:
+//   appsdk   msg/Connect          params { context_in, client_type_in, callbacks_in }          reply { status: 100, connection }
+//   appsdk   msg/GetMessageList   params { connection_in, context_in, filter { instanceID, sender }, request_type }
+//                                 reply { status: 100, message_list { messages, totalMessagesCount, newMessagesAvailable } }
+//            message             { id, sender, senderPhotoPath, datetime (epoch seconds), status (1 = unread), instance? }
+// The sms instance is state.sms.instanceId. An email instance is an account id from state.email.accounts, and 65535 means all accounts.
+// A request without a filter, or for an unknown instance, throws; the model answers it with a method error.
+//
+// Not emulated: msg/GetPresetMessageList and the other message service calls (send, delete, reply).
+
+var ALL_ACCOUNTS = 65535;
+
+function whole(v) { return typeof v === "number" && v % 1 === 0 && v > 0; }
+function newestFirst(list) { return list.slice().sort(function (a, b) { return b.datetime - a.datetime; }); }
+function item(m, instance) {
+  var r = { id: m.id, sender: m.sender, senderPhotoPath: "", datetime: m.datetime, status: m.status };
+  if (instance !== undefined) r.instance = instance;
+  return r;
+}
+
+function messages(s, id) {
+  if (id === s.sms.instanceId) return newestFirst(s.sms.messages).map(function (m) { return item(m); });
+  var accounts = s.email.accounts.map(function (a) { return a.id; });
+  if (id !== ALL_ACCOUNTS && accounts.indexOf(id) < 0) throw new Error("unknown instance");
+  return newestFirst(s.email.messages.filter(function (m) { return id === ALL_ACCOUNTS || m.account === id; })).map(function (m) { return item(m, m.account); });
+}
+
+module.exports = {
+  appsdk: {
+    "msg/Connect": function (s, p) {
+      if (!p || typeof p !== "object") throw new Error("bad connect request");
+      return { status: 100, connection: 1 };
+    },
+    "msg/GetMessageList": function (s, p) {
+      var id = p && p.filter && p.filter.instanceID;
+      if (!whole(id)) throw new Error("bad list request");
+      var list = messages(s, id);
+      return { status: 100, message_list: { messages: list, totalMessagesCount: list.length, newMessagesAvailable: false } };
+    }
+  }
+};

@@ -9,6 +9,10 @@
 //   system   StatusUpdateAudioSource  payload.statusAudio { audioSource, audioActive: "Play" }  now-playing icon
 //   syssettings VehicleConfigData     payload.evData ("Old" | "New")   which apps the Applications list holds
 //   syssettings SendCurrentTimeEpoch  payload.u32TimestampSec          status bar clock
+//   system   StatusUpdateNotifications  payload.messageCounts { countEmail, countSMS }          unread counters on the Communication menu
+//   system   StatusUpdateMissedCallCount payload { missedCallCount }
+//   system   StatusPhoneCall         payload { phoneCallStatus }      "Connecting" or "ActiveCall" shows the Active Call item
+// The Communication menu enables contacts, phone, sms and email and shows sms and email. The Notifications item shows the sum of both counters; its screen is not emulated.
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
@@ -30,6 +34,7 @@ function available(appName) {
 function audioSource(s) {
   return msg("system", "StatusUpdateAudioSource", { statusAudio: { audioSource: s.system.activeSource, audioActive: "Play" } });
 }
+function unread(list) { return list.filter(function (m) { return m.status === 1; }).length; }
 function select(source) { return function (s) { s.system.activeSource = source; }; }
 
 var events = {
@@ -68,7 +73,14 @@ module.exports = {
         .concat(v.appsVisible.map(function (n) { return msg("system", "StatusMenuVisible", { appName: n, state: "Visible" }); }))
         .concat(v.appsAvailable.map(available));
     },
-    Communication: function () { return [available("syssettings"), available("favorites")]; }
+    Communication: function (s) {
+      var out = ["syssettings", "favorites", "contacts", "phone", "sms", "email"].map(available);
+      out.push(msg("system", "StatusMenuVisible", { appName: "email", state: "Visible" }), msg("system", "StatusMenuVisible", { appName: "sms", state: "Visible" }));
+      out.push(msg("system", "StatusUpdateNotifications", { messageCounts: { countEmail: unread(s.email.messages), countSMS: unread(s.sms.messages) } }));
+      out.push(msg("system", "StatusUpdateMissedCallCount", { missedCallCount: s.phone.calls.filter(function (c) { return c.category === "Missed"; }).length }));
+      if (s.phone.call) out.push(msg("system", "StatusPhoneCall", { phoneCallStatus: s.phone.call.type }));
+      return out;
+    }
   },
   events: events
 };

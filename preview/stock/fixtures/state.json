@@ -2,7 +2,7 @@
   "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A", "BTAudio", "AuxIn", "CD", "DAB"], "activeSource": "FMRadio", "clock": 1767268800,
-    "parents": { "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
+    "parents": { "phone": "system/Communication", "contacts": "system/Communication", "sms": "system/Communication", "email": "system/Communication", "btpairing": "syssettings/DevicesTab", "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
   },
   "fmradio": {
     "freq": 88100, "min": 87500, "max": 107900,
@@ -229,6 +229,52 @@
       { "id": 1, "band": "fmradio", "frequency": 88100 },
       { "id": 2, "band": "fmradio", "frequency": 94700 },
       { "id": 3, "band": "amradio", "frequency": 1000 }
+    ]
+  },
+  "phone": {
+    "deviceId": 1,
+    "number": "",
+    "call": null,
+    "recentTab": 1,
+    "calls": [
+      { "id": 1, "displayName": "Rowan Pike", "number": "555-0142", "category": "Received", "timestamp": 1767265200 },
+      { "id": 2, "displayName": "", "number": "555-0177", "category": "Missed", "timestamp": 1767258000 },
+      { "id": 3, "displayName": "Tessa Quill", "number": "555-0123", "category": "Dialled", "timestamp": 1767182400 },
+      { "id": 4, "displayName": "Marlow Fenn", "number": "555-0108", "category": "Missed", "timestamp": 1767096000 }
+    ]
+  },
+  "contacts": {
+    "selected": null,
+    "contacts": [
+      { "contactId": 1, "displayName": "Marlow Fenn", "numbers": [{ "number": "555-0108", "category": "Mobile" }] },
+      { "contactId": 2, "displayName": "Rowan Pike", "numbers": [{ "number": "555-0142", "category": "Mobile" }, { "number": "555-0155", "category": "Work" }] },
+      { "contactId": 3, "displayName": "Tessa Quill", "numbers": [{ "number": "555-0123", "category": "Mobile" }],
+        "address": { "street": "12 Quay Lane", "city": "Harbor Point", "region": "Coastshire", "country": "Examplia", "zipcode": "00000" } },
+      { "contactId": 4, "displayName": "Wren Ashby", "numbers": [{ "number": "555-0166", "category": "Home" }] }
+    ]
+  },
+  "sms": {
+    "instanceId": 10,
+    "selected": null,
+    "messages": [
+      { "id": 1, "sender": "Rowan Pike", "datetime": 1767265800, "status": 1, "body": "Running ten minutes late, save me a seat." },
+      { "id": 2, "sender": "Tessa Quill", "datetime": 1767182400, "status": 0, "body": "The parcel was left at the side door." },
+      { "id": 3, "sender": "Marlow Fenn", "datetime": 1767009600, "status": 0, "body": "See you on Thursday." }
+    ]
+  },
+  "btpairing": {
+    "enabled": true,
+    "passkey": "123456",
+    "devices": [{ "name": "Pocket Phone", "battery": 4, "signal": 4 }]
+  },
+  "email": {
+    "account": 65535,
+    "selected": null,
+    "accounts": [{ "id": 1, "name": "Harbor Mail" }, { "id": 2, "name": "Work Inbox" }],
+    "messages": [
+      { "id": 1, "account": 1, "sender": "Harbor Library", "datetime": 1767262200, "status": 1, "subject": "Your loan is due soon", "body": "Two of your loans are due on Friday. You can renew them online." },
+      { "id": 2, "account": 2, "sender": "Wren Ashby", "datetime": 1767175800, "status": 0, "subject": "Notes from the planning meeting", "body": "The notes are on the shared drive. Please add your comments by Monday." },
+      { "id": 3, "account": 1, "sender": "Quay Cinema", "datetime": 1767089400, "status": 0, "subject": "Tickets for Friday", "body": "Your tickets for the evening show are attached." }
     ]
   }
 }
