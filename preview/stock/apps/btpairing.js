@@ -5,13 +5,14 @@
 //                                     connect_disconnect_Success, isDeviceConnectedToCarPlay }] }       once per GUI page (connect)
 //   btpairing  BatteryStatus          payload { currValue, PhoneBatteryStatusAvailable }                  status bar battery; once per GUI page
 //   btpairing  SignalStrengthStatus   payload { signalStrengthValue }                                     status bar signal, 0 to 5; negative hides it
-//   btpairing  Connect                payload { code }                                                    the passkey shown on Discoverable
+//   btpairing  DeviceInfo             payload.DeviceInfoMsg { deviceName, deviceAddr }                    head unit name and address; once per GUI page (connect)
+//   btpairing  Connect                payload { code }                                                    the passkey, sent on entering Discoverable
 //   screens  BTConnectionManager, BluetoothSettings, Discoverable
 //   events   ToggleBluetoothOn, ToggleBluetoothOff                                                        the switch on the device list
 //   events   SelectBluetoothSettings, AddNewDevice                                                        open BluetoothSettings and Discoverable (routes.json)
-// state.btpairing: enabled, passkey, devices (name, battery, signal). Only the first device is the connected phone.
+// state.btpairing: enabled, passkey, deviceName, deviceAddr, devices (name, battery, signal). Only the first device is the connected phone.
 //
-// Deep flows stop at their first screen. Pairing ends at Discoverable, which shows a made-up passkey and never completes.
+// Deep flows stop at their first screen. Pairing ends at Discoverable, which is sent a made-up passkey and never completes.
 // These controls are inert: SelectDevice (the paired device row and its connection type screen), SelectPhoneAndAudio, SelectPhoneOnly,
 // SelectAudioOnly, SelectDisconnect, RemoveDevice, SelectAllDevices, ChangePairCode, ChangePairCodeYes, SelectBluetoothInfo, and the
 // confirm, success, failure, connecting and delete screens. Turning Bluetooth off only changes the status; the stock list then
@@ -50,7 +51,8 @@ module.exports = {
       return [
         list(s),
         msg("BatteryStatus", d ? { currValue: d.battery, PhoneBatteryStatusAvailable: true } : { currValue: -1, PhoneBatteryStatusAvailable: false }),
-        msg("SignalStrengthStatus", { signalStrengthValue: d ? d.signal : -1 })
+        msg("SignalStrengthStatus", { signalStrengthValue: d ? d.signal : -1 }),
+        msg("DeviceInfo", { DeviceInfoMsg: { deviceName: s.btpairing.deviceName, deviceAddr: s.btpairing.deviceAddr } })
       ];
     }
   }

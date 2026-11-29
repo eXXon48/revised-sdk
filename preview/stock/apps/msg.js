@@ -1,5 +1,8 @@
 // The "msg" message service, shared by the sms and email apps: one connection and one list call, told apart by the instance id.
 //
+// No `apps` key: the loader registers this module under uiaId "msg" from the filename. The sms and email apps both reach its
+// msg/Connect and msg/GetMessageList handlers through the appsdk lookup.
+//
 // Contract ids (names only), read from the stock sms and email apps:
 //   appsdk   msg/Connect          params { context_in, client_type_in, callbacks_in }          reply { status: 100, connection }
 //   appsdk   msg/GetMessageList   params { connection_in, context_in, filter { instanceID, sender }, request_type }

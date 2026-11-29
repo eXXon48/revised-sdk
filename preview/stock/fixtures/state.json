@@ -265,6 +265,8 @@
   "btpairing": {
     "enabled": true,
     "passkey": "123456",
+    "deviceName": "Harbor Head Unit",
+    "deviceAddr": "00:00:5E:00:53:01",
     "devices": [{ "name": "Pocket Phone", "battery": 4, "signal": 4 }]
   },
   "email": {

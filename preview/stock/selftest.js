@@ -1234,6 +1234,7 @@ console.log("sms_bad_input_keeps_state");
     { itemLabel: "Pocket Phone", status: 1, connect_disconnect_Success: 3, isDeviceConnectedToCarPlay: false }] } });
   assert.deepStrictEqual(pl(c, "BatteryStatus"), { currValue: 4, PhoneBatteryStatusAvailable: true });
   assert.deepStrictEqual(pl(c, "SignalStrengthStatus"), { signalStrengthValue: 4 });
+  assert.deepStrictEqual(c.filter(function (f) { return f.uiaId === "btpairing" && f.msgId === "DeviceInfo"; }).map(function (f) { return f.params.payload; }), [{ DeviceInfoMsg: { deviceName: "Harbor Head Unit", deviceAddr: "00:00:5E:00:53:01" } }]);   // the head unit name and address, once per page
   assert.strictEqual(F.M.show("btpairing/BTConnectionManager").later.filter(function (f) { return f.msgId === "BTStatusAndList"; }).length, 0);
   ev(F.M, "syssettings", "SelectBluetooth"); assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
   var r = ev(F.M, "btpairing", "ToggleBluetoothOff");
