@@ -27,6 +27,8 @@
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "carplay", params: { payload: payload } }; }
 function str(v) { return typeof v === "string" && v.length > 0; }
+// a field the GUI may send empty or leave out
+function opt(v) { return v === undefined || v === null || typeof v === "string"; }
 
 function list(s) {
   var d = s.carplay.devices;
@@ -34,9 +36,9 @@ function list(s) {
   return msg("SendDeviceListInfo", { devicelistInfo: { CarplayDeviceList: d }, devicelistsize: d.length });
 }
 
-// the device a Device event names: both fields are strings (the GUI sends both) and a non-empty one equals the row's
+// the device a Device event names: a non-empty serialId or btMacAddress equal to the row's (the stock list matches on either); the other may be empty or absent
 function device(s, p) {
-  if (!p || typeof p !== "object" || typeof p.serialId !== "string" || typeof p.btMacAddress !== "string" || !s.carplay || !Array.isArray(s.carplay.devices)) return null;
+  if (!p || typeof p !== "object" || !opt(p.serialId) || !opt(p.btMacAddress) || !s.carplay || !Array.isArray(s.carplay.devices)) return null;
   var hit = s.carplay.devices.filter(function (d) {
     return (str(p.serialId) && p.serialId === d.serialId) || (str(p.btMacAddress) && p.btMacAddress === d.btMacAddress);
   });

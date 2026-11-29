@@ -1358,13 +1358,18 @@ var CP_DEV = [
   var on = sendTo(F.M, "carplay", "SelectOFFtoON", { serialId: CP_DEV[1].serialId, btMacAddress: CP_DEV[1].btMacAddress });
   assert.strictEqual(F.st.carplay.devices[1].connectMode, 1);
   assert.strictEqual(cpf(on.now, "SendDeviceListInfo")[0].devicelistInfo.CarplayDeviceList[1].connectMode, 1);
+  // the GUI may leave one field empty or out (a wired phone has no Bluetooth address): one match is enough
+  assert.strictEqual(cpf(sendTo(F.M, "carplay", "SelectONtoOFF", { serialId: CP_DEV[1].serialId }).now, "SendDeviceListInfo").length, 1);
+  assert.strictEqual(F.st.carplay.devices[1].connectMode, 2);
+  assert.strictEqual(cpf(sendTo(F.M, "carplay", "SelectOFFtoON", { serialId: "", btMacAddress: CP_DEV[1].btMacAddress }).now, "SendDeviceListInfo").length, 1);
+  assert.strictEqual(F.st.carplay.devices[1].connectMode, 1);
   // delete opens the confirmation (first screen of the flow); nothing is deleted
   assert.strictEqual(target(sendTo(F.M, "carplay", "DeleteThisDevice", { serialId: CP_DEV[0].serialId, btMacAddress: CP_DEV[0].btMacAddress }).now[0]), "carplay/ConfirmRemove");
   assert.strictEqual(F.st.carplay.devices.length, 2);
   // bad payloads leave state and screen alone
   F = cpFresh(); var keep = JSON.stringify(F.st), top = F.M.top();
   ["SelectONtoOFF", "SelectOFFtoON", "DeleteThisDevice"].forEach(function (e) {
-    [undefined, null, {}, { serialId: "SN-X", btMacAddress: "00:00:5E:00:53:99" }, { serialId: 5, btMacAddress: 6 }, { serialId: "", btMacAddress: "" }, { serialId: "SN-PH-0001" }, { btMacAddress: "x" }, "x"].forEach(function (p) {
+    [undefined, null, {}, { serialId: "SN-X", btMacAddress: "00:00:5E:00:53:99" }, { serialId: 5, btMacAddress: 6 }, { serialId: "", btMacAddress: "" }, { serialId: null, btMacAddress: null }, { serialId: 5 }, { btMacAddress: 6 }, { btMacAddress: "x" }, "x"].forEach(function (p) {
       nofr(sendTo(F.M, "carplay", e, p), e + " " + JSON.stringify(p));
     });
   });
