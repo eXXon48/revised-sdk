@@ -1,4 +1,7 @@
 // Backup camera and parking sensor app module: the stock no-signal notice. No camera image is drawn.
+// The notice declares the native surface as its visible surface, so the native layer paints it. The Opera layer adds only the
+// ScreenSettings2Ctrl chrome (adjust disabled, tabs invisible, one secondary button with empty labels) and sets no text. The
+// near-blank screen with two corner buttons is the complete Opera-side state; nothing is missing.
 //
 // Contract ids (names only), read from the stock backupparking app (its _contextTable and event senders):
 //   screens  NoVideoSignalNotification (the shown screen), BackupCameraDisplay, ParkingSensorDisplay, BUCAndPSMDisplay, VideoSettings,

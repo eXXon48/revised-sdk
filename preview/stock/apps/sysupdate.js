@@ -8,8 +8,8 @@
 //   screens  SearchMusicDBUpdates, SoftwareInfo, AvailableMusicPackages (list), AvailableSoftwarePackages (list), and the install,
 //            progress and result dialogs
 //   events   SearchForUpdates, SelectPackage { package }, ConfirmInstall
-// Entry: syssettings SelectMusicDatabaseUpdate opens SearchMusicDBUpdates (routes.json). SoftwareInfo has no menu entry in the
-// GUI and opens through the control port. state.sysupdate: os, gracenote, failsafe (version strings).
+// Entry: syssettings SelectMusicDatabaseUpdate opens SearchMusicDBUpdates (routes.json). syssettings SelectVersion (the Version Info row of the About
+// list, reached from Settings, System tab, About) opens SoftwareInfo (routes.json). state.sysupdate: os, gracenote, failsafe (version strings).
 //
 // after.connect: the stock handlers keep each version in a page-wide cache, so the msgs go once per page on connect. An empty or
 // non-string version is not sent.

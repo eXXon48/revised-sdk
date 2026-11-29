@@ -6,7 +6,7 @@
 //
 // Decision. No msg is sent on connect: the screens are static.
 // Variants. None shown beyond the screens listed; the selection list is the first screen.
-// Inert: the screens send no events. Tutorial1 to Tutorial4 are opened from the selection list in the stock app; the simulator
-// has no route for the list rows, so they are not reached from any control. No GUI-driven change, so there is no state to change.
+// Inert: the screens send no events. The stock app has no event sender and no row callback: all five screens are static text screens that the
+// MMUI raises, so Tutorial1 to Tutorial4 are not reached from any control here. No GUI-driven change, so there is no state to change.
 
 module.exports = {};

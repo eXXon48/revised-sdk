@@ -41,6 +41,8 @@
 // (EndingFuelConsumption, EndingEffectiveness) and the Loading and EcoPreparing screens are not shown. FuelType is not sent.
 // Inert (deep flows, ruling R15): SelectReset and SelectRetry (the reset is not carried out), the buttons of ResetConfirm,
 // ResetRetry and SettingsRetry.
+// The two setting events write state and return no frames. The stock app updates its own cache when the control is pressed, and
+// the only echo msg (SetSyncStatusAndTripA) encodes "ON" as 0, unlike the event (2 = on), so no echo is sent: a mapping would be invented.
 // Rejected: an ending screen value other than ON or OFF and a sync value other than 1 or 2 leave the state as it was.
 
 var FEATURES = ["ISTOP_IELOOP", "IELOOP", "ISTOP_MHYBRID", "MHYBRID", "ISTOP", "NONE"];

@@ -1419,6 +1419,7 @@ function rejects(F, uia, id, list) {
   G = fresh(); assert.strictEqual(target(ev(G.M, "system", "SelectVehicleStatusMonitor").now[0]), "system/VehicleStatusMonitor");
   assert.ok(ids(G.M.show("system/VehicleStatusMonitor").later).indexOf('StatusMenu:{"statusMenu":{"appName":"vsm"') >= 0);
   G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectMusicDatabaseUpdate").now[0]), "sysupdate/SearchMusicDBUpdates");
+  assert.strictEqual(target(ev(G.M, "syssettings", "SelectVersion").now[0]), "sysupdate/SoftwareInfo");
   // the List2 apps load from the Applications screen (R3)
   ["warnguide/WarningList", "schedmaint/MaintenanceList", "ecoenergy/Settings", "idm/Settings", "vdt/DriveChartDetails", "driverid/DriverMenu"].forEach(function (c) {
     var H = fresh(), r = H.M.jump(c);
