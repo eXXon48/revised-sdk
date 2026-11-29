@@ -68,6 +68,7 @@
     "CanStatus": {"evData":1},
     "VoltageStatus": {"evData":1},
     "TSRMode": {"evData":"TSR_New"},
+    "TSRStatus": { "evData": "TSR_Enabled" },
     "Safety_Installed": {"evData":1},
     "DRSS_Installed": {"evData":1},
     "FOW_Installed": {"evData":1},

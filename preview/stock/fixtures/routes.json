@@ -41,7 +41,6 @@
   { "on": "vehsettings/SelectLaneDepartureWarning", "go": "vehsettings/LDWS" },
   { "on": "vehsettings/GoLAS", "go": "vehsettings/LAS" },
   { "on": "vehsettings/GoMRCC", "go": "vehsettings/MRCC" },
-  { "on": "vehsettings/SelectSpeedLimitInfo", "go": "vehsettings/SLI" },
   { "on": "vehsettings/GoCamera360View", "go": "vehsettings/Camera360View" },
   { "on": "vehsettings/GoLASSound", "go": "vehsettings/LASSound" },
   { "on": "vehsettings/GoLASTiming", "go": "vehsettings/LASTiming" },

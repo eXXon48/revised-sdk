@@ -287,6 +287,7 @@ r = ev(real(), "system", "SelectSettings").now;
   assert.strictEqual(payloadOfMsg(r, id).evData, 1, id);
 });
 assert.strictEqual(payloadOfMsg(r, "TSRMode").evData, "TSR_New");
+assert.strictEqual(payloadOfMsg(r, "TSRStatus").evData, "TSR_Enabled");   // without it the speed limit row is disabled
 assert.strictEqual(payloadOfMsg(r, "SCBS_Installed").evData, 2);
 assert.strictEqual(payloadOfMsg(r, "AutoDoorLockAT_Installed").evData, 0);
 assert.strictEqual(payloadOfMsg(r, "BoseAvailable").status, 1);
@@ -408,6 +409,13 @@ var BAD2 = ["x", 99, null, {}, [], true, false, 1.5, -100, "on", "", "SBS_On|SBS
 M = model.create({ n: 7 }, [], { fm: { payload: { Main: function (s) { return { n: s.n }; } } } });
 assert.strictEqual(M.show("fm/Main").now[0].params.payload.n, 7);
 console.log("screen_payload_may_depend_on_state");
+// a throwing payload function is contained: the screen still shows, without a payload
+var logP = [], logP0 = console.log; console.log = function (m) { logP.push(m); };
+M = model.create({}, [], { fm: { payload: { Main: function () { throw new Error("p"); } } } });
+r = M.show("fm/Main");
+console.log = logP0;
+assert.strictEqual(target(r.now[0]), "fm/Main"); assert.strictEqual(r.now[0].params, undefined); assert.strictEqual(logP.length, 1);
+console.log("payload_throw_is_contained");
 
 // the first context of each app sends its msg group, and the Settings select sends the cached ones before it
 M = real();
@@ -496,6 +504,12 @@ sendTo(M, "common", "Global.IntentSettingsTab", { settingsTab: "Vehicle" });
 assert.strictEqual(target(ev(M, "vehsettings", "GoDoorLock").now[0]), "vehsettings/DoorLock");
 assert.strictEqual(target(ev(M, "vehsettings", "GoLighting").now[0]), "vehsettings/Lighting");
 assert.strictEqual(target(ev(M, "vehsettings", "SelectSpeedAlarm").now[0]), "vehsettings/SpeedAlarm");
+// the speed limit row opens the HUD variant when a HUD is installed and the plain one otherwise
+["SLI_WHUD", "SLI"].forEach(function (screen, i) {
+  var fs2 = fresh(); fs2.st.vehicle.hudInstalled = 1 - i; fs2.M.show("vehsettings/SafetyTab");
+  assert.strictEqual(target(ev(fs2.M, "vehsettings", "SelectSpeedLimitInfo").now[0]), "vehsettings/" + screen);
+  assert.strictEqual(target(ev(fs2.M, "common", "Global.GoBack").now[0]), "vehsettings/SafetyTab");
+});
 console.log("vehsettings_rows_open_their_screens");
 
 // audiosettings: stored, echoed, edges and bad values

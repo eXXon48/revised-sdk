@@ -10,7 +10,7 @@
 //   IntLightTimeoutDoorOpen, DoorLock, DoorLockMode, KeylessLockBeepVol, DoorRelockTime, UnlockMode,
 //   TurnSettings, Lighting. The reset dialogs (<Name>Reset, Progress, Error) open on their first screen only.
 //   Gates sent first: IgnitionStatus, CanStatus, VoltageStatus (evData 1) enable the rows; TSRMode
-//   (evData TSR_New) shows the speed limit row. NewBSM_Support goes before BSM_Installed.
+//   (evData TSR_New) and TSRStatus (evData TSR_Enabled) show and enable the speed limit row. NewBSM_Support goes before BSM_Installed.
 //   Installed flags (evData 1, except ParkingSensor_Installed: parkingSensorConfig "Installed"; AutoDoorLockAT_Installed and AutoDoorLockMT_Installed 0, because the
 //   AT6 door lock list wins; SCBS_Installed 2 gives the combined SBS/SCBS row): see INSTALLED below.
 //   GUI event -> state msg: each Set<Name> event echoes its Get<Name> msg (the table EVENTS below names the pairs);
@@ -19,9 +19,11 @@
 //   write GetSpeedAlarm (evData 1 = off) and GetPrevSpeedAlarm (evData).
 // Not emulated: the reset dialogs' Yes / No, and the HUD tab (belongs to the display work).
 //
-// Variants. The simulator shows every variant the stock code can render. Gates that exclude each other are
-// set to the richer side: BSMSystem (not the BSM buzzer volume list), SBS with SCBS (combined row), AT6 door
-// lock list. The Hud_Installed msg is sent by the syssettings module with the Settings select.
+// Variants. The simulator shows the richer side of each gate. Rows that the stock code builds only for one
+// side of a mutually exclusive pair are shown for the side named here: BSMSystem (not the BSM buzzer volume list),
+// SBS with SCBS (combined row), AT6 door lock list. The speed limit row opens SLI_WHUD when a HUD is installed
+// (state.vehicle.hudInstalled, which the syssettings module also sends as Hud_Installed) and SLI otherwise, as the
+// stock app picks its screen from the HUD type.
 
 function msg(msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: "vehsettings", params: { payload: payload } };
@@ -126,6 +128,7 @@ Object.keys(EVENTS).forEach(function (id) {
 });
 
 var events = {};
+events.SelectSpeedLimitInfo = function (s) { return { go: "vehsettings/" + ((s.vehicle || {}).hudInstalled ? "SLI_WHUD" : "SLI") }; };
 Object.keys(CHANGES).forEach(function (id) {
   var c = CHANGES[id];
   events[id] = function (s, p) {
@@ -158,7 +161,7 @@ events.SetSpeedAlarm = function (s, p) {
   return setSpeed(s, p.evData, p.evData);
 };
 
-var GATES = ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode"];
+var GATES = ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode", "TSRStatus"];
 var INSTALLED = ["Safety_Installed", "DRSS_Installed", "FOW_Installed", "RVM_Installed", "NewBSM_Support", "BSM_Installed",
   "LDW_Installed", "LAS_Installed", "MRCC_Installed", "DA_Installed", "ParkingSensor_Installed", "TVM_Installed", "SBS_Installed", "SCBS_Installed",
   "LDWSSound_Installed", "LAS_No_Rumble", "LAS_R79_Alert_Set", "LAS_R79_InterventionTiming_Set",

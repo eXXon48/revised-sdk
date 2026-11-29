@@ -40,7 +40,10 @@ function create(state, rules, apps) {
   function show(target, out) {
     var p = target.split("/"), app = apps[p[0]];
     var ctxt = { msgType: "ctxtChg", uiaId: p[0], ctxtId: p[1] }, pl = app && app.payload && app.payload[p[1]];
-    if (typeof pl === "function") pl = pl(state);
+    if (typeof pl === "function") {
+      try { pl = pl(state); }
+      catch (e) { console.log("[preview] payload handler failed: " + target + ": " + String(e.message || e)); pl = null; }
+    }
     if (pl) ctxt.params = { payload: pl };
     cur = target;
     out.now.push(
