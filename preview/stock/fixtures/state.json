@@ -1,5 +1,5 @@
 {
-  "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm"] },
+  "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm", "carplay", "androidauto"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm", "carplay", "androidauto"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A", "BTAudio", "AuxIn", "CD", "DAB"], "activeSource": "FMRadio", "clock": 1767268800,
     "parents": { "phone": "system/Communication", "contacts": "system/Communication", "sms": "system/Communication", "email": "system/Communication", "btpairing": "syssettings/DevicesTab", "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
@@ -278,5 +278,15 @@
       { "id": 2, "account": 2, "sender": "Wren Ashby", "datetime": 1767175800, "status": 0, "subject": "Notes from the planning meeting", "body": "The notes are on the shared drive. Please add your comments by Monday." },
       { "id": 3, "account": 1, "sender": "Quay Cinema", "datetime": 1767089400, "status": 0, "subject": "Tickets for Friday", "body": "Your tickets for the evening show are attached." }
     ]
-  }
+  },
+  "carplay": {
+    "devices": [
+      { "clientId": 1, "friendlyName": "Pocket Phone", "connectMode": 1, "serialId": "SN-PH-0001", "btMacAddress": "00:00:5E:00:53:21", "isPaired": true },
+      { "clientId": 2, "friendlyName": "Spare Phone", "connectMode": 2, "serialId": "SN-PH-0002", "btMacAddress": "00:00:5E:00:53:22", "isPaired": true }
+    ],
+    "session": { "btMacAddress": "", "serialId": "", "friendlyName": "", "state": false },
+    "usb": { "serialId": "", "state": false, "friendlyName": "" },
+    "speedExceeded": false
+  },
+  "androidauto": { "deviceName": "Pocket Phone" }
 }

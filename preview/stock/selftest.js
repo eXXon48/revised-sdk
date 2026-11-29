@@ -1320,4 +1320,70 @@ console.log("email_connect_accounts_and_detail");
 })();
 console.log("email_bad_input_keeps_state");
 
+// ---- wave D: projection (carplay, androidauto) ----
+function cpf(frames, id) { return frames.filter(function (f) { return f.uiaId === "carplay" && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
+function cpFresh() { var F = fresh(); ev(F.M, "system", "SelectCarPlay"); return F; }
+var CP_DEV = [
+  { clientId: 1, friendlyName: "Pocket Phone", connectMode: 1, serialId: "SN-PH-0001", btMacAddress: "00:00:5E:00:53:21", isPaired: true },
+  { clientId: 2, friendlyName: "Spare Phone", connectMode: 2, serialId: "SN-PH-0002", btMacAddress: "00:00:5E:00:53:22", isPaired: true }];
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(cpf(c, "SendDeviceListInfo"), [{ devicelistInfo: { CarplayDeviceList: CP_DEV }, devicelistsize: 2 }]);
+  assert.deepStrictEqual(cpf(c, "SendCPSessionState"), [{ btMacAddress: "", serialId: "", friendlyName: "", state: false }]);
+  assert.deepStrictEqual(cpf(c, "SendUSBConnectState"), [{ serialId: "", state: false, friendlyName: "" }]);
+  assert.deepStrictEqual(cpf(c, "SendSpeedThreshold"), [{ isExceed: false }]);
+  F.st.carplay.devices = [];
+  c = F.M.connect().now;
+  assert.strictEqual(cpf(c, "SendDeviceListInfo").length, 0); assert.strictEqual(cpf(c, "SendNoneDeviceListInfo").length, 1);
+  // the menu entries reach the device list; the Applications and Entertainment lists show the items
+  ["SelectCarPlay", "SelectCarPlayWifi"].forEach(function (e) {
+    var G = fresh(); assert.strictEqual(target(ev(G.M, "system", e).now[0]), "carplay/DeviceList", e);
+  });
+  F = fresh(); var t = ids(F.M.show("system/Applications").later);
+  ["carplay", "androidauto"].forEach(function (a) {
+    assert.ok(new RegExp("StatusMenuVisible:.*\"appName\":\"" + a + "\",\"state\":\"Visible\"").test(t), a);
+    assert.ok(new RegExp("StatusMenu:.*\"appName\":\"" + a + "\"").test(t), a);
+  });
+  assert.deepStrictEqual(pl(F.M.show("system/Entertainment").later, "StatusMenuVisibleCarPlayWifi"), { appName: "carplay", state: "Visible" });
+  // cold start: the parent screen (Applications) is shown first
+  F = fresh(); var r = F.M.jump("carplay/DeviceList");
+  assert.strictEqual(target(r.now[0]), "system/Applications"); assert.strictEqual(F.M.top(), "carplay/DeviceList");
+  // a device row opens its screen
+  F = cpFresh(); assert.strictEqual(target(ev(F.M, "carplay", "SelectCPDevice").now[0]), "carplay/Device");
+  // enable switch: written to state, echoed, kept on reconnect
+  var off = sendTo(F.M, "carplay", "SelectONtoOFF", { serialId: CP_DEV[0].serialId, btMacAddress: CP_DEV[0].btMacAddress });
+  assert.strictEqual(F.st.carplay.devices[0].connectMode, 2);
+  assert.strictEqual(cpf(off.now, "SendDeviceListInfo")[0].devicelistInfo.CarplayDeviceList[0].connectMode, 2);
+  assert.strictEqual(cpf(F.M.connect().now, "SendDeviceListInfo")[0].devicelistInfo.CarplayDeviceList[0].connectMode, 2);
+  var on = sendTo(F.M, "carplay", "SelectOFFtoON", { serialId: CP_DEV[1].serialId, btMacAddress: CP_DEV[1].btMacAddress });
+  assert.strictEqual(F.st.carplay.devices[1].connectMode, 1);
+  assert.strictEqual(cpf(on.now, "SendDeviceListInfo")[0].devicelistInfo.CarplayDeviceList[1].connectMode, 1);
+  // delete opens the confirmation (first screen of the flow); nothing is deleted
+  assert.strictEqual(target(sendTo(F.M, "carplay", "DeleteThisDevice", { serialId: CP_DEV[0].serialId, btMacAddress: CP_DEV[0].btMacAddress }).now[0]), "carplay/ConfirmRemove");
+  assert.strictEqual(F.st.carplay.devices.length, 2);
+  // bad payloads leave state and screen alone
+  F = cpFresh(); var keep = JSON.stringify(F.st), top = F.M.top();
+  ["SelectONtoOFF", "SelectOFFtoON", "DeleteThisDevice"].forEach(function (e) {
+    [undefined, null, {}, { serialId: "SN-X", btMacAddress: "00:00:5E:00:53:99" }, { serialId: 5, btMacAddress: 6 }, { serialId: "", btMacAddress: "" }, { serialId: "SN-PH-0001" }, { btMacAddress: "x" }, "x"].forEach(function (p) {
+      nofr(sendTo(F.M, "carplay", e, p), e + " " + JSON.stringify(p));
+    });
+  });
+  // controls whose flow starts a dialog or pairing are inert
+  ["SelectActiveDevice", "AddNewDevice", "PrecheckSelectDevice", "SelectAgree", "SelectDisagree", "CancelDialog"].forEach(function (e) { nofr(ev(F.M, "carplay", e), e); });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+})();
+console.log("carplay_devices_toggle_and_bad_input");
+
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(c.filter(function (f) { return f.uiaId === "androidauto" && f.msgId === "DeviceName"; }).map(function (f) { return f.params.payload; }), [{ deviceName: "Pocket Phone" }]);
+  assert.strictEqual(target(ev(F.M, "system", "SelectAndroidAuto").now[0]), "androidauto/NoteOnUseData");
+  ["ChangeDialogNoteOnUseAudio", "SelectAndroidAuto", "SelectMTP"].forEach(function (e) { nofr(ev(F.M, "androidauto", e), e); });
+  [undefined, null, "", 5, {}].forEach(function (v) {
+    F.st.androidauto.deviceName = v;
+    assert.strictEqual(F.M.connect().now.filter(function (f) { return f.uiaId === "androidauto"; }).length, 0, String(v));
+  });
+})();
+console.log("androidauto_entry_and_device_name");
+
 console.log("ok");

@@ -65,6 +65,8 @@ module.exports = {
         // the Bluetooth item names the paired phone
         if (id === "BTAudio") out.push(msg("system", "StatusMenuBTAudio", { appStatus: "Available", deviceName: s.btaudio.deviceName }));
       });
+      // the wireless CarPlay item; the USB CarPlay and Android Auto items swap with the USB item and are not shown
+      out.push(msg("system", "StatusMenuVisibleCarPlayWifi", { appName: "carplay", state: "Visible" }));
       return out.concat(audioSource(s));
     },
     Applications: function (s) {

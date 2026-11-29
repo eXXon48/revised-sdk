@@ -114,5 +114,9 @@
   { "on": "contacts/ImportContacts", "go": "contacts/EditContacts" },
   { "on": "email/SelectInboxSelector", "go": "email/InboxSelector" },
   { "on": "btpairing/SelectBluetoothSettings", "go": "btpairing/BluetoothSettings" },
-  { "on": "btpairing/AddNewDevice", "go": "btpairing/Discoverable" }
+  { "on": "btpairing/AddNewDevice", "go": "btpairing/Discoverable" },
+  { "on": "system/SelectCarPlay", "go": "carplay/DeviceList" },
+  { "on": "system/SelectCarPlayWifi", "go": "carplay/DeviceList" },
+  { "on": "system/SelectAndroidAuto", "go": "androidauto/NoteOnUseData" },
+  { "on": "carplay/SelectCPDevice", "go": "carplay/Device" }
 ]
