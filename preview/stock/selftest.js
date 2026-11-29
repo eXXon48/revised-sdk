@@ -1391,4 +1391,333 @@ console.log("carplay_devices_toggle_and_bad_input");
 })();
 console.log("androidauto_entry_and_device_name");
 
+// ---- wave E: vehicle and info ----
+// pl() above returns the first matching msgId of any app: wave E reads a payload by app and id
+function ef(frames, uia, id) { return frames.filter(function (f) { return f.uiaId === uia && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
+function eNone(frames, uia) { assert.strictEqual(frames.filter(function (f) { return f.uiaId === uia; }).length, 0, uia); }
+function kept(F, what, fn) { var keep = JSON.stringify(F.st), top = F.M.top(); fn(); assert.strictEqual(JSON.stringify(F.st), keep, what + " changed state"); assert.strictEqual(F.M.top(), top, what + " moved the screen"); }
+function rejects(F, uia, id, list) {
+  kept(F, uia + "/" + id, function () { list.forEach(function (p) { nofr(sendTo(F.M, uia, id, p), id + " " + JSON.stringify(p)); }); });
+}
+
+// the Applications list now holds the wave E items and every entry opens its first screen
+(function () {
+  var F = fresh(), txt = ids(F.M.show("system/Applications").later);
+  ["hdtrafficimage", "idm", "driverid", "vdt_settings", "vdt", "ecoenergy", "warnguide", "schedmaint", "vsm"].forEach(function (a) {
+    assert.ok(txt.indexOf('StatusMenu:{"statusMenu":{"appName":"' + a + '"') >= 0, "available " + a);
+  });
+  ["hdtrafficimage", "idm", "driverid", "vdt_settings", "vdt", "vsm"].forEach(function (a) {
+    assert.ok(txt.indexOf('StatusMenuVisible:{"appName":"' + a + '"') >= 0, "visible " + a);
+  });
+  [["SelectWarnGuide", "warnguide/WarningList"], ["SelectSchedMaint", "schedmaint/MaintenanceList"], ["SelectEcoEnergy", "ecoenergy/FuelConsumption"],
+   ["SelectIntelligentDriveMaster", "idm/Simple"], ["SelectDriverIdentification", "driverid/DriverMenu"], ["SelectEngineOilLevel", "vsm/EngineOilLevel"],
+   ["SelectDriveRecord", "vdt/DriveChartDetails"], ["SelectVehicleTelemetryTransfer", "vdt/PhoneTransferSettings"],
+   ["SelectHDTrafficImage", "hdtrafficimage/HDTrafficImage"], ["SelectNavigation", "emnavi/Compass"]].forEach(function (e) {
+    var G = fresh(); assert.strictEqual(target(ev(G.M, "system", e[0]).now[0]), e[1], e[0]);
+  });
+  var G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectMusicDatabaseUpdate").now[0]), "sysupdate/SearchMusicDBUpdates");
+  // the List2 apps load from the Applications screen (R3)
+  ["warnguide/WarningList", "schedmaint/MaintenanceList", "ecoenergy/Settings", "idm/Settings", "vdt/DriveChartDetails", "driverid/DriverMenu"].forEach(function (c) {
+    var H = fresh(), r = H.M.jump(c);
+    assert.strictEqual(target(r.now[0]), "system/Applications", c); assert.strictEqual(H.M.top(), c);
+  });
+})();
+console.log("wave_e_entries_and_parents");
+
+// vsm: one gauge msg, read-only
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "vsm", "FluidlevelGauge"), [{ Level: "Normal_Level_3Quarters" }]);
+  ["LowLevel", "Extreme_High_Level"].forEach(function (l) { F.st.vsm.level = l; assert.deepStrictEqual(ef(F.M.connect().now, "vsm", "FluidlevelGauge"), [{ Level: l }]); });
+  [undefined, null, "", 5, "Bogus", {}].forEach(function (v) { F.st.vsm.level = v; eNone(F.M.connect().now, "vsm"); });
+  F = fresh(); kept(F, "vsm events", function () { nofr(ev(F.M, "vsm", "Any"), "Any"); });
+})();
+console.log("vsm_gauge");
+
+// warnguide
+(function () {
+  var F = fresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "warnguide", "WarningStatus"), [{ WarningList: { Warning_count: 3, Warning_Values: [20, 21, 4] } }]);
+  assert.strictEqual(ef(c, "warnguide", "SelectedWarning").length, 0);
+  ev(F.M, "system", "SelectWarnGuide");
+  var r = sendTo(F.M, "warnguide", "SelectWarning", { WarningID: 21 });
+  assert.deepStrictEqual(ef(r.now, "warnguide", "SelectedWarning"), [{ WarningID: 21 }]);
+  assert.strictEqual(F.st.warnguide.selected, 21);
+  assert.strictEqual(F.M.top(), "warnguide/WarningDetail");
+  assert.deepStrictEqual(ef(F.M.connect().now, "warnguide", "SelectedWarning"), [{ WarningID: 21 }]);
+  ev(F.M, "common", "Global.GoBack");
+  assert.deepStrictEqual(ef(sendTo(F.M, "warnguide", "SelectWarning", { WarningID: 4 }).now, "warnguide", "SelectedWarning"), [{ WarningID: 4 }]);
+  assert.strictEqual(F.st.warnguide.selected, 4);
+  F = fresh(); ev(F.M, "system", "SelectWarnGuide");
+  rejects(F, "warnguide", "SelectWarning", [undefined, null, {}, { WarningID: "21" }, { WarningID: 99 }, { WarningID: 1.5 }, { WarningID: null }, { WarningID: true }, { WarningID: [20] }, "x"]);
+  F.st.warnguide.warnings = [];
+  assert.deepStrictEqual(ef(F.M.connect().now, "warnguide", "WarningStatus"), [{ WarningList: { Warning_count: 0, Warning_Values: [] } }]);
+  F.st.warnguide.warnings = "bad"; eNone(F.M.connect().now, "warnguide");
+})();
+console.log("warnguide_list_detail_and_bad_input");
+
+// schedmaint
+var SM_LIST = { MaintenanceList: { Disp_distance: true, Oil_setting_disp: "AutoAndManual", DistIncr_scale: 500, DistIncr_scale_mile: 250, TimeIncr_scale: 1,
+  DistanceDue_KM: 500, DistanceDue_MILE: 250, TimeDue: 30, SchedMaintsetDistDefault: 5000, SchedMntSetTimeDefault: 6, TireRotationSetDistDefault: 5000,
+  OilSetDistDefault: 5000, ScdMaintSetting: "On", TireRotationSetting: "On", OilChangeSetting: "Flexible", Unit: "MILE" } };
+function smFresh() { var F = fresh(); ev(F.M, "system", "SelectSchedMaint"); return F; }
+(function () {
+  var F = smFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "schedmaint", "MaintenanceListData"), [SM_LIST]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintCMUModelType"), [{ schedMaintCMUModelType: { ModelType: 1, CMUModel: 1 } }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "OilLife"), [{ oillife: { oillifeValue: 60, oillifeCountDown: 4200 } }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintDistRemaining"), [{ schedmaintdistance: { Distance: 5000, Unit: "MILE" } }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "TireRotationDistRemaining"), [{ tirerotationdistance: { Distance: 5000, Unit: "MILE" } }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "OilMaintenanceDistanceChange"), [{ distance: { Distance: 5000, Unit: "MILE" } }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintTimeRemaining"), [{ schedmaintTime: 6 }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "SchedMaintSetting"), [{ schedmaintsetting: "On" }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "TireRotationSetting"), [{ tirerotationsetting: "On" }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "OilMaintSetting"), [{ oilmaintsetting: "Flexible" }]);
+  assert.deepStrictEqual(ef(c, "schedmaint", "OilChangeSettingDynamic"), [{ oilchangesettingdynamic: "AutoAndManual" }]);
+  [["SelectScheduledMaintenance", "ScheduledMaintenanceDetail"], ["SelectTireRotation", "TireRotationDetail"], ["SelectOilChange", "OilChangeDetail"]].forEach(function (e) {
+    var G = smFresh(); assert.strictEqual(target(ev(G.M, "schedmaint", e[0]).now[0]), "schedmaint/" + e[1], e[0]);
+  });
+  F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance");
+  assert.strictEqual(target(ev(F.M, "schedmaint", "SelectReset").now[0]), "schedmaint/ConfirmReset");
+  // On echoes the setting; Off opens the confirmation and changes nothing
+  F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance");
+  F.st.schedmaint.scheduled.setting = "Off";
+  assert.deepStrictEqual(ef(sendTo(F.M, "schedmaint", "SetSchedMaintOnOff", { schedMaint: "On" }).now, "schedmaint", "SchedMaintSetting"), [{ schedmaintsetting: "On" }]);
+  assert.strictEqual(F.st.schedmaint.scheduled.setting, "On");
+  var keep = JSON.stringify(F.st);
+  assert.strictEqual(target(sendTo(F.M, "schedmaint", "SetSchedMaintOnOff", { schedMaint: "Off" }).now[0]), "schedmaint/ConfirmOff");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F = smFresh(); ev(F.M, "schedmaint", "SelectTireRotation"); F.st.schedmaint.tire.setting = "Off";
+  assert.deepStrictEqual(ef(sendTo(F.M, "schedmaint", "SetTireRotationOnOff", { tireRotation: "On" }).now, "schedmaint", "TireRotationSetting"), [{ tirerotationsetting: "On" }]);
+  assert.strictEqual(F.st.schedmaint.tire.setting, "On");
+  assert.strictEqual(target(sendTo(F.M, "schedmaint", "SetTireRotationOnOff", { tireRotation: "Off" }).now[0]), "schedmaint/ConfirmOff");
+  assert.strictEqual(F.st.schedmaint.tire.setting, "On");
+  // the distance step belongs to the detail that is open
+  F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance");
+  assert.deepStrictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 5250 }).now, "schedmaint", "SchedMaintDistRemaining"), [{ schedmaintdistance: { Distance: 5250, Unit: "MILE" } }]);
+  assert.strictEqual(F.st.schedmaint.scheduled.distance, 5250); assert.strictEqual(F.st.schedmaint.tire.distance, 5000);
+  ev(F.M, "common", "Global.GoBack"); ev(F.M, "schedmaint", "SelectTireRotation");
+  assert.deepStrictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 6000 }).now, "schedmaint", "TireRotationDistRemaining"), [{ tirerotationdistance: { Distance: 6000, Unit: "MILE" } }]);
+  ev(F.M, "common", "Global.GoBack"); ev(F.M, "schedmaint", "SelectOilChange");
+  assert.deepStrictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 500 }).now, "schedmaint", "OilMaintenanceDistanceChange"), [{ distance: { Distance: 500, Unit: "MILE" } }]);
+  assert.deepStrictEqual([F.st.schedmaint.scheduled.distance, F.st.schedmaint.tire.distance, F.st.schedmaint.oil.distance], [5250, 6000, 500]);
+  assert.strictEqual(ef(F.M.connect().now, "schedmaint", "MaintenanceListData")[0].MaintenanceList.SchedMaintsetDistDefault, 5250);
+  // range edges in miles and in kilometers
+  F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance");
+  assert.strictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 99750 }).now, "schedmaint", "SchedMaintDistRemaining").length, 1);
+  rejects(F, "schedmaint", "SetDistanceValue", [undefined, null, {}, { DistanceValue: "5000" }, { DistanceValue: 250 }, { DistanceValue: 99800 }, { DistanceValue: 100000 }, { DistanceValue: 5100 }, { DistanceValue: 1250.5 }, { DistanceValue: null }, { DistanceValue: NaN }, { DistanceValue: -500 }]);
+  F.st.schedmaint.unit = "KM";
+  assert.strictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 1000 }).now, "schedmaint", "SchedMaintDistRemaining")[0].schedmaintdistance.Unit, "KM");
+  assert.strictEqual(ef(sendTo(F.M, "schedmaint", "SetDistanceValue", { DistanceValue: 99500 }).now, "schedmaint", "SchedMaintDistRemaining").length, 1);
+  rejects(F, "schedmaint", "SetDistanceValue", [{ DistanceValue: 500 }, { DistanceValue: 1250 }, { DistanceValue: 100000 }, { DistanceValue: 99750 }]);
+  // no detail open: the distance step has no target
+  F = smFresh(); F.st.schedmaint.view = null; rejects(F, "schedmaint", "SetDistanceValue", [{ DistanceValue: 5500 }]);
+  // oil interval: the settings list opens, a mode is written and echoed, Off opens the confirmation
+  F = smFresh(); ev(F.M, "schedmaint", "SelectOilChange");
+  assert.strictEqual(target(sendTo(F.M, "schedmaint", "SelectSettingInterval", { settingValue: "Setting" }).now[0]), "schedmaint/SettingInterval");
+  var o = sendTo(F.M, "schedmaint", "SetOilChange", { oilChange: "Fixed" });
+  assert.deepStrictEqual(ef(o.now, "schedmaint", "OilMaintSetting"), [{ oilmaintsetting: "Fixed" }]);
+  assert.strictEqual(F.st.schedmaint.oil.setting, "Fixed"); assert.strictEqual(F.M.top(), "schedmaint/OilChangeDetail");
+  assert.strictEqual(ef(F.M.connect().now, "schedmaint", "MaintenanceListData")[0].MaintenanceList.OilChangeSetting, "Fixed");
+  keep = JSON.stringify(F.st);
+  assert.strictEqual(target(sendTo(F.M, "schedmaint", "SetOilChange", { oilChange: "Off" }).now[0]), "schedmaint/ConfirmOff");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F = smFresh(); ev(F.M, "schedmaint", "SelectOilChange");
+  rejects(F, "schedmaint", "SetOilChange", [undefined, null, {}, { oilChange: "" }, { oilChange: "Auto" }, { oilChange: 1 }, { oilChange: null }]);
+  rejects(F, "schedmaint", "SetSchedMaintOnOff", [undefined, null, {}, { schedMaint: "Manual" }, { schedMaint: 1 }, { schedMaint: "on" }]);
+  rejects(F, "schedmaint", "SetTireRotationOnOff", [undefined, null, {}, { tireRotation: "x" }, { tireRotation: true }]);
+  rejects(F, "schedmaint", "SelectSettingInterval", [undefined, null, {}, { settingValue: "x" }, { settingValue: 3 }]);
+  // time edit and the dialog buttons are inert (deep flows)
+  ["SetTimeValue", "SelectRetry"].forEach(function (e) { nofr(sendTo(F.M, "schedmaint", e, { TimeValue: 3 }), e); });
+  // a stored value outside its set is not sent
+  F = fresh(); F.st.schedmaint.unit = "FURLONG"; eNone(F.M.connect().now, "schedmaint");
+})();
+console.log("schedmaint_details_settings_and_bad_input");
+
+// ecoenergy
+function ecoFresh() { var F = fresh(); ev(F.M, "system", "SelectEcoEnergy"); return F; }
+(function () {
+  var F = ecoFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "ecoenergy", "CurrEquippedFeature"), [{ CurrFeature: "ISTOP_IELOOP" }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "CurrAvgDriveFuelEco"), [{ CurrentAvgFuelEco: { CurdrvAvlFuel: { Drv1AvlFuelE: 254 }, CurdrvAvlFuel_unit: "USMILESPERGAL" } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "CumulativeAvgFuelEconomy"), [{ CumulativeAvgFuelEco: { cumlEff_unit: "USMILESPERGAL", cntrlstat_fuelEff: { cumlAvgEfficiency: 261 } } }]);
+  var bars = ef(c, "ecoenergy", "CurrDrvEcoPerInstBarGraph")[0].CurrDrvFuelEco_BarGraph.EEM_CurDrvAvgFuelEco;
+  assert.strictEqual(bars.length, 20); bars.forEach(function (b) { assert.deepStrictEqual(Object.keys(b), ["Drv1AvlFuelE"]); assert.strictEqual(typeof b.Drv1AvlFuelE, "number"); });
+  var hist = ef(c, "ecoenergy", "CumFuelResetEcoGraphData")[0].CumFuelResetEcoGraph.EEM_cumAvgFuelEffAfterReset;
+  assert.strictEqual(hist.length, 10); hist.forEach(function (b) { assert.deepStrictEqual(Object.keys(b), ["cumlAvgEfficiency"]); });
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iStopModeCntrlStatus"), [{ iStop_ModeStatus: "STATUS" }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iStopStatCntrlStatus"), [{ iStop_StatCntrlStatus: { gasolinedieselStandby: { enginetypeStandy: "TRUE" }, batterystandby: { batteryStandby: "TRUE" }, heaterstandby: { heaterControlStandby: "TRUE" }, istopStatus: { istpStatus: "TRUE" } } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iELoopCntrlStatus"), [{ iELoop_CntrlStatus: { capacitor: "LVL_4", motor_generator: "LEVEL3", CapToElc_B_Actl: 3 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iStopTimeCntrlStatus"), [{ iStop_TimeStatus: { iStop_timeIG: 312, iStopTotalTime: 7260 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iStopEffectiveRate"), [{ iStop_EffectiveRate: { iStop_effective_rate: 64 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iStopEffectiveTimeData"), [{ iStop_EffectiveTime: { effectiveness_iStop_time: { iStop_timeIG: 312, iStopTotalTime: 7260 }, effectiveness_TotStpTime: { tot_time_veh_stopped: 9000 } } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iELoopEffectiveRate"), [{ iELoop_EffectiveRate: { iEloopEffectiveRate: 48 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "CO2Reduction"), [{ CO2_Reduction: { reduction_CO2: 12 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "TreeData"), [{ LeavesIcon_growth: 2, TreeGrowth: { TreeIcon_growth: 1 } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "TotalSavedDistance"), [{ DistanceSaved: { TotSvdDistance: 1530, TotSvdDistance_unit: "MILE" } }]);
+  assert.deepStrictEqual(ef(c, "ecoenergy", "iELoopEffectiveData"), [{ iEloop_EffectiveData: { effectiveness_RgnPwrTotal: { RgnPwrTotal: 420 }, effectiveness_ElecLoadTotal: { ElecLoadTotal: 1180 }, RegnPowr_unit: "WH", ElecLoad_unit: "WH" } }]);
+  // the switch-view button cycles the three views
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSwitchView").now[0]), "ecoenergy/ControlStatus");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSwitchView").now[0]), "ecoenergy/Effectiveness");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSwitchView").now[0]), "ecoenergy/FuelConsumption");
+  // re-entering from the menu starts on the fuel view again
+  ev(F.M, "ecoenergy", "SelectSwitchView"); ev(F.M, "system", "SelectEcoEnergy");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSwitchView").now[0]), "ecoenergy/ControlStatus");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSettings").now[0]), "ecoenergy/Settings");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "ResetConfirm").now[0]), "ecoenergy/ResetConfirm");
+  assert.strictEqual(target(ev(F.M, "ecoenergy", "SelectSourceMenu").now[0]), "system/Applications");
+  // settings: ending screen and trip sync are written and shown again
+  F = ecoFresh(); ev(F.M, "ecoenergy", "SelectSettings");
+  assert.deepStrictEqual(F.M.show("ecoenergy/Settings").now[0].params.payload, { settingsEnableDisable: "ENABLED", endingScreen: "ON", sync: 1 });
+  nofr(sendTo(F.M, "ecoenergy", "SetEndingScreenOnOff", { endingScreen: "OFF" }), "ending");
+  nofr(sendTo(F.M, "ecoenergy", "SetSyncOnOff", { syncOnOff: 2 }), "sync");
+  assert.deepStrictEqual([F.st.ecoenergy.endingScreen, F.st.ecoenergy.sync], ["OFF", 2]);
+  assert.deepStrictEqual(F.M.show("ecoenergy/Settings").now[0].params.payload, { settingsEnableDisable: "ENABLED", endingScreen: "OFF", sync: 2 });
+  rejects(F, "ecoenergy", "SetEndingScreenOnOff", [undefined, null, {}, { endingScreen: "on" }, { endingScreen: 1 }, { endingScreen: "" }, { endingScreen: null }]);
+  rejects(F, "ecoenergy", "SetSyncOnOff", [undefined, null, {}, { syncOnOff: 0 }, { syncOnOff: 3 }, { syncOnOff: "1" }, { syncOnOff: 1.5 }, { syncOnOff: null }]);
+  // the reset confirmation buttons are inert (deep flow)
+  ["SelectReset", "SelectRetry"].forEach(function (e) { nofr(ev(F.M, "ecoenergy", e), e); });
+  // a stored feature outside its set is not sent
+  F = fresh(); F.st.ecoenergy.feature = "BOGUS"; assert.strictEqual(ef(F.M.connect().now, "ecoenergy", "CurrEquippedFeature").length, 0);
+})();
+console.log("ecoenergy_views_settings_and_bad_input");
+
+// idm
+function idmFresh() { var F = fresh(); ev(F.M, "system", "SelectIntelligentDriveMaster"); return F; }
+(function () {
+  var F = idmFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "idm", "CurrDriverScore"), [{ CurrScore: 72 }]);
+  assert.deepStrictEqual(ef(c, "idm", "AvgDriverScore"), [{ AvgScore: 68 }]);
+  assert.deepStrictEqual(ef(c, "idm", "CurrStageNumber"), [{ StageNum: "THREE" }]);
+  assert.deepStrictEqual(ef(c, "idm", "DriverNickNameAndId"), [{ Driver_Info: { drvId: 1, drvName_exist: true, drvNickname: "Casey" } }]);
+  assert.deepStrictEqual(ef(c, "idm", "IgnitionStatus"), [{ IgnSts: "ON" }]);
+  assert.deepStrictEqual(ef(c, "idm", "Message_TransitionBarScoreData"), [{ TransitionBarValues: { transBarData: { scoreTrans: [600, 640, 655, 700, 690, 710, 705, 720, 715, 720] } } }]);
+  assert.deepStrictEqual(ef(c, "idm", "CurrBarData"), [{ Curr_Bar_Data: 720 }]);
+  assert.deepStrictEqual(ef(c, "idm", "AccelTrendzData"), [{ CurrAccel: 3 }]);
+  assert.deepStrictEqual(ef(c, "idm", "BreakTrendzData"), [{ CurrBreak: 2 }]);
+  assert.deepStrictEqual(ef(c, "idm", "SteerTrendzData"), [{ CurrSteer: 4 }]);
+  assert.deepStrictEqual(ef(c, "idm", "EndScrn"), [{ EndScrnSet: "ON" }]);
+  assert.deepStrictEqual(ef(c, "idm", "MeterAmbSetting"), [{ AmbSetting: "ON" }]);
+  assert.deepStrictEqual(ef(c, "idm", "EOLEndingScreen"), [{ EolEndScrnSet: "ON" }]);
+  assert.strictEqual(target(ev(F.M, "idm", "SelectSwitchView").now[0]), "idm/Training");
+  assert.strictEqual(target(ev(F.M, "idm", "SelectSwitchView").now[0]), "idm/Simple");
+  ev(F.M, "idm", "SelectSwitchView"); ev(F.M, "system", "SelectIntelligentDriveMaster");
+  assert.strictEqual(target(ev(F.M, "idm", "SelectSwitchView").now[0]), "idm/Training");
+  assert.strictEqual(target(ev(F.M, "idm", "SelectSourceMenu").now[0]), "system/Applications");
+  F = idmFresh();
+  assert.strictEqual(target(ev(F.M, "idm", "SelectSettings").now[0]), "idm/Settings");
+  assert.deepStrictEqual(F.M.show("idm/Settings").now[0].params.payload, { endingScreen: "ON", ambMeterDspl: "ON" });
+  assert.deepStrictEqual(ef(sendTo(F.M, "idm", "SetEndingScreenOnOff", { endingScreen: "OFF" }).now, "idm", "EndScrn"), [{ EndScrnSet: "OFF" }]);
+  assert.deepStrictEqual(ef(sendTo(F.M, "idm", "SetMeterAmbientDisplayOnOff", { meterAmbientDisplay: "OFF" }).now, "idm", "MeterAmbSetting"), [{ AmbSetting: "OFF" }]);
+  assert.deepStrictEqual([F.st.idm.endingScreen, F.st.idm.ambient], ["OFF", "OFF"]);
+  assert.deepStrictEqual(F.M.show("idm/Settings").now[0].params.payload, { endingScreen: "OFF", ambMeterDspl: "OFF" });
+  assert.deepStrictEqual(ef(F.M.connect().now, "idm", "EndScrn"), [{ EndScrnSet: "OFF" }]);
+  rejects(F, "idm", "SetEndingScreenOnOff", [undefined, null, {}, { endingScreen: "on" }, { endingScreen: true }, { endingScreen: "" }, { endingScreen: "NOT_ADPT" }]);
+  rejects(F, "idm", "SetMeterAmbientDisplayOnOff", [undefined, null, {}, { meterAmbientDisplay: "on" }, { meterAmbientDisplay: 1 }, { meterAmbientDisplay: "NOT_ADPT" }]);
+  // the retry button of the ambient dialog is inert (deep flow)
+  nofr(ev(F.M, "idm", "SelectRetry"), "retry");
+  F = fresh(); F.st.idm.stage = "NINE"; assert.strictEqual(ef(F.M.connect().now, "idm", "CurrStageNumber").length, 0);
+})();
+console.log("idm_views_settings_and_bad_input");
+
+// driverid
+function dFresh() { var F = fresh(); ev(F.M, "system", "SelectDriverIdentification"); return F; }
+(function () {
+  var F = dFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "driverid", "DriverList"), [{ di_drv_list: { drvCount: 5, drvList: [{ drvNickname: "Casey" }, { drvNickname: "" }, { drvNickname: "" }, { drvNickname: "" }, { drvNickname: "" }] } }]);
+  assert.deepStrictEqual(ef(c, "driverid", "CurrentDriverDataAsync"), [{ di_curr_drv_async: { drvId: 1, drvName_exist: true, drvNickname: "Casey" } }]);
+  assert.deepStrictEqual(ef(c, "driverid", "Setting"), [{ di_sett: "ON" }]);
+  var r = sendTo(F.M, "driverid", "SelectDriverID", { driverID: 3 });
+  assert.deepStrictEqual(ef(r.now, "driverid", "CurrentDriverDataAsync"), [{ di_curr_drv_async: { drvId: 3, drvName_exist: false, drvNickname: "" } }]);
+  assert.strictEqual(F.st.driverid.current, 3);
+  assert.deepStrictEqual(ef(F.M.connect().now, "driverid", "CurrentDriverDataAsync"), [{ di_curr_drv_async: { drvId: 3, drvName_exist: false, drvNickname: "" } }]);
+  assert.deepStrictEqual(ef(sendTo(F.M, "driverid", "SelectDriverID", { driverID: 1 }).now, "driverid", "CurrentDriverDataAsync"), [{ di_curr_drv_async: { drvId: 1, drvName_exist: true, drvNickname: "Casey" } }]);
+  assert.deepStrictEqual(ef(sendTo(F.M, "driverid", "SelectDriverIDOnOff", { driverIDOnOff: "OFF" }).now, "driverid", "Setting"), [{ di_sett: "OFF" }]);
+  assert.strictEqual(F.st.driverid.enabled, false);
+  assert.deepStrictEqual(ef(F.M.connect().now, "driverid", "Setting"), [{ di_sett: "OFF" }]);
+  assert.deepStrictEqual(ef(sendTo(F.M, "driverid", "SelectDriverIDOnOff", { driverIDOnOff: "ON" }).now, "driverid", "Setting"), [{ di_sett: "ON" }]);
+  assert.strictEqual(target(ev(F.M, "driverid", "SelectEditNickname").now[0]), "driverid/Keyboard");
+  F = dFresh();
+  rejects(F, "driverid", "SelectDriverID", [undefined, null, {}, { driverID: 0 }, { driverID: 6 }, { driverID: "2" }, { driverID: 1.5 }, { driverID: null }, { driverID: -1 }]);
+  rejects(F, "driverid", "SelectDriverIDOnOff", [undefined, null, {}, { driverIDOnOff: "on" }, { driverIDOnOff: 1 }, { driverIDOnOff: "" }, { driverIDOnOff: true }]);
+  // the keyboard result is inert (deep flow)
+  nofr(sendTo(F.M, "driverid", "NickNameData", { nickname: "Sam" }), "nickname");
+})();
+console.log("driverid_menu_and_bad_input");
+
+// vdt
+var VDT_FILES = [
+  { DrvLogNum: 3, DrvNickName: "UNKNOWN", DriverTimeStamp: 1767182400, Protected_Status: "false" },
+  { DrvLogNum: 2, DrvNickName: "UNKNOWN", DriverTimeStamp: 1767096000, Protected_Status: "true" },
+  { DrvLogNum: 1, DrvNickName: "UNKNOWN", DriverTimeStamp: 1767009600, Protected_Status: "false" }];
+function vFresh() { var F = fresh(); ev(F.M, "system", "SelectDriveRecord"); return F; }
+(function () {
+  var F = vFresh(), c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "vdt", "DriveFileList"), [{ FileList: { Log_Count: 3, DriverId: 1, DriverName: "Driver One", Driver_Files: VDT_FILES } }]);
+  assert.deepStrictEqual(ef(c, "vdt", "activateDeactivate"), [{ recordingStatus: "MANUAL_RECORDING_ENABLE" }]);
+  assert.deepStrictEqual(ef(c, "vdt", "EOLConfig"), [{ Type: "EOL_DRIVECHART_DISPLAY", Value: true }, { Type: "EOL_MYDOCTOR_DISPLAY", Value: true }]);
+  assert.deepStrictEqual(ef(c, "vdt", "HVD_Setting"), [{ VDT_Setting_Type: "HVD_DriveChartDataMD", is_HVDOnOff: false }, { VDT_Setting_Type: "HVD_MyDoctorDataMD", is_HVDOnOff: false }]);
+  // protect (lock) and unprotect write the file and send the list again
+  var r = sendTo(F.M, "vdt", "SetProtectFilesOnOff", { logNumber: 3, onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" });
+  assert.strictEqual(F.st.vdt.files[0].Protected_Status, "true");
+  assert.strictEqual(ef(r.now, "vdt", "DriveFileList")[0].FileList.Driver_Files[0].Protected_Status, "true");
+  r = sendTo(F.M, "vdt", "SetProtectFilesOnOff", { logNumber: 2, onOffValue: "CMU_PROTECT_FILE_OFF_REQUEST" });
+  assert.strictEqual(F.st.vdt.files[1].Protected_Status, "false");
+  assert.strictEqual(ef(F.M.connect().now, "vdt", "DriveFileList")[0].FileList.Driver_Files[1].Protected_Status, "false");
+  // delete opens the confirmation; nothing is deleted
+  var keep = JSON.stringify(F.st);
+  assert.strictEqual(target(sendTo(F.M, "vdt", "SelectClearLogData", { driverID_logNumber: 2, deleteRequest: "CMU_FILE_DELETE_REQUEST" }).now[0]), "vdt/ConfirmClearDriveChartData");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  // transfer to the phone: off is written and echoed, on opens the confirmation
+  F = vFresh(); F.st.vdt.transfer.driveChart = true;
+  assert.deepStrictEqual(ef(sendTo(F.M, "vdt", "SelectCDCSetting", { onOffValue: "DriveChartDataMD_OFF" }).now, "vdt", "HVD_Setting"), [{ VDT_Setting_Type: "HVD_DriveChartDataMD", is_HVDOnOff: false }]);
+  assert.strictEqual(F.st.vdt.transfer.driveChart, false);
+  keep = JSON.stringify(F.st);
+  assert.strictEqual(target(sendTo(F.M, "vdt", "SelectCDCSetting", { onOffValue: "DriveChartDataMD_ON" }).now[0]), "vdt/ConfirmONPhoneDataTransfer");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  F = vFresh();
+  rejects(F, "vdt", "SetProtectFilesOnOff", [undefined, null, {}, { logNumber: 3 }, { onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" }, { logNumber: 9, onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" },
+    { logNumber: "3", onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" }, { logNumber: 3, onOffValue: "CMU_FILE_DELETE_REQUEST" }, { logNumber: 3, onOffValue: "on" }, { logNumber: 1.5, onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" }]);
+  rejects(F, "vdt", "SelectClearLogData", [undefined, null, {}, { driverID_logNumber: 2 }, { deleteRequest: "CMU_FILE_DELETE_REQUEST" }, { driverID_logNumber: 9, deleteRequest: "CMU_FILE_DELETE_REQUEST" },
+    { driverID_logNumber: 2, deleteRequest: "x" }, { driverID_logNumber: "2", deleteRequest: "CMU_FILE_DELETE_REQUEST" }]);
+  rejects(F, "vdt", "SelectCDCSetting", [undefined, null, {}, { onOffValue: "on" }, { onOffValue: "DriveChartDataMD_Maybe" }, { onOffValue: 1 }]);
+  // recording and the dialog buttons are inert (deep flows)
+  ["SelectStartRecording", "SelectStopRecording", "SelectRetry"].forEach(function (e) { nofr(ev(F.M, "vdt", e), e); });
+  // unusable stored values are not sent
+  F = fresh(); F.st.vdt.files = "bad"; assert.strictEqual(ef(F.M.connect().now, "vdt", "DriveFileList").length, 0);
+})();
+console.log("vdt_files_transfer_and_bad_input");
+
+// hdtrafficimage, emnavi, sysupdate: static first screens fed from the snapshot
+(function () {
+  var F = fresh();
+  assert.deepStrictEqual(ef(F.M.connect().now, "hdtrafficimage", "HDTuneStatus"), [{ HDStatus: 0 }]);
+  [undefined, null, 2, "0", -1].forEach(function (v) { F.st.hdtrafficimage.hdStatus = v; eNone(F.M.connect().now, "hdtrafficimage"); });
+  F = fresh(); assert.deepStrictEqual(ef(F.M.connect().now, "emnavi", "CurrentLocationInfo"), [{ isValidInfo: 1, showNeedle: 1, heading: 135, latitude: 12.3, longitude: -45.6, altitude: 56, altitudeUnit: "FT" }]);
+  [undefined, null, {}, { isValidInfo: 2 }].forEach(function (v) { F.st.emnavi.location = v; eNone(F.M.connect().now, "emnavi"); });
+  F = fresh(); var c = F.M.connect().now;
+  assert.deepStrictEqual(ef(c, "sysupdate", "OSVersion"), [{ version: "10.20.300A" }]);
+  assert.deepStrictEqual(ef(c, "sysupdate", "GraceNoteVersion"), [{ version: "2020.01" }]);
+  assert.deepStrictEqual(ef(c, "sysupdate", "FailSafeVersion"), [{ version: "1.0.0" }]);
+  F.st.sysupdate.os = ""; assert.strictEqual(ef(F.M.connect().now, "sysupdate", "OSVersion").length, 0);
+  // the search and install buttons start nothing
+  var G = fresh(); ev(G.M, "syssettings", "SelectMusicDatabaseUpdate");
+  ["SearchForUpdates", "SelectPackage", "ConfirmInstall", "SelectRetry"].forEach(function (e) { nofr(sendTo(G.M, "sysupdate", e, { package: "x" }), e); });
+})();
+console.log("hdtraffic_emnavi_sysupdate_static");
+
+// apps without data: they open on the control port and have no data msgs to send
+(function () {
+  var F = fresh();
+  ["backupparking/NoVideoSignalNotification", "diag/Diagnostics", "tutorial/TutorialSelection", "mobile911/CollisionDetectedDialog", "sysupdate/SoftwareInfo"].forEach(function (c) {
+    var r = F.M.jump(c); assert.strictEqual(F.M.top(), c); assert.strictEqual(r.now[r.now.length > 3 ? 3 : 0].ctxtId, c.split("/")[1]);
+  });
+  var c = F.M.connect().now;
+  ["backupparking", "diag", "tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
+  [["backupparking", "SelectVideoSettings"], ["backupparking", "AdjustAvailable"], ["backupparking", "MiniViewOn"], ["diag", "DiagLoaded"], ["diag", "ReadDTC"], ["mobile911", "HangUp"], ["mobile911", "TransferToHandset"]].forEach(function (e) {
+    nofr(ev(F.M, e[0], e[1]), e[0] + "/" + e[1]);
+  });
+})();
+console.log("wave_e_apps_without_data");
+
 console.log("ok");

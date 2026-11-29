@@ -1,0 +1,28 @@
+// Navigation entry app module: the compass screen shown instead of a map.
+//
+// Contract ids (names only), read from the stock emnavi app (its _contextTable and _messageTable):
+//   emnavi  CurrentLocationInfo   payload { isValidInfo, showNeedle, heading, latitude, longitude, altitude, altitudeUnit }
+//                                 isValidInfo 0 shows dashes; altitudeUnit KM shows kilometers and any other value shows feet
+//   screens  Compass (the no-navigation compass), Active (native map surface), AddressNotFound, NaviPreparing, NaviLoading
+// Entry: system SelectNavigation, in routes.json, opens Compass. No map is rendered. state.emnavi.location.
+//
+// after.connect: the stock handler keeps the location in a page-wide cache and the compass reads it when drawn, so the msg goes
+// once per page on connect. A location that is not valid is not sent.
+// Variants. The one entry opens either Active (the native map surface) or Compass; Compass is shown. Active has no controls and
+// nothing to draw without the native surface, so it is not reachable. AddressNotFound, NaviPreparing and NaviLoading are
+// not reached from any control.
+// Inert: the compass has no controls. No GUI-driven change, so the state never changes.
+
+function num(v) { return typeof v === "number" && isFinite(v); }
+
+module.exports = {
+  after: {
+    connect: function (s) {
+      var l = s.emnavi && s.emnavi.location;
+      if (!l || (l.isValidInfo !== 0 && l.isValidInfo !== 1) || (l.showNeedle !== 0 && l.showNeedle !== 1) || typeof l.altitudeUnit !== "string" ||
+        !num(l.heading) || !num(l.latitude) || !num(l.longitude) || !num(l.altitude)) return [];
+      return [{ msgType: "msg", msgId: "CurrentLocationInfo", uiaId: "emnavi", params: { payload: {
+        isValidInfo: l.isValidInfo, showNeedle: l.showNeedle, heading: l.heading, latitude: l.latitude, longitude: l.longitude, altitude: l.altitude, altitudeUnit: l.altitudeUnit } } }];
+    }
+  }
+};

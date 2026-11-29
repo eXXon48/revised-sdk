@@ -1,8 +1,8 @@
 {
-  "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm", "carplay", "androidauto"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm", "carplay", "androidauto"] },
+  "vehicle": { "region": "NA", "evData": "Old", "hudInstalled": 1, "appsVisible": ["vsm", "carplay", "androidauto", "hdtrafficimage", "idm", "driverid", "vdt_settings", "vdt"], "appsAvailable": ["ecoenergy", "warnguide", "schedmaint", "vsm", "carplay", "androidauto", "hdtrafficimage", "idm", "driverid", "vdt_settings", "vdt"] },
   "system": {
     "sources": ["FMRadio", "AMRadio", "USB_A", "BTAudio", "AuxIn", "CD", "DAB"], "activeSource": "FMRadio", "clock": 1767268800,
-    "parents": { "phone": "system/Communication", "contacts": "system/Communication", "sms": "system/Communication", "email": "system/Communication", "btpairing": "syssettings/DevicesTab", "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications" }
+    "parents": { "phone": "system/Communication", "contacts": "system/Communication", "sms": "system/Communication", "email": "system/Communication", "btpairing": "syssettings/DevicesTab", "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications", "warnguide": "system/Applications", "schedmaint": "system/Applications", "ecoenergy": "system/Applications", "idm": "system/Applications", "vdt": "system/Applications", "driverid": "system/Applications" }
   },
   "fmradio": {
     "freq": 88100, "min": 87500, "max": 107900,
@@ -288,5 +288,41 @@
     "usb": { "serialId": "", "state": false, "friendlyName": "" },
     "speedExceeded": false
   },
-  "androidauto": { "deviceName": "Pocket Phone" }
+  "androidauto": { "deviceName": "Pocket Phone" },
+  "vsm": { "level": "Normal_Level_3Quarters" },
+  "warnguide": { "warnings": [20, 21, 4], "selected": null },
+  "schedmaint": {
+    "view": null, "unit": "MILE", "oilDisp": "AutoAndManual",
+    "scheduled": { "setting": "On", "distance": 5000, "duration": 6 },
+    "tire": { "setting": "On", "distance": 5000 },
+    "oil": { "setting": "Flexible", "distance": 5000, "life": 60, "lifeCountdown": 4200 }
+  },
+  "ecoenergy": {
+    "view": null, "feature": "ISTOP_IELOOP", "unit": "USMILESPERGAL", "endingScreen": "ON", "sync": 1,
+    "current": 254, "cumulative": 261,
+    "drive": [180, 195, 210, 225, 240, 255, 270, 262, 250, 238, 226, 214, 230, 246, 258, 266, 254, 248, 252, 254],
+    "history": [230, 238, 244, 250, 247, 253, 258, 255, 260, 261],
+    "istop": { "mode": "STATUS", "engine": "TRUE", "battery": "TRUE", "heater": "TRUE", "status": "TRUE", "timeIG": 312, "totalTime": 7260, "rate": 64, "stoppedTime": 9000 },
+    "ieloop": { "capacitor": "LVL_4", "generator": "LEVEL3", "load": 3, "rate": 48, "regen": 420, "elec": 1180, "energyUnit": "WH" },
+    "effect": { "co2": 12, "leaves": 2, "tree": 1, "saved": 1530, "savedUnit": "MILE" }
+  },
+  "idm": {
+    "view": null, "stage": "THREE", "score": 72, "average": 68, "bar": 720, "bars": [600, 640, 655, 700, 690, 710, 705, 720, 715, 720],
+    "driver": { "id": 1, "name": "Casey" }, "endingScreen": "ON", "ambient": "ON", "ignition": "ON", "eolEnding": "ON",
+    "trend": { "accel": 3, "brake": 2, "steer": 4 }
+  },
+  "driverid": { "enabled": true, "current": 1, "drivers": ["Casey", "", "", "", ""] },
+  "vdt": {
+    "recording": true, "driverId": 1, "driverName": "Driver One",
+    "files": [
+      { "DrvLogNum": 3, "DrvNickName": "UNKNOWN", "DriverTimeStamp": 1767182400, "Protected_Status": "false" },
+      { "DrvLogNum": 2, "DrvNickName": "UNKNOWN", "DriverTimeStamp": 1767096000, "Protected_Status": "true" },
+      { "DrvLogNum": 1, "DrvNickName": "UNKNOWN", "DriverTimeStamp": 1767009600, "Protected_Status": "false" }
+    ],
+    "eol": { "driveChart": true, "doctor": true }, "transfer": { "driveChart": false, "doctor": false }
+  },
+  "hdtrafficimage": { "hdStatus": 0 },
+  "emnavi": { "location": { "isValidInfo": 1, "showNeedle": 1, "heading": 135, "latitude": 12.3, "longitude": -45.6, "altitude": 56, "altitudeUnit": "FT" } },
+  "sysupdate": { "os": "10.20.300A", "gracenote": "2020.01", "failsafe": "1.0.0" }
+
 }
