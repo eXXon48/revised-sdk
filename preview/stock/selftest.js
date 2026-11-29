@@ -504,12 +504,13 @@ sendTo(M, "common", "Global.IntentSettingsTab", { settingsTab: "Vehicle" });
 assert.strictEqual(target(ev(M, "vehsettings", "GoDoorLock").now[0]), "vehsettings/DoorLock");
 assert.strictEqual(target(ev(M, "vehsettings", "GoLighting").now[0]), "vehsettings/Lighting");
 assert.strictEqual(target(ev(M, "vehsettings", "SelectSpeedAlarm").now[0]), "vehsettings/SpeedAlarm");
-// the speed limit row opens the HUD variant when a HUD is installed and the plain one otherwise
-["SLI_WHUD", "SLI"].forEach(function (screen, i) {
-  var fs2 = fresh(); fs2.st.vehicle.hudInstalled = 1 - i; fs2.M.show("vehsettings/SafetyTab");
-  assert.strictEqual(target(ev(fs2.M, "vehsettings", "SelectSpeedLimitInfo").now[0]), "vehsettings/" + screen);
+// the speed limit row follows the HudType msg: a HUD type opens the HUD screen, any other value the plain one
+["WHUD_color", "CHUD_color", "CHUD_mono", "none"].forEach(function (type) {
+  var fs2 = fresh(); fs2.st.vehsettings.HudType = { evData: type }; fs2.M.show("vehsettings/SafetyTab");
+  assert.strictEqual(target(ev(fs2.M, "vehsettings", "SelectSpeedLimitInfo").now[0]), "vehsettings/" + (type === "none" ? "SLI" : "SLI_WHUD"), type);
   assert.strictEqual(target(ev(fs2.M, "common", "Global.GoBack").now[0]), "vehsettings/SafetyTab");
 });
+assert.strictEqual(payloadOfMsg(ev(real(), "system", "SelectSettings").now, "HudType").evData, "WHUD_color");
 console.log("vehsettings_rows_open_their_screens");
 
 // audiosettings: stored, echoed, edges and bad values
