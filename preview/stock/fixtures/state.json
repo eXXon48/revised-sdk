@@ -5,14 +5,14 @@
     "parents": { "phone": "system/Communication", "contacts": "system/Communication", "sms": "system/Communication", "email": "system/Communication", "btpairing": "syssettings/DevicesTab", "netmgmt": "syssettings/DevicesTab", "carplay": "system/Applications", "warnguide": "system/Applications", "schedmaint": "system/Applications", "ecoenergy": "system/Applications", "idm": "system/Applications", "vdt": "system/Applications", "driverid": "system/Applications" }
   },
   "fmradio": {
-    "freq": 88100, "min": 87500, "max": 107900,
+    "freq": 88100, "min": 87500, "max": 107900, "hd": false, "sps": 0, "genre": 0,
     "stations": [
-      { "stationName": "Harbor FM", "frequency": 88100, "genre": "None", "piCode": 1 },
-      { "stationName": "Northline Radio", "frequency": 91500, "genre": "None", "piCode": 2 },
-      { "stationName": "Coastal Jazz", "frequency": 94700, "genre": "None", "piCode": 3 },
-      { "stationName": "Metro Talk", "frequency": 97300, "genre": "None", "piCode": 4 },
-      { "stationName": "Valley Classics", "frequency": 101900, "genre": "None", "piCode": 5 },
-      { "stationName": "Signal 105", "frequency": 105500, "genre": "None", "piCode": 6 }
+      { "stationName": "Harbor FM", "frequency": 88100, "genre": "None", "piCode": 1, "pty": 9, "hdSps": [0, 1] },
+      { "stationName": "Northline Radio", "frequency": 91500, "genre": "None", "piCode": 2, "pty": 1, "hdSps": [] },
+      { "stationName": "Coastal Jazz", "frequency": 94700, "genre": "None", "piCode": 3, "pty": 14, "hdSps": [0, 1, 2] },
+      { "stationName": "Metro Talk", "frequency": 97300, "genre": "None", "piCode": 4, "pty": 4, "hdSps": [] },
+      { "stationName": "Valley Classics", "frequency": 101900, "genre": "None", "piCode": 5, "pty": 15, "hdSps": [] },
+      { "stationName": "Signal 105", "frequency": 105500, "genre": "None", "piCode": 6, "pty": 9, "hdSps": [0] }
     ]
   },
   "amradio": {

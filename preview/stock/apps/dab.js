@@ -11,28 +11,48 @@
 //   dab  RadioTextSettingStatus   payload { TextMode: "RADIO_TEXT_SETTING_ON" | "RADIO_TEXT_SETTING_OFF" }
 //   dab  DabLinkSettingInfo    payload.LinkInfo { setting_type: "DAB_LINK_SETTING" | "FM_LINK_SETTING", setting_mode: "LINK_SETTING_ON" | "LINK_SETTING_OFF" }
 //   dab  EnsembleListStatus    payload { ListStatus }                   true makes the GUI request the ensemble list
+//   dab  ComponentListStatus   payload { ListStatus { status, ens_id } }   true makes the GUI request that ensemble's components
+//   dab  FullListUpdateStatus  payload { FullListUpdate: "FULL_LIST_SUCCESSFUL" }   the list is complete
 //   dbapi  radio/DabNowPlayingContext   reply { eCode, ensembleName, componentName, serviceName }
 //   dbapi  radio/DabEnsembleList        reply { eCode, totalCount, ensembleList [{ ensId, chNumber, ensName }] }
-//   screens  NowPlaying, DABSettings, DABBands, EnsembleList (frames only, not reachable from the GUI)
+//   dbapi  radio/DabComponentList       request { ensId, index, limit }   reply { eCode, totalCount, componentList [{ ensId, cmpId, cmpName, srvId, srvName }] }
+//   screens  NowPlaying, DABSettings, DABBands, EnsembleList, StationList
 //   events   SelectSeekNext, SelectSeekPrevious               seek buttons, short press
 //   events   ForcedSeekNextStart, ForcedSeekPreviousStart     seek buttons, hold (the Stop events need no answer)
 //   events   SelectScan, TAToggle                              toggles
 //   events   BandIIISelected, LBandSelected, BOTHSelected      band list rows
 //   events   Update_DAB_FM_Link, Update_DAB_DAB_Link, UpdateRadioText   payload { OnOffFlag }   settings switches; UpdateRadioText answers RadioTextSettingStatus
 //   events   SelectEnsembleID                                  payload { ensembleID }
-//   events   DisplayEnsembleList, DisplayDABSettings, DisplayBandSettings, SelectSource, SelectSettings, SelectFavorites   navigation (routes.json)
+//   events   PlayComponent                                     payload { ComponentDetails { chNum, ens_id, serv_id, comp_id } }   station list row: tunes it
+//   events   SelectFavoriteStation                             payload { componentDetails { chNum, ens_id, serv_id, comp_id, componentName, ensembleName, serviceName } }
+//                                                              station list row long press: stores the service as a favorite
+//   events   UpdateStationList                                 the list update row: the list is sent again
+//   events   DisplayStationList, DisplayEnsembleList, DisplayDABSettings, DisplayBandSettings, SelectSource, SelectSettings, SelectFavorites   navigation (routes.json)
 // state.dab.services lists the services in tuning order; each names its ensemble by ensId.
 //
 // Variants. The band row is on (BandSelectConfigStatus true) and the DAB-FM link settings are both listed; the
 // regional variant without the band row is not shown. Radio text starts off (state.dab.radioText). The Radio Text switch turns it on; the
 // GUI then asks for the DabNowPlayingMetadata list when NowPlaying opens, and that request is not emulated, so NowPlaying shows no radio
 // text. The DabDLPlusNowPlayingMetadata request is sent only for a dlplus_content_type other than DLPLUS_NONE, which the simulator never sends.
-// EnsembleList: the stock screen draws its rows once from a cache that EnsembleListStatus fills (through the
-// DabEnsembleList request), so that message is sent on connect, before the screen can open. DisplayEnsembleList
-// is sent only from the station list menu, and DisplayStationList is not emulated (no route), so the ensemble
-// list is not reachable from the GUI; only the screen frames and the cache are covered.
-// Not emulated: the station (component) list and its staged loading, the list update, the traffic
-// announcement dialogs, DabLinkSettingInfo changes sent by the tuner and the FM link mode.
+// StationList (staged loading). Stock fills the list in stages, each one a different message: EnsembleListStatus makes the GUI read the
+// ensembles (stage 2, rows greyed out), one ComponentListStatus per ensemble makes it read that ensemble's components (stage 3), and
+// FullListUpdateStatus FULL_LIST_SUCCESSFUL enables the rows (stage 4). The screen shows "Updating list" with a progress indicator only
+// while the tuner reports LIST_UPDATE_MODE. The simulator sends the finished list at once: the three kinds of message follow each other in
+// one batch when the screen opens, so the GUI walks through the stages by itself and ends on stage 4 with every row enabled. The tuner
+// never reports LIST_UPDATE_MODE, because the simulator has no clock to end it and a progress indicator that never ends is worse than none.
+// The ensemble cache is filled on connect (EnsembleListStatus), so the screen can open without a full-list request. The GUI keeps its list
+// cache from an earlier visit, and EnsembleListStatus empties it first, so the batch is sent on every entry and the rows are never doubled.
+// The list update row (UpdateStationList) empties the GUI cache and is answered with the same batch. An ensemble without a service is left
+// out. The direct full-list request (DabEnsembleAndComponentList) is made only with an empty cache and no stage, which the connect message
+// rules out, so it is not emulated.
+// DisplayStationList opens the screen. A row short press sends PlayComponent and tunes that service (the screen stays and moves its marker);
+// a row long press sends SelectFavoriteStation, which stores the service in the first free favorites slot (favorites.js), because the stock
+// GUI names no outcome for either event and the simulator picks the plausible ones. The same applies to common Global.AddToFavorites, the
+// long press of the Favorites button on NowPlaying: favorites.js stores the tuned service for the DAB source.
+// The ensemble list is reached from the stage 4 station list (DisplayEnsembleList row).
+// Not emulated: the list update progress, the traffic announcement dialogs, DabLinkSettingInfo changes sent by the tuner and the FM link mode.
+
+var favorites = require("./favorites");
 
 var BANDS = { BandIIISelected: "BAND_BAND3", LBandSelected: "BAND_LBAND", BOTHSelected: "BAND_BOTH" };
 
@@ -49,6 +69,26 @@ function channel(d) {
     msg("ChannelInfo", { ChannelInfo: { chNum: c.chNum, ensId: c.ensId, sid: c.sid, cmpId: c.cmpId } }),
     msg("MeataDataInfoChange", { MetadataChangeDetails: { metadata_radio_text_changed: false, dlplus_content_type: "DLPLUS_NONE" } })
   ];
+}
+
+// the messages that fill the station list: ensembles, then the components of each ensemble, then the end of the update
+function listFrames(d) {
+  var out = [msg("EnsembleListStatus", { ListStatus: true })];
+  d.ensembles.forEach(function (e) {
+    if (d.services.some(function (v) { return v.ensId === e.ensId; })) out.push(msg("ComponentListStatus", { ListStatus: { status: true, ens_id: e.ensId } }));
+  });
+  return out.concat(msg("FullListUpdateStatus", { FullListUpdate: "FULL_LIST_SUCCESSFUL" }));
+}
+
+// the index of the service named by the ids a station list row sends, -1 when there is none
+function serviceOf(d, c) {
+  var i, v;
+  if (!c) return -1;
+  for (i = 0; i < d.services.length; i++) {
+    v = d.services[i];
+    if (v.ensId === c.ens_id && v.sid === c.serv_id && v.cmpId === c.comp_id && v.chNum === c.chNum) return i;
+  }
+  return -1;
 }
 
 function link(type, on) { return msg("DabLinkSettingInfo", { LinkInfo: { setting_type: type, setting_mode: on ? "LINK_SETTING_ON" : "LINK_SETTING_OFF" } }); }
@@ -97,6 +137,19 @@ var events = {
   Update_DAB_FM_Link: setLink("fmLink", "FM_LINK_SETTING"),
   Update_DAB_DAB_Link: setLink("dabLink", "DAB_LINK_SETTING"),
   UpdateRadioText: setRadioText,
+  UpdateStationList: function (s) { return { frames: listFrames(s.dab) }; },
+  PlayComponent: function (s, p) {
+    var i = serviceOf(s.dab, p.ComponentDetails);
+    if (i < 0) return {};
+    s.dab.service = i;
+    return { frames: channel(s.dab) };
+  },
+  SelectFavoriteStation: function (s, p) {
+    var i = serviceOf(s.dab, p.componentDetails), v = s.dab.services[i];
+    if (i < 0) return {};
+    favorites.store(s, { band: "dab", ensId: v.ensId, sid: v.sid, cmpId: v.cmpId });
+    return {};
+  },
   SelectEnsembleID: function (s, p) {
     var d = s.dab, e = ensemble(d, p.ensembleID), i;
     if (!e) return {};
@@ -115,7 +168,8 @@ module.exports = {
       if (!current(d)) return [];
       return channel(d).slice(0, 1).concat(msg("DabTunerStatus", { DabTunerStatus: { operation_mode: d.operationMode, error_status: d.errorStatus } }));
     },
-    DABBands: function (s) { return [band(s.dab)]; }
+    DABBands: function (s) { return [band(s.dab)]; },
+    StationList: function (s) { return listFrames(s.dab); }
   },
   events: events,
   dbapi: {
@@ -126,6 +180,13 @@ module.exports = {
     },
     "radio/DabEnsembleList": function (s) {
       return { eCode: 0, totalCount: s.dab.ensembles.length, ensembleList: s.dab.ensembles };
+    },
+    "radio/DabComponentList": function (s, p) {
+      var list = s.dab.services.filter(function (v) { return p && v.ensId === p.ensId; });
+      if (!list.length) return { eCode: 1 };
+      return { eCode: 0, totalCount: list.length, componentList: list.map(function (v) {
+        return { ensId: v.ensId, cmpId: v.cmpId, cmpName: v.componentName, srvId: v.sid, srvName: v.serviceName };
+      }) };
     }
   },
   after: {

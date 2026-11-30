@@ -2304,4 +2304,198 @@ console.log("syssettings_preset_message_edit_and_save");
 })();
 console.log("favorites_rename_from_keyboard");
 
+// ---- task 20: radio depth (genre seek, HD tuner, DAB station list, add to favorites) ----
+function msgIds(frames) { return frames.filter(function (f) { return f.msgType === "msg"; }).map(function (f) { return f.msgId; }); }
+function favRows(F) { return favList(F).favList.arr_fav; }
+
+// B5: AutoMemory > Genre Seek > GenreSeek > ChangeGenre
+(function () {
+  var F = fresh(), r; F.M.show("fmradio/NowPlaying");
+  assert.strictEqual(target(ev(F.M, "fmradio", "SelectAutoMemory").now[0]), "fmradio/AutoMemory");
+  r = ev(F.M, "fmradio", "SelectGenreSeek");
+  assert.strictEqual(target(r.now[0]), "fmradio/GenreSeek");
+  assert.strictEqual(stat(r.later).freq, 88.1);   // the screen shows the tuner like NowPlaying
+  assert.strictEqual(target(ev(F.M, "fmradio", "SelectChangeGenre").now[0]), "fmradio/ChangeGenre");
+  // the jazz row (index 14 of the stock list): the next jazz station above 88.1 is 94.7, and the route goes back to GenreSeek
+  r = sendTo(F.M, "fmradio", "SelectStationGenre", { genreName: 14 });
+  assert.strictEqual(stat(r.now).freq, 94.7);
+  assert.strictEqual(lastCtxt(r), "fmradio/GenreSeek"); assert.strictEqual(F.M.top(), "fmradio/GenreSeek");
+  assert.strictEqual(F.st.fmradio.freq, 94700); assert.strictEqual(F.st.fmradio.genre, 14);
+  assert.strictEqual(stat(F.M.show("fmradio/GenreSeek").later).freq, 94.7);   // a second read
+  // pop (9) has two stations: the seek buttons of GenreSeek stay inside the genre
+  ev(F.M, "fmradio", "SelectChangeGenre");
+  assert.strictEqual(stat(sendTo(F.M, "fmradio", "SelectStationGenre", { genreName: 9 }).now).freq, 105.5);   // 94.7 -> next pop above
+  assert.strictEqual(stat(ev(F.M, "fmradio", "SelectSeekNext").now).freq, 88.1);   // wraps inside the genre
+  assert.strictEqual(stat(ev(F.M, "fmradio", "SelectSeekNext").now).freq, 105.5);
+  assert.strictEqual(stat(ev(F.M, "fmradio", "SelectSeekPrevious").now).freq, 88.1);
+  // a genre without a station leaves the tuner where it is and still goes back
+  ev(F.M, "fmradio", "SelectChangeGenre");
+  r = sendTo(F.M, "fmradio", "SelectStationGenre", { genreName: 20 });
+  assert.strictEqual(stat(r.now).freq, 88.1); assert.strictEqual(lastCtxt(r), "fmradio/GenreSeek"); assert.strictEqual(F.st.fmradio.genre, 20);
+  assert.strictEqual(stat(ev(F.M, "fmradio", "SelectSeekNext").now).freq, 88.1);   // nothing to seek to
+  // the first row sends SelectStationAll without a payload: all stations again
+  ev(F.M, "fmradio", "SelectChangeGenre");
+  r = ev(F.M, "fmradio", "SelectStationAll");
+  assert.strictEqual(lastCtxt(r), "fmradio/GenreSeek"); assert.strictEqual(F.st.fmradio.genre, 0);
+  assert.strictEqual(stat(ev(F.M, "fmradio", "SelectSeekNext").now).freq, 91.5);
+  // NowPlaying seeks ignore the genre
+  var G = fresh(); G.st.fmradio.genre = 14; G.M.show("fmradio/NowPlaying");
+  assert.strictEqual(stat(ev(G.M, "fmradio", "SelectSeekNext").now).freq, 91.5);
+  // bad genre numbers change nothing
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { genreName: 0 }, { genreName: 27 }, { genreName: 28 }, { genreName: 30 }, { genreName: "14" }, { genreName: 1.5 }, { genreName: null }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "fmradio", "SelectStationGenre", p).now.length, 0, JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  // AM has no such row
+  assert.strictEqual(ev(fresh().M, "amradio", "SelectGenreSeek").now.length, 0);
+})();
+console.log("fm_genre_seek");
+
+// B6: the HD tuner
+(function () {
+  var F = fresh(), r, hdOf = function (frames) { return pl(frames, "HDTunerStatusInfo"); };
+  r = F.M.connect().now;
+  assert.deepStrictEqual(pl(r, "SettingStatus"), { setting_type: "HD_SETTING", setting_mode: "OFF" });
+  assert.deepStrictEqual(hdOf(r), { HDTunerStatus: { current_playing_sps: "SPS_NONE", HD_radio_error: false, channel_type: "DIGITAL_CHANNEL",
+    transmission_type: "DIGITAL_TRANSMISSION", available_sps: [true, true, false, false, false, false, false, false] },
+    PrevTransmission_type: "DIGITAL_TRANSMISSION", PrevChannelType: "DIGITAL_CHANNEL" });
+  F.M.show("fmradio/NowPlaying");
+  assert.strictEqual(target(ev(F.M, "fmradio", "SelectHDChannels").now[0]), "fmradio/HDChannels");
+  // while HD is off the rows do nothing
+  var row = { FMStationData: { FMFrequency: 88.1, FMPiCode: 1, FMHDSpsNo: "SPS1" } };
+  assert.strictEqual(sendTo(F.M, "fmradio", "SelectHDChannel", row).now.length, 0);
+  r = ev(F.M, "fmradio", "SelectHDRadioOn");
+  assert.deepStrictEqual(ef(r.now, "fmradio", "SettingStatus"), [{ setting_type: "HD_SETTING", setting_mode: "ON" }]); assert.strictEqual(F.st.fmradio.hd, true);
+  assert.strictEqual(pl(F.M.connect().now, "SettingStatus").setting_mode, "ON");   // a second read
+  // the row of sub-channel 2 makes it the current one; the active mark and the HD label follow HDTunerStatusInfo
+  r = sendTo(F.M, "fmradio", "SelectHDChannel", row);
+  assert.strictEqual(hdOf(r.now).HDTunerStatus.current_playing_sps, "SPS1"); assert.strictEqual(F.st.fmradio.sps, 1);
+  assert.strictEqual(r.now.length, 1);
+  assert.strictEqual(hdOf(F.M.show("fmradio/NowPlaying").later).HDTunerStatus.current_playing_sps, "SPS1");
+  assert.strictEqual(hdOf(F.M.connect().now).HDTunerStatus.current_playing_sps, "SPS1");
+  r = sendTo(F.M, "fmradio", "SelectHDChannel", { FMStationData: { FMFrequency: 88.1, FMPiCode: 1, FMHDSpsNo: "SPS_NONE" } });
+  assert.strictEqual(hdOf(r.now).HDTunerStatus.current_playing_sps, "SPS_NONE");
+  // a sub-channel the station does not offer, another frequency and bad input are ignored
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { FMStationData: null }, { FMStationData: { FMFrequency: 88.1, FMHDSpsNo: "SPS2" } }, { FMStationData: { FMFrequency: 88.1, FMHDSpsNo: "SPS8" } },
+    { FMStationData: { FMFrequency: 88.1, FMHDSpsNo: 1 } }, { FMStationData: { FMFrequency: 94.7, FMHDSpsNo: "SPS1" } }, { FMStationData: { FMHDSpsNo: "SPS1" } }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "fmradio", "SelectHDChannel", p).now.length, 0, JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  // another frequency drops the choice; a frequency without a station is analog only
+  sendTo(F.M, "fmradio", "SelectHDChannel", row);
+  r = tune(F.M, "fmradio", "TuneUp", 1);
+  assert.deepStrictEqual(hdOf(r.now).HDTunerStatus.available_sps, [false, false, false, false, false, false, false, false]);
+  assert.strictEqual(hdOf(r.now).HDTunerStatus.channel_type, "ANALOG_CHANNEL");
+  r = tune(F.M, "fmradio", "TuneDown", 1);
+  assert.strictEqual(hdOf(r.now).HDTunerStatus.current_playing_sps, "SPS_NONE");   // back on 88.1: the old choice is gone
+  F.st.fmradio.freq = 94700; assert.deepStrictEqual(hdOf(F.M.show("fmradio/NowPlaying").later).HDTunerStatus.available_sps, [true, true, true, false, false, false, false, false]);
+  r = sendTo(F.M, "fmradio", "SelectHDChannel", { FMStationData: { FMFrequency: 94.7, FMPiCode: 3, FMHDSpsNo: "SPS2" } });
+  assert.strictEqual(hdOf(r.now).HDTunerStatus.current_playing_sps, "SPS2");
+  r = ev(F.M, "fmradio", "SelectHDRadioOff");
+  assert.deepStrictEqual(ef(r.now, "fmradio", "SettingStatus"), [{ setting_type: "HD_SETTING", setting_mode: "OFF" }]); assert.strictEqual(F.st.fmradio.hd, false);
+  assert.strictEqual(pl(F.M.connect().now, "SettingStatus").setting_mode, "OFF");
+})();
+console.log("fm_hd_tuner");
+
+// B7: DAB station list
+(function () {
+  var F = dabFresh(), r = ev(F.M, "dab", "DisplayStationList"), services = F.st.dab.services;
+  assert.strictEqual(target(r.now[0]), "dab/StationList"); assert.strictEqual(F.M.top(), "dab/StationList");
+  // the stages: ensembles, one component list per ensemble, the end of the update
+  assert.deepStrictEqual(msgIds(r.later), ["EnsembleListStatus", "ComponentListStatus", "ComponentListStatus", "FullListUpdateStatus"]);
+  assert.deepStrictEqual(ef(r.later, "dab", "ComponentListStatus"), [{ ListStatus: { status: true, ens_id: 4101 } }, { ListStatus: { status: true, ens_id: 4102 } }]);
+  assert.deepStrictEqual(pl(r.later, "FullListUpdateStatus"), { FullListUpdate: "FULL_LIST_SUCCESSFUL" });
+  assert.strictEqual(msgIds(r.later).indexOf("DabTunerStatus"), -1);   // no progress state
+  // the GUI reads each ensemble's components: together they are every service, with the names the rows show
+  var rows = [];
+  ef(r.later, "dab", "ComponentListStatus").forEach(function (c) {
+    var l = F.M.dbapi({ api: "radio", methodName: "DabComponentList", params: { ensId: c.ListStatus.ens_id, index: 0, limit: 255 } });
+    assert.strictEqual(l.eCode, 0); assert.strictEqual(l.totalCount, l.componentList.length);
+    rows = rows.concat(l.componentList);
+  });
+  assert.deepStrictEqual(rows, services.map(function (v) { return { ensId: v.ensId, cmpId: v.cmpId, cmpName: v.componentName, srvId: v.sid, srvName: v.serviceName }; }));
+  assert.strictEqual(F.M.dbapi({ api: "radio", methodName: "DabComponentList", params: { ensId: 9999 } }).eCode, 1);
+  assert.strictEqual(F.M.dbapi({ api: "radio", methodName: "DabComponentList", params: null }).eCode, 1);
+  // every entry sends the batch again, the GUI empties its list when it gets the first message
+  assert.deepStrictEqual(msgIds(F.M.show("dab/StationList").later), msgIds(r.later));
+  // the ensemble row of the finished list
+  assert.strictEqual(target(ev(F.M, "dab", "DisplayEnsembleList").now[0]), "dab/EnsembleList");
+  ev(F.M, "dab", "DisplayStationList");
+  // the list update row empties the GUI cache: the batch comes again
+  assert.deepStrictEqual(msgIds(ev(F.M, "dab", "UpdateStationList").now), msgIds(r.later));
+  // a row short press tunes that service and the screen stays
+  var row = { ComponentDetails: { chNum: "11B", ens_id: 4101, serv_id: 50002, comp_id: 2 } };
+  r = sendTo(F.M, "dab", "PlayComponent", row);
+  assert.deepStrictEqual(pl(r.now, "ChannelInfo").ChannelInfo, { chNum: "11B", ensId: 4101, sid: 50002, cmpId: 2 });
+  assert.strictEqual(F.st.dab.service, 1); assert.strictEqual(F.M.top(), "dab/StationList");
+  assert.strictEqual(F.M.dbapi({ api: "radio", methodName: "DabNowPlayingContext", params: {} }).serviceName, "Coast Talk");   // a second read
+  sendTo(F.M, "dab", "PlayComponent", { ComponentDetails: { chNum: "12D", ens_id: 4102, serv_id: 50011, comp_id: 1 } });
+  assert.strictEqual(F.st.dab.service, 2);
+  // a row long press stores the service as a favorite (type 3 row)
+  var fav = { componentDetails: { chNum: "12D", ens_id: 4102, serv_id: 50011, comp_id: 1, componentName: "Northline Gold", ensembleName: "Northline Mux", serviceName: "Northline Gold" } };
+  assert.strictEqual(sendTo(F.M, "dab", "SelectFavoriteStation", fav).now.length, 0);
+  assert.deepStrictEqual(F.st.favorites.radio[3], { band: "dab", ensId: 4102, sid: 50011, cmpId: 1, id: 4 });
+  assert.deepStrictEqual(favRows(F)[3], { id: 4, name: "Northline Gold", type: 3, stationName: "Northline Gold", frequency: "" });
+  sendTo(F.M, "dab", "SelectFavoriteStation", fav); assert.strictEqual(F.st.favorites.radio.length, 4);   // already stored
+  // the favorites tab marks it while it plays, and its row tunes DAB again
+  assert.deepStrictEqual(pl(go(F, FAV), "ActiveFavId"), { favId: 4, favPlayStatus: true });
+  assert.strictEqual(pl(go(F, FAV), "AudioStatusRadioPlay").radioPlay, "DAB");
+  F.st.dab.service = 0; F.st.system.activeSource = "FMRadio";
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Radio", favId: 4, position: 3, selection: "RadioDAB" });
+  assert.strictEqual(target(r.now[0]), "dab/NowPlaying"); assert.strictEqual(F.st.dab.service, 2); assert.strictEqual(F.st.system.activeSource, "DAB");
+  // ids that name no service change nothing
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { ComponentDetails: null }, { ComponentDetails: { chNum: "11B", ens_id: 4101, serv_id: 50099, comp_id: 2 } },
+    { ComponentDetails: { chNum: "12D", ens_id: 4101, serv_id: 50002, comp_id: 2 } }, { ComponentDetails: { chNum: "11B", ens_id: "4101", serv_id: 50002, comp_id: 2 } }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "dab", "PlayComponent", p).now.length, 0, JSON.stringify(p));
+  });
+  [undefined, null, {}, { componentDetails: null }, { componentDetails: { chNum: "12D", ens_id: 4102, serv_id: 1, comp_id: 1 } }].forEach(function (p) {
+    assert.strictEqual(sendTo(F.M, "dab", "SelectFavoriteStation", p).now.length, 0, JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("dab_station_list");
+
+// B3: Global.AddToFavorites (the long press of the Favorites button and of the Tune dial centre)
+(function () {
+  var F = fresh();
+  var add = function (X) { return ev(X.M, "common", "Global.AddToFavorites"); };
+  // fm: the tuned station goes to the end of the list; the favorites tab shows it
+  F.st.fmradio.freq = 97300; F.M.show("fmradio/NowPlaying");
+  assert.strictEqual(add(F).now.length, 0);
+  assert.deepStrictEqual(F.st.favorites.radio[3], { band: "fmradio", frequency: 97300, id: 4 });
+  assert.deepStrictEqual(favRows(F)[3], { id: 4, name: "Metro Talk", type: 1, stationName: "Metro Talk", frequency: "97.3" });
+  assert.strictEqual(favRows(F).length, 4);   // a second read
+  add(F); assert.strictEqual(F.st.favorites.radio.length, 4);   // already stored
+  // the dial centre on the Tune screen sends the same event
+  F.st.fmradio.freq = 101900; F.M.show("fmradio/Tune"); add(F);
+  assert.deepStrictEqual(F.st.favorites.radio[4], { band: "fmradio", frequency: 101900, id: 5 });
+  // am
+  F.st.system.activeSource = "AMRadio"; F.st.amradio.freq = 900; F.M.show("amradio/NowPlaying"); add(F);
+  assert.deepStrictEqual(F.st.favorites.radio[5], { band: "amradio", frequency: 900, id: 6 });
+  assert.deepStrictEqual(favRows(F)[5], { id: 6, name: "Farm Report", type: 0, stationName: "Farm Report", frequency: "900" });
+  // dab
+  var D = dabFresh(); add(D);
+  assert.deepStrictEqual(D.st.favorites.radio[3], { band: "dab", ensId: 4101, sid: 50001, cmpId: 1, id: 4 });
+  assert.deepStrictEqual(favRows(D)[3], { id: 4, name: "Harbor One", type: 3, stationName: "Harbor One", frequency: "" });
+  add(D); assert.strictEqual(D.st.favorites.radio.length, 4);
+  // a full list takes nothing
+  var G = fresh(); G.st.favorites.max = 3; G.st.fmradio.freq = 97300; G.M.show("fmradio/NowPlaying"); add(G);
+  assert.strictEqual(G.st.favorites.radio.length, 3);
+  // the new id is one above the highest, also after a delete
+  var H = fresh(); H.st.favorites.radio.splice(0, 1); H.st.fmradio.freq = 97300; H.M.show("fmradio/NowPlaying"); add(H);
+  assert.strictEqual(H.st.favorites.radio[2].id, 4);
+  // it stays unanswered for other sources, and for a screen that is not the active radio app's
+  var keep, X = fresh();
+  X.st.system.activeSource = "USB_A"; X.st.fmradio.freq = 97300; X.M.show("fmradio/NowPlaying"); keep = JSON.stringify(X.st);
+  assert.strictEqual(add(X).now.length, 0); assert.strictEqual(JSON.stringify(X.st), keep);
+  ["BTAudio", "CD", "AuxIn"].forEach(function (src) { X.st.system.activeSource = src; keep = JSON.stringify(X.st); add(X); assert.strictEqual(JSON.stringify(X.st), keep, src); });
+  X.st.system.activeSource = "FMRadio"; X.M.show("amradio/NowPlaying"); keep = JSON.stringify(X.st); add(X); assert.strictEqual(JSON.stringify(X.st), keep);
+  X.M.show("system/Entertainment"); add(X); assert.strictEqual(JSON.stringify(X.st), keep);
+  X.st.system.activeSource = "DAB"; X.M.show("fmradio/NowPlaying"); keep = JSON.stringify(X.st); add(X); assert.strictEqual(JSON.stringify(X.st), keep);
+})();
+console.log("radio_add_to_favorites");
+
 console.log("ok");
