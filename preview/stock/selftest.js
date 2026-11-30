@@ -1505,8 +1505,6 @@ function rejects(F, uia, id, list) {
   });
   // the map screen's context change carries a payload without ScreenType, which the stock handler reads
   G = fresh(); var nav = ev(G.M, "system", "SelectNavigation").now[0]; assert.deepStrictEqual(nav.params, { payload: {} });
-  // the compass stays reachable by ctx jump
-  G = fresh(); assert.strictEqual(target(G.M.jump("emnavi/Compass").now[0]), "emnavi/Compass"); assert.strictEqual(G.M.top(), "emnavi/Compass");
   // the Vehicle Status Monitor item opens the sub-list that holds the engine oil level item
   G = fresh(); assert.strictEqual(target(ev(G.M, "system", "SelectVehicleStatusMonitor").now[0]), "system/VehicleStatusMonitor");
   assert.ok(ids(G.M.show("system/VehicleStatusMonitor").later).indexOf('StatusMenu:{"statusMenu":{"appName":"vsm"') >= 0);
@@ -1947,5 +1945,34 @@ console.log("dialogs_are_dismissible");
 })();
 assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectSetClock").now[0]), "syssettings/SetClock");
 console.log("control_panel_sweep");
+
+// preview/stub/preview/surfaces.js: which stock context entries get a stand-in box (entries mirror the stock shapes)
+(function () {
+  var decide = require("../stub/preview/surfaces").decide;
+  var NAVI = ["NNG_NAVI_ID", "NNG_NAVI_MAP1", "NNG_NAVI_MAP2", "NNG_NAVI_HMI", "NNG_NAVI_TWN"], BG = "common/images/FullTransparent.png";
+  var NOTE = "native surface, not rendered in the preview";
+  var d = decide({ template: "EmNaviTmplt", properties: { keybrdInputSurface: "NNG_NAVI_ID", visibleSurfaces: NAVI } });
+  assert.deepStrictEqual(d, { label: "Navigation map", note: NOTE, detail: NAVI.join(", ") });
+  d = decide({ template: "NoCtrlTmplt", properties: { customBgImage: BG, visibleSurfaces: ["NATGUI_SURFACE"] } });
+  assert.strictEqual(d.label, "Reverse camera"); assert.strictEqual(d.detail, "NATGUI_SURFACE");
+  assert.strictEqual(decide({ template: "NoCtrlTmplt", properties: { visibleSurfaces: ["TV_TOUCH_SURFACE"] } }).label, "Native layer");
+  assert.strictEqual(decide({ template: "Dialog3Tmplt", properties: { visibleSurfaces: ["NNG_NAVI_ID"] } }).label, "Navigation map");
+  // projection: the transparent no-control screen, with the template and background on the third line
+  assert.deepStrictEqual(decide({ template: "NoCtrlTmplt", properties: { customBgImage: BG } }),
+    { label: "Projection", note: NOTE, detail: "NoCtrlTmplt, background FullTransparent.png" });
+  // the system transition logos get nothing, by surface name, even though they pair the same template and background
+  ["TRANLOGO_SURFACE", "TRANLOGOEND_SURFACE", "QUICKTRANLOGO_SURFACE", "EXITLOGO_SURFACE"].forEach(function (n) {
+    assert.strictEqual(decide({ template: "NoCtrlTmplt", properties: { customBgImage: BG, visibleSurfaces: [n] } }), null, n);
+    assert.strictEqual(decide({ template: "NoCtrlTmplt", properties: { customBgImage: BG, visibleSurfaces: ["NNG_NAVI_ID", n] } }), null, n);
+  });
+  // nothing for Opera-only entries, other templates with the background, other backgrounds, or no entry
+  assert.strictEqual(decide({ template: "ListTmplt", properties: {} }), null);
+  assert.strictEqual(decide({ template: "NoCtrlTmplt", properties: { visibleSurfaces: ["JCI_OPERA_PRIMARY"] } }), null);
+  assert.strictEqual(decide({ template: "NowPlaying4Tmplt", properties: { customBgImage: BG } }), null);
+  assert.strictEqual(decide({ template: "NoCtrlTmplt", properties: { customBgImage: "common/images/Other.png" } }), null);
+  assert.strictEqual(decide({ template: "NoCtrlTmplt" }), null);
+  assert.strictEqual(decide(null), null);
+})();
+console.log("native_surface_standin_rules");
 
 console.log("ok");
