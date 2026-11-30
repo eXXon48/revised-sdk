@@ -58,8 +58,8 @@ Other commands report these ids:
 | `pack` | error | `build` | The package or its manifest is invalid. The message names the cause. |
 | `template` | error | `new` | Unknown template. |
 | `exists` | error | `new` | The target directory exists and is not empty. |
-| `baseline-missing` | error | `baseline check` | A listed stock file is missing from the directory. |
-| `baseline-mismatch` | error | `baseline check` | A stock file's md5 differs from the published list. |
+| `baseline-missing` | error | `baseline check`, `baseline import` | A listed stock file is missing from the directory or volume. |
+| `baseline-mismatch` | error | `baseline check`, `baseline import` | A stock file's md5 differs from the published list. |
 | `ntfs` | warning | `baseline check` | The directory is on a Windows drive; extract onto a POSIX file system. |
 | `local-toml` | warning | `baseline check` | The baseline path could not be saved to `.revised/local.toml`. |
 | `opera-sha256` | error | `opera install` | The download does not match the pinned sha256. It is deleted. |
@@ -196,9 +196,10 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `new <template> <name>` | Creates `<name>/` from a template: `app` (also writes `AGENTS.md` and `CLAUDE.md`) or `skin` (see Skins). |
 | `lint` | Checks the project (see Rules). |
 | `build` | Runs lint, then writes `dist/<name>-<version>.rvp` (unsigned). |
+| `baseline import <rootfs.tar> [--replace]` | Unpacks the stock rootfs into the `revised-sdk-baseline` volume, checks it against the published md5 list and records it. An existing volume is deleted only with `--replace`. |
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
-| `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the baseline, `--vnc` adds a live view (see Skins). |
+| `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the imported volume or a baseline directory, `--vnc` adds a live view (see Skins). |
 | `preview restart` | Builds the project, installs the new package into the running preview, then restarts Opera with an empty image cache. The page is not reloaded; the stock GUI keeps its screen and state. A failed build or install restarts nothing. |
 | `preview down` | Stops it. |
 | `preview url` | Prints the page URL for your own Opera. |
@@ -282,18 +283,33 @@ The `.up` file is a password-protected ZIP. The password is not published here. 
 
 Extraction gives you a read-only stock baseline for diffs, lint and preview. It does not let you build firmware: an unpacked, modified and repacked `.up` is rejected by the unit's update check. Revised packages never modify or redistribute `.up` files.
 
-### Extract
+### Extract and import
 
-Use Linux, WSL or the SDK container. Do not extract on NTFS: it loses modes, owners and symlinks.
+Unpack the update file to get `rootfs.tar`. This step does not touch the file system you keep your project on, so any drive will do, NTFS included:
 
 ```sh
 unzip -P "$CMU_UP_PASS" -p <ver>_update.up rootfs1upd/e0000000001.dat.gz | gunzip | gunzip > rootfs.tar
+revised-sdk baseline import rootfs.tar
+revised-sdk preview up --accept-opera-license --stock
+```
+
+`baseline import` unpacks the tar (also `.tar.gz`, `.tar.xz` and the other forms GNU tar detects) into the container volume `revised-sdk-baseline`. A volume is a Linux file system inside the container engine, so modes, numeric owners and symlinks survive, and the command needs no `sudo`. It then checks every listed file inside the container against the published md5 list and reports the same `baseline-missing` and `baseline-mismatch` findings as `baseline check`, with the paths. The exit code is not zero unless the baseline is genuine, unmodified `74.00.324A`. Only then does it record the volume in `.revised/local.toml`. A baseline that does not match is not genuine: do not use it. An unverified import leaves no volume behind.
+
+If the volume already exists, the command stops and names it. To import again, add `--replace`: `revised-sdk baseline import rootfs.tar --replace` deletes the volume first. Nothing else ever deletes it.
+
+`preview up --stock` without a directory mounts the recorded volume read-only. A volume is only for the preview. `lint` and `build` apply `three-way` diffs to a baseline directory, so for those use the directory workflow below.
+
+### Alternative: a baseline directory
+
+Extract the tar onto a POSIX file system (Linux, WSL or the SDK container) instead of the volume. Do not extract on NTFS: it loses modes, owners and symlinks.
+
+```sh
 sudo mkdir -p stock/rootfs
 sudo tar -xpf rootfs.tar --numeric-owner -C stock/rootfs
 revised-sdk baseline check stock/rootfs
 ```
 
-`baseline check` compares every listed file with the published md5 and reports `baseline-missing` and `baseline-mismatch` findings. It records the path in `.revised/local.toml`. A baseline that does not match is not genuine, unmodified `74.00.324A`: do not use it.
+`baseline check` compares every listed file with the published md5 and reports `baseline-missing` and `baseline-mismatch` findings. It records the path in `.revised/local.toml`. `preview up --stock <dir>` always uses the directory you name. Without a directory, `--stock` takes the imported volume first and the recorded directory second.
 
 ### Mount read-only
 
@@ -337,7 +353,7 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 
 ### Preview against the stock GUI
 
-- `preview up --stock [dir]` runs the stock GUI from the baseline directory (default: the one `baseline check` recorded) with stub sockets, then builds the project and installs it, so your changes show on the stock screens. The baseline is mounted read-only. The copy of the GUI lives in the container, and every `up` starts from a fresh copy.
+- `preview up --stock [dir]` runs the stock GUI from the baseline (default: the volume `baseline import` recorded, else the directory `baseline check` recorded) with stub sockets, then builds the project and installs it, so your changes show on the stock screens. The baseline is mounted read-only. The copy of the GUI lives in the container, and every `up` starts from a fresh copy.
 - `preview ctx <uiaId> <ctxtId>` opens a stock screen, for example `preview ctx system Entertainment` or `preview ctx fmradio StationList`. Ids are letters, digits or `_`.
 - The stub backend is a model of one fictitious, parked vehicle, so the stock screens behave as they do in the car. Selecting a Home tile opens Applications, Communication, Entertainment or Settings (Navigation opens the map screen, drawn as a labelled placeholder because the preview has no native map layer). The Entertainment menu opens FM radio, AM radio, USB audio, Bluetooth audio, the auxiliary input, CD, DAB and the wireless CarPlay list. It shows the wireless CarPlay row but not the USB CarPlay or Android Auto rows, because the stock GUI treats those and USB audio as mutually exclusive and showing them would hide USB audio. `preview key left` and `right` move the Home drum (it starts on Communication) and `preview key enter` opens the item in focus. `preview key back` returns to the previous screen and `preview key home` to Home. In the live view, click the screen once so Opera takes the keyboard focus; then `H` also goes Home. Screens opened with `preview ctx` also return with Back. A key sent the instant the screen changes can be lost while the new screen is still drawing: wait for the new screen (`preview eval 'framework.getCurrCtxtId()'`), and send the key again if it was dropped. The transport controls (play, pause, resume, stop, next track, previous track, the hold of previous and next, whose end moves the position, and on the disc, rewind and fast forward) of the audio screens answer only while their source is the active audio source: a screen opened by a bare `preview ctx <uiaId> <ctxtId>` has no source selected, so its buttons do nothing and look broken. Select the source from the Entertainment menu instead, as the car does.
 - `preview restart` builds the project, installs the package into the running preview and starts a new Opera process, because Opera caches images. It never reloads the page, and the screen you were on comes back. It needs a package project (it builds and reads the package name from `mod.yaml`), so it fails from a directory that is not one.

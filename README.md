@@ -11,6 +11,7 @@ revised-sdk setup --store <cmu-re-store checkout>  # once: builds the SDK image 
 revised-sdk new app mydash && cd mydash
 revised-sdk lint && revised-sdk build              # dist/mydash-0.1.0.rvp
 revised-sdk preview up --accept-opera-license      # accepts the Opera 12.10 EULA; see docs/guide.md
+# stock GUI instead of the stub: revised-sdk baseline import rootfs.tar, then add --stock (see docs/guide.md)
 ```
 
 The full guide is `docs/guide.md`. It is assembled from `docs/agents/*.md`; all parts except `simulator.md` also go into `AGENTS.md` in new projects. Edit the parts, then run `cli/t.sh env REVISED_DOCS_UPDATE=1 cargo test --test docs` to regenerate.

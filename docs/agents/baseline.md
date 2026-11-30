@@ -8,18 +8,33 @@ The `.up` file is a password-protected ZIP. The password is not published here. 
 
 Extraction gives you a read-only stock baseline for diffs, lint and preview. It does not let you build firmware: an unpacked, modified and repacked `.up` is rejected by the unit's update check. Revised packages never modify or redistribute `.up` files.
 
-### Extract
+### Extract and import
 
-Use Linux, WSL or the SDK container. Do not extract on NTFS: it loses modes, owners and symlinks.
+Unpack the update file to get `rootfs.tar`. This step does not touch the file system you keep your project on, so any drive will do, NTFS included:
 
 ```sh
 unzip -P "$CMU_UP_PASS" -p <ver>_update.up rootfs1upd/e0000000001.dat.gz | gunzip | gunzip > rootfs.tar
+revised-sdk baseline import rootfs.tar
+revised-sdk preview up --accept-opera-license --stock
+```
+
+`baseline import` unpacks the tar (also `.tar.gz`, `.tar.xz` and the other forms GNU tar detects) into the container volume `revised-sdk-baseline`. A volume is a Linux file system inside the container engine, so modes, numeric owners and symlinks survive, and the command needs no `sudo`. It then checks every listed file inside the container against the published md5 list and reports the same `baseline-missing` and `baseline-mismatch` findings as `baseline check`, with the paths. The exit code is not zero unless the baseline is genuine, unmodified `74.00.324A`. Only then does it record the volume in `.revised/local.toml`. A baseline that does not match is not genuine: do not use it. An unverified import leaves no volume behind.
+
+If the volume already exists, the command stops and names it. To import again, add `--replace`: `revised-sdk baseline import rootfs.tar --replace` deletes the volume first. Nothing else ever deletes it.
+
+`preview up --stock` without a directory mounts the recorded volume read-only. A volume is only for the preview. `lint` and `build` apply `three-way` diffs to a baseline directory, so for those use the directory workflow below.
+
+### Alternative: a baseline directory
+
+Extract the tar onto a POSIX file system (Linux, WSL or the SDK container) instead of the volume. Do not extract on NTFS: it loses modes, owners and symlinks.
+
+```sh
 sudo mkdir -p stock/rootfs
 sudo tar -xpf rootfs.tar --numeric-owner -C stock/rootfs
 revised-sdk baseline check stock/rootfs
 ```
 
-`baseline check` compares every listed file with the published md5 and reports `baseline-missing` and `baseline-mismatch` findings. It records the path in `.revised/local.toml`. A baseline that does not match is not genuine, unmodified `74.00.324A`: do not use it.
+`baseline check` compares every listed file with the published md5 and reports `baseline-missing` and `baseline-mismatch` findings. It records the path in `.revised/local.toml`. `preview up --stock <dir>` always uses the directory you name. Without a directory, `--stock` takes the imported volume first and the recorded directory second.
 
 ### Mount read-only
 

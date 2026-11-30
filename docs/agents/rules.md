@@ -54,8 +54,8 @@ Other commands report these ids:
 | `pack` | error | `build` | The package or its manifest is invalid. The message names the cause. |
 | `template` | error | `new` | Unknown template. |
 | `exists` | error | `new` | The target directory exists and is not empty. |
-| `baseline-missing` | error | `baseline check` | A listed stock file is missing from the directory. |
-| `baseline-mismatch` | error | `baseline check` | A stock file's md5 differs from the published list. |
+| `baseline-missing` | error | `baseline check`, `baseline import` | A listed stock file is missing from the directory or volume. |
+| `baseline-mismatch` | error | `baseline check`, `baseline import` | A stock file's md5 differs from the published list. |
 | `ntfs` | warning | `baseline check` | The directory is on a Windows drive; extract onto a POSIX file system. |
 | `local-toml` | warning | `baseline check` | The baseline path could not be saved to `.revised/local.toml`. |
 | `opera-sha256` | error | `opera install` | The download does not match the pinned sha256. It is deleted. |
