@@ -518,6 +518,15 @@ function preloaded(frames) {
 preloaded(ev(real(), "system", "SelectSettings").now);
 M = real(); M.show("vehsettings/SafetyTab");
 preloaded(M.connect().now);
+// the current language goes out with the preload and is one row of the language list, so the ChangeLanguage builder checks exactly one row
+(function () {
+  var st = fix("state.json"), ids = st.syssettings.LanguagesList.languageList.map(function (l) { return l.languageID; });
+  [ev(real(), "system", "SelectSettings").now, real().connect().now].forEach(function (fr) {
+    var cur = plu(fr, "syssettings", "LanguageSupported");
+    assert.strictEqual(cur.languageName.languageID, "LANGS_US_ENGLISH");
+    assert.strictEqual(ids.filter(function (id) { return id === cur.languageName.languageID; }).length, 1);
+  });
+})();
 console.log("wave_a_preload_on_select_and_connect");
 
 // every vehsettings change: each valid value is stored and echoed, shows again on re-entry; others change nothing

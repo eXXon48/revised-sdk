@@ -20,7 +20,12 @@
 // Other msgs a tab reads: AndroidAutoAvailable, AndroidAutoConnection, AppleCarPlayAvailable,
 //   AppleCarPlayConnection, AppleWirelessCarPlayAvailable (payload.enable), TemperatureUnit_Installed,
 //   DistanceUnit_Installed (payload.evData), LanguageSupported (payload.languageName { languageID,
-//   vrSupport, ttsSupport }), LanguagesList (payload.languageList [{ languageID, vrSupport, ttsSupport }], sent when ChangeLanguage opens). vehsettings Hud_Installed (payload.evData) is read by the vehsettings app.
+//   vrSupport, ttsSupport }), LanguagesList (payload.languageList [{ languageID, vrSupport, ttsSupport }]).
+//   vehsettings Hud_Installed (payload.evData) is read by the vehsettings app.
+// Languages. The ChangeLanguage rows are built only when both msgs are cached: LanguagesList (sent when ChangeLanguage opens) and
+// LanguageSupported, the current language, whose id must be in that list; the row with that id is the checked one. LanguageSupported is
+// car-wide state and the System tab builds its Language row label from it when the tab opens, so it goes out with the preload
+// (Settings select and connect), before any tab. The SystemTab ctx still repeats it.
 //
 // Variants. The simulator shows every variant the stock code can render, so each gate is set to the value
 // that reveals the most. Gate -> what it reveals -> value in the snapshot:
@@ -99,7 +104,7 @@ Object.keys(CHANGES).forEach(function (id) {
 // opens, and the Clock tab reads the time zone when it builds its rows; a value sent afterwards only updates what
 // already exists. Hud_Installed goes with them so that loading the vehicle apps cannot hide the HUD tab.
 var PRELOAD = ["AndroidAutoAvailable", "AndroidAutoConnection", "AndroidAutoSettings", "AppleCarPlayAvailable",
-  "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone"];
+  "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone", "LanguageSupported"];
 
 function preload(s) {
   return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
