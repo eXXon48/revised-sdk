@@ -44,7 +44,7 @@
 // Call. A message carries no number: the sender is a name. The stock detail screen enables its Call button when message_display.sender
 // has an addressList whose count is not 1, so the simulator sends one for a sender that is a contact with phone numbers, counting the
 // mail address plus each number (the stock source does not say what the count counts: this reading is the simulator's), and none otherwise.
-//   events   SelectCall   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact
+//   events   SelectCall   starts an outgoing call (phone module, startCall, answered at once) to the first number of that contact
 //                         and lands on phone/ActiveCall. The stock app names no choice for a sender with several numbers: the simulator
 //                         picks the first. With a call already up it is dialled as the second call; with no number it does nothing.
 // Deep flows stop at their first screen. These controls are inert: the discard, error and disambiguation screens.

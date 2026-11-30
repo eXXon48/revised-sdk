@@ -11,7 +11,7 @@
 //   syssettings SendCurrentTimeEpoch  payload.u32TimestampSec          status bar clock
 //   system   StatusUpdateNotifications  payload.messageCounts { countEmail, countSMS }          unread counters on the Communication menu
 //   system   StatusUpdateMissedCallCount payload { missedCallCount }
-//   system   StatusPhoneCall         payload { phoneCallStatus }      "Connecting" or "ActiveCall" shows the Active Call item
+//   system   StatusPhoneCall         payload { phoneCallStatus }      "ActiveCall" shows the Active Call item; the simulator answers at once and never sends "Connecting"
 // The Vehicle Status Monitor item opens a sub-list with the engine oil level item (routes.json); it takes the Applications messages.
 // The Communication menu enables contacts, phone, sms and email and shows sms and email. The Notifications item shows the sum of both counters and opens NotificationList.
 // NotificationList (routes.json) lists the unread messages: its ready function asks the msg service (msg.js, GetNewMessagesList) and reads the rows

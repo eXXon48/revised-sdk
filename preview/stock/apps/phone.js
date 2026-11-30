@@ -1,4 +1,4 @@
-// Phone app module: dial pad, recent calls list, and a call that stays at the dialing screen.
+// Phone app module: dial pad, recent calls list, and the screens of a call that is answered at once.
 //
 // Contract ids (names only), read from the stock phone app:
 //   phone  PbConnectStatus   payload { connStatus: "connected", deviceId }       once per GUI page (connect); the lists need it

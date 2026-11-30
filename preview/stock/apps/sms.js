@@ -35,7 +35,7 @@
 //                      reached. The draft is dropped.
 // Call. A message carries no number: the sender is a name, so the Call button is on (OPTION_Call) when a contact of that name holds a
 // number, and
-//   events   CallPhoneNumber   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact.
+//   events   CallPhoneNumber   starts an outgoing call (phone module, startCall, answered at once) to the first number of that contact.
 //                      The stock app names no screen or number choice for a sender with several numbers: the simulator picks the first and
 //                      lands on phone/ActiveCall. With a call already up it is dialled as the second call; with no number it does nothing.
 // Deep flows stop at their first screen. These controls are inert: SelectContinueTextMessage, and the error and contact disambiguation screens.

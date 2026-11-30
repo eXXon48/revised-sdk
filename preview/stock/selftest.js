@@ -1135,8 +1135,8 @@ function nofr(r, what) { assert.strictEqual(r.now.length, 0, what); }
   assert.deepStrictEqual(pl(later, "StatusUpdateNotifications"), { messageCounts: { countEmail: 1, countSMS: 1 } });
   assert.deepStrictEqual(pl(later, "StatusUpdateMissedCallCount"), { missedCallCount: 2 });
   assert.strictEqual(msgOf(later, "StatusPhoneCall"), undefined);
-  F.st.phone.call = { callId: 1, number: "555-0142", type: "Connecting", mute: "off" };
-  assert.deepStrictEqual(pl(F.M.show("system/Communication").later, "StatusPhoneCall"), { phoneCallStatus: "Connecting" });
+  F.st.phone.call = { callId: 1, number: "555-0142", type: "ActiveCall", mute: "off" };
+  assert.deepStrictEqual(pl(F.M.show("system/Communication").later, "StatusPhoneCall"), { phoneCallStatus: "ActiveCall" });
   var routes = { SelectPhone: "phone/DialPad", SelectCallHistory: "phone/RecentCalls", SelectContacts: "contacts/Contacts",
     SelectSms: "sms/SMSInbox", SelectEmail: "email/EmailInbox", SelectActiveCall: "phone/ActiveCall" };
   Object.keys(routes).forEach(function (k) { assert.strictEqual(target(ev(fresh().M, "system", k).now[0]), routes[k], k); });
@@ -1152,7 +1152,7 @@ function nofr(r, what) { assert.strictEqual(r.now.length, 0, what); }
 })();
 console.log("comm_menu_routes_and_parents");
 
-// phone: connect cache, history list, tab toggle, dial pad, call at the dialing screen
+// phone: connect cache, history list, tab toggle, dial pad, a call answered at once
 (function () {
   var F = fresh(), c = F.M.connect().now;
   assert.deepStrictEqual(pl(c, "PbConnectStatus"), { connStatus: "connected", deviceId: 1 });
@@ -1386,7 +1386,7 @@ console.log("contacts_connect_and_lists");
   ev(F.M, "common", "Global.GoBack");
   sendTo(F.M, "contacts", "BrowseContactName", { contactDetails: { contactName: "Marlow Fenn", id: 1 } });   // entering again shows the new contact
   assert.deepStrictEqual(pl(F.M.show("contacts/ContactDetails").later, "SendContactId"), { contactId: 1 });
-  // a number on the details screen starts a call at the dialing screen
+  // a number on the details screen starts a call answered at once
   r = sendTo(F.M, "contacts", "SelectPhoneNumber", { phoneNumber: "555-0108" });
   assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0108");
   assert.strictEqual(target(ev(fresh().M, "contacts", "ImportContacts").now[0]), "contacts/EditContacts");
