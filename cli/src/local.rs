@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Local {
     pub baseline: Option<PathBuf>,
+    /// Engine volume holding the verified baseline (`baseline import`); not a host path.
+    pub baseline_volume: Option<String>,
     pub unit_host: Option<String>,
     pub unit_key: Option<PathBuf>,
 }
@@ -34,6 +36,7 @@ pub fn load(project: &Path) -> Local {
     for (k, v) in text.lines().filter_map(kv) {
         match k {
             "baseline" => l.baseline = Some(v.into()),
+            "baseline_volume" => l.baseline_volume = Some(v),
             "unit_host" => l.unit_host = Some(v),
             "unit_key" => l.unit_key = Some(v.into()),
             _ => {}
@@ -48,6 +51,7 @@ pub fn save(project: &Path, l: &Local) -> std::io::Result<()> {
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let known = [
         ("baseline", l.baseline.as_ref().map(|p| p.to_string_lossy().replace('\\', "/"))),
+        ("baseline_volume", l.baseline_volume.clone()),
         ("unit_host", l.unit_host.clone()),
         ("unit_key", l.unit_key.as_ref().map(|p| p.to_string_lossy().replace('\\', "/"))),
     ];

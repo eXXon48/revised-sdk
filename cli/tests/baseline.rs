@@ -157,3 +157,175 @@ fn cli_png_size_prints_width_and_height() {
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!((v["data"]["width"].as_u64(), v["data"]["height"].as_u64()), (Some(800), Some(480)));
 }
+
+mod import {
+    use super::*;
+    use revised_sdk::baseline::{guard, import_args, parse_md5sum, relative_list, resolve_stock, verify_args, Stock};
+
+    #[test]
+    fn import_args_unpack_into_the_volume_keeping_modes_and_numeric_owners() {
+        let a = import_args("revised-sdk:0.1.0", "vol", "/d", "rootfs.tar.gz").join(" ");
+        assert!(a.starts_with("run --rm -v vol:/stock -v /d:/dl:ro revised-sdk:0.1.0 tar "), "{a}");
+        assert!(a.contains(" -xpf /dl/rootfs.tar.gz "), "{a}");
+        assert!(a.contains("--numeric-owner"), "{a}");
+        assert!(a.ends_with("-C /stock"), "{a}");
+    }
+
+    #[test]
+    fn verify_runs_md5sum_in_the_read_only_volume() {
+        let a = verify_args("img", "vol").join(" ");
+        assert!(a.contains("-i -v vol:/stock:ro img"), "{a}");
+        assert!(a.ends_with("cd /stock && md5sum -c -"), "{a}");
+    }
+
+    #[test]
+    fn list_loses_its_leading_slash_and_nothing_else() {
+        assert_eq!(relative_list("aa  /etc/a\nbb  /b c\n"), "aa  etc/a\nbb  b c\n");
+    }
+
+    #[test]
+    fn existing_volume_is_refused_unless_replace_is_given() {
+        let m = guard("vol", true, false).unwrap_err();
+        assert!(m.contains("vol") && m.contains("--replace"), "{m}");
+        assert_eq!(guard("vol", true, true), Ok(true));
+        assert_eq!(guard("vol", false, false), Ok(false));
+        assert_eq!(guard("vol", false, true), Ok(false), "nothing to delete");
+    }
+
+    #[test]
+    fn md5sum_output_becomes_the_directory_findings() {
+        let out = "etc/a: OK\nb: FAILED\nc/d: FAILED open or read\nmd5sum: WARNING: 2 computed checksums did NOT match\n";
+        let r = parse_md5sum(out, "x  /etc/a\ny  /b\nz  /c/d\n");
+        assert!(!r.ok);
+        assert_eq!(paths(&r, "mismatch"), ["/b"]);
+        assert_eq!(paths(&r, "missing"), ["/c/d"]);
+        assert_eq!(r.data["checked"], 3);
+        let rules: Vec<_> = r.errors.iter().map(|f| (f.rule.as_str(), f.file.clone().unwrap())).collect();
+        assert!(rules.contains(&("baseline-mismatch", "/b".into())) && rules.contains(&("baseline-missing", "/c/d".into())), "{rules:?}");
+        assert!(parse_md5sum("etc/a: OK\n", "x  /etc/a\n").ok);
+    }
+
+    #[test]
+    fn both_local_keys_round_trip_and_keep_other_lines() {
+        let d = tmp("lt");
+        std::fs::create_dir_all(d.join(".revised")).unwrap();
+        std::fs::write(d.join(".revised/local.toml"), "# mine\nextra = \"1\"\n").unwrap();
+        let l = local::Local { baseline: Some("/s".into()), baseline_volume: Some("v".into()), ..Default::default() };
+        local::save(&d, &l).unwrap();
+        assert_eq!(local::load(&d), l);
+        let t = std::fs::read_to_string(d.join(".revised/local.toml")).unwrap();
+        assert!(t.contains("# mine") && t.contains("extra = \"1\"") && t.contains("baseline_volume = \"v\""), "{t}");
+    }
+
+    #[test]
+    fn stock_resolution_order() {
+        let both = local::Local { baseline: Some("/rec".into()), baseline_volume: Some("v".into()), ..Default::default() };
+        let dir = local::Local { baseline: Some("/rec".into()), ..Default::default() };
+        assert_eq!(resolve_stock(Some("/x".into()), &both), Some(Stock::Dir("/x".into())));
+        assert_eq!(resolve_stock(None, &both), Some(Stock::Volume("v".into())));
+        assert_eq!(resolve_stock(None, &dir), Some(Stock::Dir("/rec".into())));
+        assert_eq!(resolve_stock(None, &local::Local::default()), None);
+    }
+}
+
+/// The whole `import` sequence against a fake engine: a shell script that logs its arguments.
+#[cfg(unix)]
+mod flow {
+    use super::*;
+    use revised_sdk::baseline::{import, ImportOpts};
+    use revised_sdk::engine::{Engine, Kind};
+
+    struct Fx {
+        proj: PathBuf,
+        log: PathBuf,
+        exists: PathBuf,
+        engine: Engine,
+        tar: PathBuf,
+    }
+
+    /// `verify_out` is what the fake `md5sum` run prints; `exists` = the volume is there already.
+    fn fx(name: &str, exists: bool, verify_out: &str, verify_rc: i32) -> Fx {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp(name);
+        let (log, flag, bin) = (d.join("log"), d.join("exists"), d.join("engine"));
+        if exists {
+            std::fs::write(&flag, "").unwrap();
+        }
+        std::fs::write(d.join("out"), verify_out).unwrap();
+        let script = format!(
+            "#!/bin/sh\necho \"$@\" >> {log:?}\ncase \"$1 $2\" in\n\
+             \"volume inspect\") [ -f {flag:?} ]; exit $?;;\n\"volume rm\") rm -f {flag:?}; exit 0;;\n\"image inspect\") exit 0;;\nesac\n\
+             if [ \"$3\" = -i ]; then cat >/dev/null; cat {out:?}; exit {verify_rc}; fi\ntouch {flag:?}\n",
+            out = d.join("out")
+        );
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tar = d.join("rootfs.tar");
+        std::fs::write(&tar, b"x").unwrap();
+        let proj = d.join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        Fx { proj, log, exists: flag, engine: Engine { kind: Kind::Podman, bin }, tar }
+    }
+
+    fn run(f: &Fx, replace: bool) -> Result<revised_sdk::report::Report, String> {
+        import(&f.proj, &ImportOpts { engine: &f.engine, volume: "v", file: &f.tar, replace, list: "x  /etc/a\n" })
+    }
+
+    fn calls(f: &Fx) -> String {
+        std::fs::read_to_string(&f.log).unwrap_or_default()
+    }
+
+    #[test]
+    fn existing_volume_is_never_touched_without_replace() {
+        let f = fx("keep", true, "", 0);
+        let m = run(&f, false).unwrap_err();
+        assert!(m.contains("--replace"), "{m}");
+        assert!(f.exists.exists(), "volume still there");
+        assert!(!calls(&f).contains("volume rm") && !calls(&f).contains("tar"), "{}", calls(&f));
+    }
+
+    #[test]
+    fn replace_removes_then_unpacks_and_records() {
+        let f = fx("repl", true, "etc/a: OK\n", 0);
+        let r = run(&f, true).unwrap();
+        assert!(r.ok, "{:?}", r.errors);
+        let c = calls(&f);
+        assert!(c.find("volume rm v").unwrap() < c.find(" tar ").unwrap(), "{c}");
+        assert_eq!(local::load(&f.proj).baseline_volume.as_deref(), Some("v"));
+    }
+
+    #[test]
+    fn genuine_import_into_a_new_volume_is_recorded_and_keeps_the_volume() {
+        let f = fx("new", false, "etc/a: OK\n", 0);
+        assert!(run(&f, false).unwrap().ok);
+        assert!(!calls(&f).contains("volume rm"), "{}", calls(&f));
+        assert!(f.exists.exists());
+        assert_eq!(local::load(&f.proj).baseline_volume.as_deref(), Some("v"));
+    }
+
+    #[test]
+    fn mismatch_is_reported_not_recorded_and_the_new_volume_is_dropped() {
+        let f = fx("bad", false, "etc/a: FAILED\n", 1);
+        let r = run(&f, false).unwrap();
+        assert!(!r.ok);
+        assert_eq!(paths(&r, "mismatch"), ["/etc/a"]);
+        assert!(local::load(&f.proj).baseline_volume.is_none());
+        assert!(!f.exists.exists(), "unverified volume removed");
+    }
+
+    #[test]
+    fn replace_that_fails_verification_forgets_the_old_record() {
+        let f = fx("badrepl", true, "etc/a: FAILED open or read\n", 1);
+        local::save(&f.proj, &local::Local { baseline_volume: Some("v".into()), ..Default::default() }).unwrap();
+        let r = run(&f, true).unwrap();
+        assert_eq!(paths(&r, "missing"), ["/etc/a"]);
+        assert!(local::load(&f.proj).baseline_volume.is_none());
+    }
+
+    #[test]
+    fn a_verifier_that_fails_without_naming_a_file_is_an_error_not_a_pass() {
+        let f = fx("silent", false, "", 1);
+        assert!(run(&f, false).is_err());
+        assert!(local::load(&f.proj).baseline_volume.is_none());
+    }
+}

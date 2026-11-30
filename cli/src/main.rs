@@ -39,7 +39,9 @@ fn run(args: Vec<String>) -> i32 {
         return match rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
             ["baseline", "check", d] => baseline::check_cmd(&project, std::path::Path::new(d), baseline::LIST).emit(json),
             ["baseline", "png-size", live] => png_size(live, json),
-            _ => report::env_error_in(json, "baseline", "usage: revised-sdk baseline check <dir> | png-size <live>"),
+            ["baseline", "import", f] => import_cmd(&project, f, false, json, eng.as_deref()),
+            ["baseline", "import", f, "--replace"] | ["baseline", "import", "--replace", f] => import_cmd(&project, f, true, json, eng.as_deref()),
+            _ => report::env_error_in(json, "baseline", "usage: revised-sdk baseline check <dir> | import <rootfs.tar> [--replace] | png-size <live>"),
         };
     }
     if cmd == "new" || cmd == "build" || cmd == "lint" {
@@ -50,6 +52,25 @@ fn run(args: Vec<String>) -> i32 {
         &cmd,
         &format!("unknown command {cmd:?} (setup, opera, new, build, lint, baseline, preview, push, unit)"),
     )
+}
+
+/// `baseline import <tar> [--replace]`: unpack the rootfs into the engine volume and verify it.
+fn import_cmd(project: &std::path::Path, file: &str, replace: bool, json: bool, eng: Option<&str>) -> i32 {
+    let cmd = "baseline import";
+    let e = match engine::detect(eng) {
+        Ok(e) => e,
+        Err(m) => return report::env_error_in(json, cmd, &m),
+    };
+    let o = baseline::ImportOpts { engine: &e, volume: baseline::BASELINE_VOLUME, file: std::path::Path::new(file), replace, list: baseline::LIST };
+    match baseline::import(project, &o) {
+        Ok(r) => {
+            if r.ok && !json {
+                println!("baseline imported into volume {}", baseline::BASELINE_VOLUME);
+            }
+            r.emit(json)
+        }
+        Err(m) => report::env_error_in(json, cmd, &m),
+    }
 }
 
 /// `baseline png-size <live>`: the stock PNG's pixel size, `W H` in plain mode.
@@ -146,18 +167,18 @@ fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std
     {
         return report::env_error_in(json, "preview", USAGE);
     }
-    // --stock [dir]: the dir, else the one `baseline check` recorded in .revised/local.toml
+    // --stock [dir]: the dir, else what `baseline import` / `baseline check` recorded in .revised/local.toml
     let stock_flag = rest.iter().position(|a| a == "--stock");
-    let stock_dir = stock_flag.map(|i| match rest.get(i + 1).filter(|d| !d.starts_with("--")) {
-        Some(d) => Some(PathBuf::from(d)),
-        None => local::load(project).baseline,
+    let stock_pick = stock_flag.map(|i| {
+        let explicit = rest.get(i + 1).filter(|d| !d.starts_with("--")).map(PathBuf::from);
+        baseline::resolve_stock(explicit, &local::load(project))
     });
-    let stock = match stock_dir {
+    let stock = match stock_pick {
         None => None,
         Some(None) => {
-            return report::env_error_in(json, &cmd, "--stock needs a baseline dir: `--stock <dir>` or run `revised-sdk baseline check <dir>` first");
+            return report::env_error_in(json, &cmd, "--stock needs a baseline: `--stock <dir>`, or run `revised-sdk baseline import <rootfs.tar>` or `baseline check <dir>` first");
         }
-        Some(Some(d)) => Some(d),
+        Some(Some(s)) => Some(s),
     };
     let vnc_port = match rest.iter().position(|a| a == "--vnc-port").map(|i| rest.get(i + 1).and_then(|p| p.parse::<u16>().ok())) {
         None => 5900,
@@ -165,10 +186,17 @@ fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std
         Some(_) => return report::env_error_in(json, &cmd, "--vnc-port needs a port number (1-65535)"),
     };
     let vnc = rest.iter().any(|a| a == "--vnc").then_some(vnc_port);
-    let warnings = stock.as_deref().map(preview::stock_warnings).unwrap_or_default();
-    let stock_src = match stock.as_deref().map(preview::stock_source).transpose() {
-        Ok(s) => s,
-        Err(m) => return report::env_error_in(json, &cmd, &m),
+    let warnings = match &stock {
+        Some(baseline::Stock::Dir(d)) => preview::stock_warnings(d),
+        _ => vec![],
+    };
+    let stock_src = match &stock {
+        None => None,
+        Some(baseline::Stock::Volume(v)) => Some(v.clone()),
+        Some(baseline::Stock::Dir(d)) => match preview::stock_source(d) {
+            Ok(s) => Some(s),
+            Err(m) => return report::env_error_in(json, &cmd, &m),
+        },
     };
     if sub == "up" && !accept {
         return report::env_error_in(json, &cmd, &opera_license_help(engine::detect(eng).ok().as_ref()));

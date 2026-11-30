@@ -1,11 +1,14 @@
 //! `baseline check`: md5 of every file in the published list against a stock rootfs dir.
 //! The embedded list holds Mazda path names and hashes only, never file content.
+use crate::engine::{abs_host_path, ensure_image, image_tag, Engine};
 use crate::local;
 use crate::report::{Finding, Report};
 use md5::{Digest, Md5};
 use serde_json::json;
 use std::io::Read;
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 pub const LIST: &str = include_str!("../../baseline/74.00.324A.md5");
 pub const PNG_SIZES: &str = include_str!("../../baseline/74.00.324A.png-sizes");
@@ -87,13 +90,17 @@ pub fn check(dir: &Path, list: &str) -> Report {
             _ => {}
         }
     }
+    findings("baseline check", n, missing, mismatch)
+}
+
+fn findings(cmd: &str, n: usize, missing: Vec<String>, mismatch: Vec<String>) -> Report {
     let errs = missing
         .iter()
         .map(|p| ("baseline-missing", p, "file missing from baseline dir"))
         .chain(mismatch.iter().map(|p| ("baseline-mismatch", p, "md5 differs from the published baseline")))
         .map(|(rule, p, m)| Finding { file: Some(p.clone()), ..Finding::error(rule, m) })
         .collect();
-    Report::new("baseline check", json!({"checked": n, "missing": missing, "mismatch": mismatch}), errs)
+    Report::new(cmd, json!({"checked": n, "missing": missing, "mismatch": mismatch}), errs)
 }
 
 /// `check` + ntfs hint; on ok records the absolute dir in the project's `.revised/local.toml`.
@@ -109,4 +116,151 @@ pub fn check_cmd(project: &Path, dir: &Path, list: &str) -> Report {
         }
     }
     r
+}
+
+/// Engine volume that `baseline import` fills and `preview up --stock` mounts.
+pub const BASELINE_VOLUME: &str = "revised-sdk-baseline";
+
+/// Where the stock GUI comes from.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stock {
+    Dir(PathBuf),
+    Volume(String),
+}
+
+/// What `--stock` mounts: an explicit dir wins, then the imported volume, then the dir
+/// `baseline check` recorded. None = nothing to use.
+pub fn resolve_stock(explicit: Option<PathBuf>, l: &local::Local) -> Option<Stock> {
+    explicit
+        .map(Stock::Dir)
+        .or_else(|| l.baseline_volume.clone().map(Stock::Volume))
+        .or_else(|| l.baseline.clone().map(Stock::Dir))
+}
+
+/// Unpack a rootfs tarball into the volume. GNU tar detects compression on its own.
+pub fn import_args(tag: &str, volume: &str, dl_dir: &str, file: &str) -> Vec<String> {
+    let s = String::from;
+    vec![
+        s("run"),
+        s("--rm"),
+        s("-v"),
+        format!("{volume}:/stock"),
+        s("-v"),
+        format!("{dl_dir}:/dl:ro"),
+        s(tag),
+        s("tar"),
+        s("-xpf"),
+        format!("/dl/{file}"),
+        s("--numeric-owner"),
+        s("-C"),
+        s("/stock"),
+    ]
+}
+
+/// Check the volume with the image's own `md5sum`; the list comes in on stdin.
+pub fn verify_args(tag: &str, volume: &str) -> Vec<String> {
+    let s = String::from;
+    vec![s("run"), s("--rm"), s("-i"), s("-v"), format!("{volume}:/stock:ro"), s(tag), s("sh"), s("-c"), s("cd /stock && md5sum -c -")]
+}
+
+/// The list with paths relative to the volume root (`md5sum -c` runs in `/stock`).
+pub fn relative_list(list: &str) -> String {
+    list.lines().filter_map(|l| l.split_once("  /")).map(|(h, p)| format!("{h}  {p}\n")).collect()
+}
+
+/// `Ok(true)` = delete the existing volume first. Only `--replace` may destroy a volume.
+pub fn guard(volume: &str, exists: bool, replace: bool) -> Result<bool, String> {
+    if exists && !replace {
+        return Err(format!("volume {volume} already exists: pass --replace to delete it and import again"));
+    }
+    Ok(exists)
+}
+
+/// Turn `md5sum -c` output into the same findings `check` gives for a directory.
+pub fn parse_md5sum(out: &str, list: &str) -> Report {
+    let (mut missing, mut mismatch) = (vec![], vec![]);
+    for l in out.lines() {
+        if let Some(p) = l.strip_suffix(": FAILED open or read") {
+            missing.push(format!("/{p}"));
+        } else if let Some(p) = l.strip_suffix(": FAILED") {
+            mismatch.push(format!("/{p}"));
+        }
+    }
+    let n = list.lines().filter(|l| l.contains("  /")).count();
+    findings("baseline import", n, missing, mismatch)
+}
+
+pub struct ImportOpts<'a> {
+    pub engine: &'a Engine,
+    pub volume: &'a str,
+    pub file: &'a Path,
+    pub replace: bool,
+    pub list: &'a str,
+}
+
+fn engine_ok(e: &Engine, args: &[&str]) -> bool {
+    Command::new(&e.bin).args(args).output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Unpack `file` into the volume, verify it against the list, record it only if genuine.
+/// Err = environment problem (exit 2); Ok(report) carries the findings. The volume is
+/// removed beforehand only on `--replace`; a volume this run filled and could not verify
+/// is removed again, so a failed import never leaves a usable-looking baseline behind.
+pub fn import(project: &Path, o: &ImportOpts) -> Result<Report, String> {
+    let (e, vol) = (o.engine, o.volume);
+    let remove = guard(vol, engine_ok(e, &["volume", "inspect", vol]), o.replace)?;
+    if !o.file.is_file() {
+        return Err(format!("{} is not a file", o.file.display()));
+    }
+    let abs = std::path::absolute(o.file).map_err(|x| format!("cannot resolve {}: {x}", o.file.display()))?;
+    let dir = abs_host_path(abs.parent().ok_or("file has no directory")?)?;
+    let name = abs.file_name().and_then(|n| n.to_str()).ok_or("file name is not UTF-8")?;
+    let tag = image_tag();
+    ensure_image(e, &tag)?;
+    if remove {
+        let mut l = local::load(project);
+        if l.baseline_volume.as_deref() == Some(vol) {
+            l.baseline_volume = None;
+            let _ = local::save(project, &l);
+        }
+        if !engine_ok(e, &["volume", "rm", vol]) {
+            return Err(format!("cannot remove volume {vol} (is a container using it?)"));
+        }
+    }
+    let drop_new = || {
+        engine_ok(e, &["volume", "rm", vol]);
+    };
+    if !matches!(Command::new(&e.bin).args(import_args(&tag, vol, &dir, name)).status(), Ok(s) if s.success()) {
+        drop_new();
+        return Err(format!("unpacking {} into volume {vol} failed", o.file.display()));
+    }
+    let mut child = Command::new(&e.bin)
+        .args(verify_args(&tag, vol))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|x| format!("cannot run {}: {x}", e.bin.display()))?;
+    let mut stdin = child.stdin.take().expect("piped");
+    let input = relative_list(o.list);
+    // md5sum reads the whole list before it prints anything, so writing first cannot deadlock
+    stdin.write_all(input.as_bytes()).map_err(|x| x.to_string())?;
+    drop(stdin);
+    let out = child.wait_with_output().map_err(|x| x.to_string())?;
+    let mut r = parse_md5sum(&String::from_utf8_lossy(&out.stdout), o.list);
+    if r.ok && !out.status.success() {
+        drop_new();
+        return Err("the verification run failed without naming a file".into());
+    }
+    r.command = "baseline import".into();
+    if r.ok {
+        let mut l = local::load(project);
+        l.baseline_volume = Some(vol.to_string());
+        if let Err(x) = local::save(project, &l) {
+            r.errors.push(Finding::warning("local-toml", &format!("cannot record baseline volume: {x}")));
+        }
+    } else {
+        drop_new();
+    }
+    Ok(r)
 }
