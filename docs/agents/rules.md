@@ -64,7 +64,7 @@ Other commands report these ids:
 | `env` | error | any | Environment problem (no engine, unit unreachable, bad key). Exit code 2. |
 | `io` | error | `new`, `build` | A file cannot be read or written. |
 
-When a `preview` or `unit` action itself fails (exit 1), the rule id is the sub-command: `up`, `down`, `url`, `eval`, `shot`, `logs`, `key`.
+When a `preview` or `unit` action itself fails (exit 1), the rule id is the sub-command: `up`, `restart`, `down`, `url`, `eval`, `shot`, `logs`, `key`.
 
 ### Jail rules
 

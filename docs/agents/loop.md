@@ -22,6 +22,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
 | `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the baseline, `--vnc` adds a live view (see Skins). |
+| `preview restart` | Builds the project, installs the new package into the running preview, then restarts Opera with an empty image cache. The page is not reloaded; the stock GUI keeps its screen and state. A failed build or install restarts nothing. |
 | `preview down` | Stops it. |
 | `preview url` | Prints the page URL for your own Opera. |
 | `preview eval '<js>'` | Runs JavaScript in the page and returns the result. |
