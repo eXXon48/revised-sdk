@@ -90,17 +90,24 @@ console.log("handler_throw_is_contained");
 
 // a handler result can replace the top screen or unwind the Back stack to an earlier screen
 (function () {
-  var Mh = model.create({}, [], { fm: { events: {
+  function back(Mx) { var f = ev(Mx, "common", "Global.GoBack").now[0]; return f && target(f); }
+  var Mh = model.create({}, [{ on: "common/Global.GoBack", go: "back" }], { fm: { events: {
     Rep: function () { return { go: "x/B", replace: true }; },
     Unw: function () { return { go: "x/A", unwind: true }; },
+    Anchor: function () { return { go: "x/Z", unwind: "x/B" }; },
     Push: function () { return { go: "x/C" }; }
   } } });
   Mh.show("x/A"); ev(Mh, "fm", "Push"); ev(Mh, "fm", "Rep");
-  assert.strictEqual(Mh.top(), "x/B");                                       // replaced C, not pushed on it
-  ev(Mh, "fm", "Push"); assert.strictEqual(Mh.top(), "x/C");
-  assert.strictEqual(target(ev(Mh, "fm", "Unw").now[0]), "x/A");           // popped C, B-replacement and C down to A
-  assert.strictEqual(ev(Mh, "common", "Global.GoBack").now.length, 0);       // nothing left under A
-  Mh.show("x/D"); assert.strictEqual(target(ev(Mh, "fm", "Unw").now[0]), "x/A"); assert.strictEqual(Mh.top(), "x/A");   // not on the stack: replaces
+  assert.strictEqual(Mh.top(), "x/B");                                // replaced C, not pushed on it
+  ev(Mh, "fm", "Push"); assert.strictEqual(Mh.top(), "x/C");          // stack: A, B
+  assert.strictEqual(target(ev(Mh, "fm", "Unw").now[0]), "x/A");      // unwound to A
+  assert.strictEqual(back(Mh), undefined);                            // nothing left under A
+  // the screen is not on the stack: the target is pushed like any other
+  Mh.show("x/D"); ev(Mh, "fm", "Unw"); assert.strictEqual(Mh.top(), "x/A"); assert.strictEqual(back(Mh), "x/D");
+  // a named anchor: back to that screen, the target in its place
+  Mh.show("x/A"); ev(Mh, "fm", "Push"); Mh.show("x/B"); ev(Mh, "fm", "Push");   // stack: A, B
+  ev(Mh, "fm", "Anchor"); assert.strictEqual(Mh.top(), "x/Z"); assert.strictEqual(back(Mh), "x/A");   // B was replaced by Z
+  Mh.show("x/E"); ev(Mh, "fm", "Anchor"); assert.strictEqual(back(Mh), "x/E");   // anchor not on the stack: pushed
 })();
 console.log("handler_go_replace_and_unwind");
 
@@ -1184,20 +1191,16 @@ console.log("phone_connect_history_and_tab");
   sendTo(F.M, "phone", "DialpadUpdateNumericField", { phoneNumber: "5550142" });
   assert.strictEqual(F.st.phone.number, "5550142");
   var r = ev(F.M, "phone", "CallDialpadNumber");
-  assert.strictEqual(F.M.top(), "phone/ActiveCall");   // the dialing screen, the call goes no further
-  assert.deepStrictEqual(F.st.phone.call, { callId: 1, number: "5550142", type: "Connecting", mute: "off" });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall");   // the call is answered at once
+  assert.deepStrictEqual(F.st.phone.call, { callId: 1, number: "5550142", type: "ActiveCall", mute: "off" });
   assert.strictEqual(F.st.phone.number, "");
-  assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "Connecting" });
-  var info = { activeCallInfoMsg: { type: "Connecting", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "5550142", isActive: true } };
+  assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "ActiveCall" });
+  var info = { activeCallInfoMsg: { type: "ActiveCall", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "5550142", isActive: true } };
   assert.deepStrictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo"), info);
   // mute flips and wraps back
   assert.strictEqual(plu(ev(F.M, "phone", "SelectMuteCall").now, "phone", "ActiveCallInfo").activeCallInfoMsg.mute, "on");
   assert.strictEqual(F.st.phone.call.mute, "on");
   assert.strictEqual(plu(ev(F.M, "phone", "SelectMuteCall").now, "phone", "ActiveCallInfo").activeCallInfoMsg.mute, "off");
-  // a second call is refused while one is on the screen
-  var keep = JSON.stringify(F.st.phone);
-  nofr(sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" }), "second call");
-  assert.strictEqual(JSON.stringify(F.st.phone), keep);
   r = ev(F.M, "phone", "SelectEndCall");
   assert.strictEqual(F.st.phone.call, null); assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "NoCall" });
   assert.strictEqual(F.M.top(), "phone/DialPad");
@@ -1210,13 +1213,110 @@ console.log("phone_connect_history_and_tab");
   ev(F.M, "phone", "SelectEndCall");
   sendTo(F.M, "phone", "SystemRedial", { phoneNumber: "555-0123" });
   assert.strictEqual(F.st.phone.call.number, "555-0123");
-  // the other controls on the call screen are inert
-  keep = JSON.stringify(F.st);
-  ["SelectAddCall", "SelectDtmfShow", "SelectDtmfHide"].forEach(function (id) { nofr(ev(F.M, "phone", id), id); });
-  nofr(sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "5" }), "digit");
-  assert.strictEqual(JSON.stringify(F.st), keep);
 })();
 console.log("phone_dial_and_call");
+
+// a second call, merge, switch, the keypad and the communication menu
+(function () {
+  function conf(F) { var f = plu(F.M.show(F.M.top()).later, "phone", "ConferenceCallInfo"); return f && f.conferenceCallInfoMsg; }
+  function ctxs(r) { return r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target); }
+  function back(F) { var f = ev(F.M, "common", "Global.GoBack").now[0]; return f && target(f); }
+  var F = fresh(); ev(F.M, "system", "SelectPhone");
+  sendTo(F.M, "phone", "DialpadUpdateNumericField", { phoneNumber: "5550142" }); ev(F.M, "phone", "CallDialpadNumber");
+  assert.strictEqual(F.M.top(), "phone/ActiveCall");
+  // controls that need two calls do nothing with one
+  var keep = JSON.stringify(F.st);
+  ["SelectMergeCall", "SelectSwitchCall"].forEach(function (id) { nofr(ev(F.M, "phone", id), id); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  // Add call opens the list; its Dial row opens the dial pad; dialling starts the second call in place of the call screen
+  assert.deepStrictEqual(ctxs(ev(F.M, "phone", "SelectAddCall")), ["phone/AddCall"]);
+  assert.deepStrictEqual(ctxs(ev(F.M, "phone", "SelectDialPad")), ["phone/DialPad"]);
+  sendTo(F.M, "phone", "DialpadUpdateNumericField", { phoneNumber: "5550177" });
+  var r = ev(F.M, "phone", "CallDialpadNumber");
+  assert.deepStrictEqual(ctxs(r), ["phone/ActiveCall2"]); assert.strictEqual(F.M.top(), "phone/ActiveCall2");
+  assert.deepStrictEqual(F.st.phone.call2, { callId: 2, number: "5550177" }); assert.strictEqual(F.st.phone.active, 2); assert.strictEqual(F.st.phone.number, "");
+  assert.deepStrictEqual(conf(F), { type: "ActiveCall", phoneNumber1: "5550142", phoneNumber2: "5550177", cmuorphone: "Vehicle", mute: "off", isActive1: false, isActive2: true });
+  assert.strictEqual(F.M.show("phone/ActiveCall2") && back(F), "phone/DialPad");   // the call screen was replaced; Back goes to where the first call was dialled
+  F.M.show("phone/ActiveCall2");
+  // a third call is refused
+  keep = JSON.stringify(F.st); nofr(sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" }), "third call"); assert.strictEqual(JSON.stringify(F.st), keep);
+  // switch: the screens replace each other and the flags flip; a second read shows it stuck
+  r = ev(F.M, "phone", "SelectSwitchCall");
+  assert.deepStrictEqual(ctxs(r), ["phone/ActiveCall1"]); assert.strictEqual(F.M.top(), "phone/ActiveCall1");
+  assert.strictEqual(F.st.phone.active, 1); assert.deepStrictEqual([conf(F).isActive1, conf(F).isActive2], [true, false]);
+  assert.deepStrictEqual(ctxs(ev(F.M, "phone", "SelectSwitchCall")), ["phone/ActiveCall2"]);
+  // mute acts on the pair and answers with the conference info
+  r = ev(F.M, "phone", "SelectMuteCall");
+  assert.strictEqual(plu(r.now, "phone", "ConferenceCallInfo").conferenceCallInfoMsg.mute, "on"); assert.strictEqual(conf(F).mute, "on");
+  assert.strictEqual(plu(F.M.show("system/Communication").later, "system", "StatusPhoneCall").phoneCallStatus, "ActiveCall");
+  // the Active Call item opens the screen of the calls up
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(ctxs(ev(F.M, "system", "SelectActiveCall")), ["phone/ActiveCall2"]);
+  // merge
+  assert.deepStrictEqual(ctxs(ev(F.M, "phone", "SelectMergeCall")), ["phone/ActiveCallMerged"]); assert.strictEqual(F.st.phone.merged, true);
+  assert.deepStrictEqual([conf(F).isActive1, conf(F).isActive2], [true, true]);
+  nofr(ev(F.M, "phone", "SelectSwitchCall"), "switch when merged"); nofr(ev(F.M, "phone", "SelectMergeCall"), "merge twice");
+  assert.strictEqual(F.M.top(), "phone/ActiveCallMerged");
+  // ending a merged call ends both
+  r = ev(F.M, "phone", "SelectEndCall");
+  assert.strictEqual(F.st.phone.call, null); assert.strictEqual(F.st.phone.call2, null); assert.strictEqual(F.st.phone.merged, false);
+  assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "NoCall" });
+  // two calls, not merged: ending the active one leaves the other as the one call
+  F.M.show("system/HomeScreen"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  ev(F.M, "phone", "SelectAddCall"); ev(F.M, "phone", "SelectRecentCalls"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall2");
+  ev(F.M, "phone", "SelectEndCall");
+  assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0142"); assert.strictEqual(F.st.phone.call2, null);
+  assert.strictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg.phoneNumber, "555-0142");
+  ev(F.M, "phone", "SelectAddCall"); ev(F.M, "phone", "SelectRecentCalls"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
+  ev(F.M, "phone", "SelectSwitchCall"); assert.strictEqual(F.M.top(), "phone/ActiveCall1");
+  ev(F.M, "phone", "SelectEndCall");   // call 1 ends: call 2 is what remains
+  assert.strictEqual(F.st.phone.call.number, "555-0123"); assert.strictEqual(F.M.top(), "phone/ActiveCall");
+  ev(F.M, "phone", "SelectEndCall"); assert.strictEqual(F.st.phone.call, null);
+})();
+console.log("phone_second_call_merge_and_switch");
+
+// the DTMF keypad
+(function () {
+  var F = fresh(); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  function shown(frames) { var f = plu(frames, "phone", "ShowDtmfDigit"); return f && f.number; }
+  ev(F.M, "phone", "SelectDtmfShow");
+  assert.strictEqual(F.M.top(), "phone/ActiveCallDTMF"); assert.strictEqual(shown(F.M.show("phone/ActiveCallDTMF").later), undefined);
+  assert.strictEqual(shown(sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "5" }).now), "5");
+  assert.strictEqual(shown(sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "#" }).now), "5#");
+  sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "0" });
+  assert.strictEqual(F.st.phone.dtmf, "5#0");
+  assert.strictEqual(shown(F.M.show("phone/ActiveCallDTMF").later), "5#0");   // a new entry is told the digits again
+  // hide goes back to the call screen, and the keypad opens empty again
+  assert.strictEqual(target(ev(F.M, "phone", "SelectDtmfHide").now[0]), "phone/ActiveCall");
+  ev(F.M, "phone", "SelectDtmfShow"); assert.strictEqual(F.st.phone.dtmf, ""); assert.strictEqual(shown(F.M.show(F.M.top()).later), undefined);
+  // a bad digit, or a digit while no keypad is open, changes nothing
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { digit: 5 }, { digit: "" }, { digit: "55" }, { digit: "a" }, { digit: "+" }].forEach(function (p) { nofr(sendTo(F.M, "phone", "SelectKeypadDigit", p), JSON.stringify(p)); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  ev(F.M, "phone", "SelectDtmfHide"); nofr(sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "5" }), "no keypad"); nofr(ev(F.M, "phone", "SelectDtmfHide"), "hide without keypad");
+  // the keypad of each two-call screen
+  sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" }); F.M.show("phone/ActiveCall2");
+  assert.strictEqual(target(ev(F.M, "phone", "SelectDtmfShow").now[0]), "phone/ActiveCall2DTMF");
+  assert.strictEqual(target(ev(F.M, "phone", "SelectDtmfHide").now[0]), "phone/ActiveCall2");
+  ev(F.M, "phone", "SelectSwitchCall"); assert.strictEqual(target(ev(F.M, "phone", "SelectDtmfShow").now[0]), "phone/ActiveCall1DTMF"); ev(F.M, "phone", "SelectDtmfHide");
+  ev(F.M, "phone", "SelectMergeCall"); assert.strictEqual(target(ev(F.M, "phone", "SelectDtmfShow").now[0]), "phone/ActiveCallMergedDTMF");
+  // the length is capped
+  for (var i = 0; i < 45; i++) sendTo(F.M, "phone", "SelectKeypadDigit", { digit: "1" });
+  assert.strictEqual(F.st.phone.dtmf.length, 40);
+  // no call: no keypad
+  var G = fresh(); G.M.show("phone/ActiveCall"); nofr(ev(G.M, "phone", "SelectDtmfShow"), "no call");
+})();
+console.log("phone_dtmf_keypad_shows_digits");
+
+// the communication menu button closes onto the Communication menu, and Back returns to the call
+(function () {
+  var F = fresh(); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  var r = ev(F.M, "phone", "SelectComMenu");
+  assert.strictEqual(target(r.now[0]), "system/Communication"); assert.strictEqual(F.M.top(), "system/Communication");
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "phone/ActiveCall");
+  assert.strictEqual(F.st.phone.call.number, "555-0142");
+})();
+console.log("phone_com_menu_leaves_no_menu_up");
 
 (function () {
   var F = fresh(); ev(F.M, "system", "SelectPhone");
@@ -1407,12 +1507,11 @@ console.log("notification_list_rows_open_and_leave_the_list");
   assert.strictEqual(F.st.phone.call, null);
   var r = ev(F.M, "sms", "CallPhoneNumber");
   assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(target(r.now.filter(function (f) { return f.msgType === "ctxtChg"; })[0]), "phone/ActiveCall");
-  assert.strictEqual(plu(r.now, "system", "StatusPhoneCall").phoneCallStatus, "Connecting");
-  assert.strictEqual(F.st.phone.call.number, "555-0123"); assert.strictEqual(F.st.phone.call.type, "Connecting");
-  assert.deepStrictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg, { type: "Connecting", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "555-0123", isActive: true });
-  // a second press with the call up changes nothing; ending the call returns to the message
-  var keep = JSON.stringify(F.st); nofr(ev(F.M, "sms", "CallPhoneNumber"), "call already up");
-  assert.strictEqual(JSON.stringify(F.st), keep);
+  assert.strictEqual(plu(r.now, "system", "StatusPhoneCall").phoneCallStatus, "ActiveCall");
+  assert.strictEqual(F.st.phone.call.number, "555-0123"); assert.strictEqual(F.st.phone.call.type, "ActiveCall");
+  assert.deepStrictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg, { type: "ActiveCall", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "555-0123", isActive: true });
+  // ending the call returns to the message
+  var keep;
   ev(F.M, "phone", "SelectEndCall"); assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.phone.call, null);
   // a sender that is not a contact: no call, and the button is off
   F.st.sms.messages[1].sender = "Nobody Known"; keep = JSON.stringify(F.st);
@@ -1428,6 +1527,11 @@ console.log("notification_list_rows_open_and_leave_the_list");
   assert.strictEqual(G.M.top(), "phone/ActiveCall"); assert.strictEqual(G.st.phone.call.number, "555-0166");
   assert.strictEqual(plu(G.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg.phoneNumber, "555-0166");
   ev(G.M, "common", "Global.GoBack"); assert.strictEqual(G.M.top(), "email/EmailMessageDetail");
+  // with a call up, the message call is the second call and Back returns to the message
+  ev(G.M, "phone", "SelectEndCall"); G.M.show("system/HomeScreen"); sendTo(G.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  G.M.show("email/EmailMessageDetail"); ev(G.M, "email", "SelectCall");
+  assert.strictEqual(G.M.top(), "phone/ActiveCall2"); assert.strictEqual(G.st.phone.call2.number, "555-0166"); assert.strictEqual(G.st.phone.call.number, "555-0142");
+  assert.strictEqual(target(ev(G.M, "common", "Global.GoBack").now[0]), "email/EmailMessageDetail");
 })();
 console.log("message_call_starts_outgoing_call");
 

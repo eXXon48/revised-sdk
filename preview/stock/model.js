@@ -62,12 +62,12 @@ function create(state, rules, apps) {
     var i;
     if (target === "home") { stack = []; show(HOME, out); return; }
     if (target === "back") { if (stack.length) show(stack.pop(), out); return; }
-    if (replace === "unwind") {
-      // back to the nearest earlier screen that is the target; with none on the stack, the target replaces this one
-      i = stack.lastIndexOf(target);
-      if (i >= 0) stack.length = i;
-      show(target, out);
-      return;
+    if (typeof replace === "string") {  // an anchor: the screen to unwind to
+      // back to the nearest earlier screen of that name on the stack, and the target in its place;
+      // with that screen not on the stack, the target is pushed like any other
+      i = stack.lastIndexOf(replace);
+      if (i >= 0) { stack.length = i; show(target, out); return; }
+      replace = false;
     }
     if (!replace && cur) stack.push(cur);
     show(target, out);
@@ -127,7 +127,7 @@ function create(state, rules, apps) {
       catch (e) { console.log("[preview] event handler failed: " + o.uiaId + "/" + o.eventId + ": " + String(e.message || e)); res = null; }
       if (res) out.now = out.now.concat(res.frames || []);
     }
-    if (res && res.go) go(res.go, res.unwind ? "unwind" : !!res.replace, out); else route(o, out);
+    if (res && res.go) go(res.go, res.unwind ? (res.unwind === true ? res.go : res.unwind) : !!res.replace, out); else route(o, out);
     out.now = out.now.concat(after(o.eventId));
     return out;
   };

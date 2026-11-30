@@ -247,6 +247,10 @@
     "deviceId": 1,
     "number": "",
     "call": null,
+    "call2": null,
+    "active": 1,
+    "merged": false,
+    "dtmf": "",
     "recentTab": 1,
     "calls": [
       { "id": 1, "displayName": "Rowan Pike", "number": "555-0142", "category": "Received", "timestamp": 1767265200 },

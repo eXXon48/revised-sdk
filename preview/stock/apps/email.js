@@ -46,7 +46,7 @@
 // mail address plus each number (the stock source does not say what the count counts: this reading is the simulator's), and none otherwise.
 //   events   SelectCall   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact
 //                         and lands on phone/ActiveCall. The stock app names no choice for a sender with several numbers: the simulator
-//                         picks the first. With a call already up, or no number, the button does nothing.
+//                         picks the first. With a call already up it is dialled as the second call; with no number it does nothing.
 // Deep flows stop at their first screen. These controls are inert: the discard, error and disambiguation screens.
 // SelectMessage (the read-aloud button of the detail screen) is speech with no visible state, and the simulator has no speech: on the
 // detail screen it does nothing; from EmailReply it opens the preset list. The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState

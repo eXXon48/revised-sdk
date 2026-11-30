@@ -37,7 +37,7 @@
 // number, and
 //   events   CallPhoneNumber   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact.
 //                      The stock app names no screen or number choice for a sender with several numbers: the simulator picks the first and
-//                      lands on phone/ActiveCall. With a call already up, or no number, the button does nothing.
+//                      lands on phone/ActiveCall. With a call already up it is dialled as the second call; with no number it does nothing.
 // Deep flows stop at their first screen. These controls are inert: SelectContinueTextMessage, and the error and contact disambiguation screens.
 // The Play/Pause button sends Global.Resume or Global.Pause only after a playback msg or error; the message audio is not emulated.
 //
