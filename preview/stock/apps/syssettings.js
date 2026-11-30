@@ -39,6 +39,9 @@
 //   Not sent, so the items stay enabled: DisplayOverTemperature, NaviStatus, Global.AtSpeed.
 // The Safety and Vehicle tabs are modelled by vehsettings.js and the Sound tab by audiosettings.js; this module only routes to
 // them (the tab events in routes.json). The HUD tab routes to vehsettings/HUDTab, which no module draws.
+// About list: SelectVersion opens sysupdate/SoftwareInfo and SelectAgreementsAndDisclaimers opens syssettings/AgreementsDisclaimers
+// (both in routes.json). The agreements screen is a static scroll text and needs no msg. Its OK button only logs in the stock app and
+// sends no event, so it dismisses nothing; the Back chevron leaves the screen.
 
 function msg(uiaId, msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };

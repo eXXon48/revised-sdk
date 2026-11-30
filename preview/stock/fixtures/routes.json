@@ -133,6 +133,7 @@
   { "on": "system/SelectHDTrafficImage", "go": "hdtrafficimage/HDTrafficImage" },
   { "on": "syssettings/SelectMusicDatabaseUpdate", "go": "sysupdate/SearchMusicDBUpdates" },
   { "on": "syssettings/SelectVersion", "go": "sysupdate/SoftwareInfo" },
+  { "on": "syssettings/SelectAgreementsAndDisclaimers", "go": "syssettings/AgreementsDisclaimers" },
   { "on": "schedmaint/SelectScheduledMaintenance", "go": "schedmaint/ScheduledMaintenanceDetail" },
   { "on": "schedmaint/SelectTireRotation", "go": "schedmaint/TireRotationDetail" },
   { "on": "schedmaint/SelectOilChange", "go": "schedmaint/OilChangeDetail" },

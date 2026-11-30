@@ -1759,4 +1759,13 @@ console.log("hdtraffic_emnavi_sysupdate_static");
 })();
 console.log("wave_e_apps_without_data");
 
+// About list: both rows open their screen
+(function () {
+  var G = fresh();
+  assert.strictEqual(target(ev(G.M, "syssettings", "SelectAgreementsAndDisclaimers").now[0]), "syssettings/AgreementsDisclaimers");
+  assert.strictEqual(target(ev(G.M, "common", "Global.GoBack").now[0]), HOME);
+  G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectVersion").now[0]), "sysupdate/SoftwareInfo");
+})();
+console.log("about_rows_open");
+
 console.log("ok");
