@@ -60,8 +60,9 @@ until_eval() {
 
 # Navigation walk, run once on the plain stock GUI and once on a skin project (REVISED_SKIN).
 # Input: the Home drum and Back/Home go by knob keys, each step asserting where focus or the
-# context id ends up; the lists and screens below Home are reached with the GUI's own events
-# (`send`), because their focus position after a context change is not known to this script.
+# context id ends up; the screens below Home are reached with the GUI's own events (`send`),
+# because where the focus starts after a context change is not known to this script. Inside a list,
+# the walk reads the focused row from its `focus` class.
 # `walk <prefix>` saves its shots as <prefix>ent.png, <prefix>fm.png and so on in the current directory.
 ctx='framework.getCurrCtxtId()'
 hl='(function(){var n=document.querySelectorAll("[class*=Highlight]");for(var i=0;i<n.length;i++){if(/Visible/.test(n[i].className))return n[i].className}return "none"})()'
