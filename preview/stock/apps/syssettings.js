@@ -39,6 +39,9 @@
 //   Not sent, so the items stay enabled: DisplayOverTemperature, NaviStatus, Global.AtSpeed.
 // The Safety and Vehicle tabs are modelled by vehsettings.js and the Sound tab by audiosettings.js; this module only routes to
 // them (the tab events in routes.json). The HUD tab routes to vehsettings/HUDTab, which no module draws.
+// Adjust Time: SelectSetClock opens SetClock (routes.json). Its hour, minute and AM/PM buttons change the time inside the GUI and the
+// GUI then sends SetTime { u32TimestampSec } (the Back button sends Global.GoBack). The event gets no handler: the stock app waits for no
+// answer and shows the time it just set. No time msg is sent, so the screen starts at the browser clock.
 // About list: SelectVersion opens sysupdate/SoftwareInfo and SelectAgreementsAndDisclaimers opens syssettings/AgreementsDisclaimers
 // (both in routes.json). The agreements screen is a static scroll text and needs no msg. Its OK button only logs in the stock app and
 // sends no event, so it dismisses nothing; the Back chevron leaves the screen.

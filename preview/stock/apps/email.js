@@ -9,6 +9,7 @@
 //                                       recipients { contacts: [{ name, type }] }, subject, hasAttachments, body, isFirst, isLast }
 //   screens  EmailInbox, InboxSelector, EmailMessageDetail
 //   events   SelectInboxSelector                                                                      opens InboxSelector (routes.json)
+//   events   SelectCommunication, SelectInbox                                                         control panel buttons (routes.json): the Communication menu and the inbox
 //   events   SelectAccountName      payload { InstanceID, accountName }                               an account row of the selector
 //   events   SelectAllAccounts                                                                        the all accounts row
 //   events   SelectImportEmail                                                                        the update row; answered with AppDownloadedMessagesPayload again, which makes the GUI ask for the list
@@ -21,7 +22,9 @@
 //
 // Deep flows stop at their first screen. The detail screen sets isFirst and isLast, so previous and next stay disabled (they would
 // otherwise seek the active audio source). These controls are inert: SelectReply,
-// SelectReplyAll, SelectDelete, SelectMessage, and the preset, reply, discard, delete, error and disambiguation screens.
+// SelectReplyAll, SelectCall, SelectDelete, SelectMessage, and the preset, reply, discard, delete, error and disambiguation screens.
+// The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState msg or a playback error; the message audio is
+// not emulated, so it sends nothing here.
 // The recipient of every message is the made-up name "Driver". No mail is ever composed or sent.
 //
 // Variants. The inbox lists one row per message with the unread style (status 1); the hint style (status 2) is not shown.

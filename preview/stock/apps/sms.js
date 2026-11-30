@@ -9,14 +9,16 @@
 //   (ImportMessages is answered with DownloadedMessagesPayload again: that message makes the GUI ask for the list and ends Updating)
 //   screens  SMSInbox, SMSMessageDetail
 //   events   ImportMessages                                                                      the update row
+//   events   SelectCommunication, SelectInbox                                                    control panel buttons (routes.json): the Communication menu and the inbox
 //   events   SelectConversation     payload { conversation }                                      an inbox row; conversation is the message id
 // state.sms: instanceId, messages (id, sender, datetime, status 1 = unread, body). The detail screen shows the message last selected.
 // Opening a message marks it read: the list, the inbox styling and the unread counter on the Communication menu follow.
 //
 // Deep flows stop at their first screen. The detail screen shows its Play, Reply, Delete and Call options off, and isFirst and
 // isLast on, so the previous and next buttons stay disabled (they would otherwise seek the active audio source). These controls
-// are inert: SelectReply, SelectDelete, SelectBody, Send, SelectContinueTextMessage, and the
+// are inert: Reply, CallPhoneNumber, Delete (the control panel buttons), SelectBody, Send, SelectContinueTextMessage, and the
 // preset message, reply, delete confirmation, error and contact disambiguation screens. No message is ever composed or sent.
+// The Play/Pause button sends Global.Resume or Global.Pause only after a playback msg or error; the message audio is not emulated.
 //
 // Variants. The detail screen has one layout. The unread style (status 1) is shown; the hint style (status 2) is not.
 

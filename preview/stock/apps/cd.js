@@ -27,8 +27,11 @@
 //
 // Variants. A disc is either a data disc (folders and files, shown) or an audio disc. The audio disc side
 // (TrackList of numbered tracks, SelectRepeatMusic, SelectShuffleMusic) is not shown.
-// Not emulated: the disc error and mechanical error screens, the disc loading and eject states, scan and
-// the fast-forward and rewind buttons.
+// Control panel buttons left unmapped: scan (HandleStartScan, HandleStopScan) and the hold of prev and next (Global.Rewind,
+// Global.FastForward). The stock app reads the OperationStatus payload two ways (status as the plain string "Playing" in one handler,
+// status.operationStatus in another), so the msg that shows scanning cannot be read from the sources. Rewind and fast-forward need a
+// playback clock, and the simulator has none: the elapsed time stays 0.
+// Not emulated: the disc error and mechanical error screens, and the disc loading and eject states.
 
 var ITEM_FILE = 84, ITEM_FOLDER = 70;
 var REPEAT = ["RepeatOff", "RepeatTrack", "RepeatFolder"];

@@ -19,6 +19,7 @@
 //   events   SelectSwitchView, SelectSourceMenu, SelectSettings (UMP buttons, routes.json)
 //            SetEndingScreenOnOff { endingScreen }  ON | OFF          SetMeterAmbientDisplayOnOff { meterAmbientDisplay }  ON | OFF
 // The Settings screen takes its values from the ctxtChg payload { endingScreen, ambMeterDspl }.
+// The control panel buttons all send one of these events, except HidePanel, which only folds the panel inside the GUI.
 // Entry: system SelectIntelligentDriveMaster (Applications list), in routes.json. state.idm: stage, score, average, bar, bars (10 rows),
 // driver { id, name }, endingScreen, ambient, ignition, eolEnding, trend { accel, brake, steer }, view.
 // state.idm.view is a transient field: the open view, written by the screen handlers, because an event handler does not see the

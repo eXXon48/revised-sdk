@@ -26,6 +26,7 @@
 //            SetEndingScreenOnOff { endingScreen }  ON | OFF          SetSyncOnOff { syncOnOff }  1 = off, 2 = on (the checkbox)
 // The Settings screen takes its values from the ctxtChg payload { settingsEnableDisable, endingScreen, sync }.
 // Fuel values are tenths of the unit; the unit is KMPERLIT, L100KM, USMILESPERGAL or UKMILESPERGAL.
+// The control panel buttons all send one of these events, except HidePanel, which only folds the panel inside the GUI.
 // Entry: system SelectEcoEnergy (Applications list), in routes.json. state.ecoenergy: feature, unit, endingScreen, sync, current, cumulative,
 // drive (20 rows), history (10 rows), istop, ieloop, effect, view.
 // state.ecoenergy.view is a transient field: the open view, written by the screen handlers, because an event handler does not see

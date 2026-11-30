@@ -24,7 +24,8 @@
 // Variants. The GUI picks one now playing screen by the phone profile: NowPlayingAVRCP14 (full controls and
 // browsing, shown), NowPlayingAVRCP13, NowPlayingAVRCP10 and NowPlayingA2DP (fewer controls, not shown).
 // Not emulated: the Disconnect, DeviceUnsupported, MobileDeviceError, SongUnsupported, BrowsingUnsupported and
-// ReconnectingBtDevice screens. The fast-forward and rewind hold buttons and the scrubber have no handler.
+// ReconnectingBtDevice screens. The hold of prev and next (Global.Rewind, Global.FastForward) is left unmapped: it needs a playback
+// clock, and the simulator has none. The scrubber has no handler.
 
 var NEXT = {
   shuffle: { Off: "Group", Group: "All", All: "Off" },

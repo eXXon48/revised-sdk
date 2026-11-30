@@ -1894,4 +1894,37 @@ console.log("about_rows_open");
 })();
 console.log("dialogs_are_dismissible");
 
+// ---- control panel sweep: usbaudio repeat, shuffle and settings; email and sms communication and inbox buttons ----
+(function () {
+  var u = usb(), r;
+  function rs(fr) { return plu(fr, "usbaudio", "RepeatShuffleStatus"); }
+  function np(M) { return plu(M.show("usbaudio/NowPlaying").later, "usbaudio", "NowPlayingData"); }
+  assert.strictEqual(np(u.M).repeatMode, "USBM_REPEAT_MODE_NONE");
+  assert.deepStrictEqual(rs(ev(u.M, "usbaudio", "Repeat").now), { repeat: "USBM_REPEAT_MODE_ALL", shuffle: "USBM_SHUFFLE_MODE_NONE" });
+  assert.strictEqual(rs(ev(u.M, "usbaudio", "Repeat").now).repeat, "USBM_REPEAT_MODE_ONE");
+  assert.strictEqual(np(u.M).repeatMode, "USBM_REPEAT_MODE_ONE");
+  assert.strictEqual(rs(ev(u.M, "usbaudio", "Repeat").now).repeat, "USBM_REPEAT_MODE_NONE");
+  assert.deepStrictEqual(rs(ev(u.M, "usbaudio", "Shuffle").now), { repeat: "USBM_REPEAT_MODE_NONE", shuffle: "USBM_SHUFFLE_MODE_TRACKS" });
+  assert.strictEqual(np(u.M).shuffleMode, "USBM_SHUFFLE_MODE_TRACKS");
+  assert.strictEqual(rs(ev(u.M, "usbaudio", "Shuffle").now).shuffle, "USBM_SHUFFLE_MODE_NONE");
+  assert.strictEqual(target(ev(u.M, "usbaudio", "SelectSettings").now[0]), "audiosettings/SoundTab");
+  var F = fresh();
+  ["email", "sms"].forEach(function (a) {
+    assert.strictEqual(target(ev(F.M, a, "SelectCommunication").now[0]), "system/Communication", a);
+  });
+  assert.strictEqual(target(ev(F.M, "email", "SelectInbox").now[0]), "email/EmailInbox");
+  assert.strictEqual(target(ev(F.M, "sms", "SelectInbox").now[0]), "sms/SMSInbox");
+})();
+(function () {
+  var F = fresh();
+  function route(F) { return pl(ev(F.M, "phone", "SelectCMUAudio").now, "ActiveCallInfo"); }
+  nofr(ev(F.M, "phone", "SelectCMUAudio"), "audio route without a call");
+  sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
+  assert.strictEqual(route(F).activeCallInfoMsg.cmuorphone, "Handset");
+  assert.strictEqual(pl(F.M.show("phone/ActiveCall").later, "ActiveCallInfo").activeCallInfoMsg.cmuorphone, "Handset");
+  assert.strictEqual(route(F).activeCallInfoMsg.cmuorphone, "Vehicle");
+})();
+assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectSetClock").now[0]), "syssettings/SetClock");
+console.log("control_panel_sweep");
+
 console.log("ok");

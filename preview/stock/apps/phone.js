@@ -11,6 +11,7 @@
 //   events   CallRecent, SystemRedial    payload { phoneNumber }                 call a number from a list row or the redial button
 //   events   SelectRecentCallsToggle     payload { recentTab }                   the tab switch; routes.json re-enters RecentCalls in place
 //   events   SelectMuteCall, SelectEndCall                                       controls on the call screen
+//   events   SelectCMUAudio                                                       audio route button; flips cmuorphone of ActiveCallInfo between "Vehicle" and "Handset"
 //   dbapi    pb/OpenCallHistoryDb, pb/GetCallHistory, pb/CloseCallHistoryDb
 //            GetCallHistory params { deviceId, limit, offset, category: "LastAll" | "Missed" | "Dialled", sort }
 //            reply { eCode, count, totalCount, offset, callHistories: [{ id, displayName, number, category, timestamp }] }
@@ -19,6 +20,9 @@
 //
 // Deep flows stop at their first screen. A call goes to ActiveCall in "Connecting" and no further: it never connects, rings,
 // times out or ends by itself. These controls are inert: SelectAddCall, SelectDtmfShow, SelectDtmfHide, SelectKeypadDigit.
+// Control panel buttons left unmapped: SelectComMenu (the target screen is chosen by the native MMUI; no stock GUI source names it),
+// SelectMergeCall and SelectSwitchCall (they exist only on the two-call layouts ActiveCall1, ActiveCall2 and ActiveCallMerged, which
+// are not shown because this module holds one call).
 // Not emulated: incoming calls, call waiting, conference, disambiguation and confirmation screens, DTMF screens, the redial
 // lookup of the last dialled number, and CHAutoStatus. Without a state change the Missed and All tabs show the same fixed history.
 //
@@ -35,7 +39,7 @@ function whole(v) { return typeof v === "number" && v % 1 === 0 && v >= 0; }
 function known(s, p) { return p && p.deviceId === s.phone.deviceId; }
 
 function callInfo(call) {
-  return msg("ActiveCallInfo", { activeCallInfoMsg: { type: call.type, callId: call.callId, cmuorphone: "Vehicle", mute: call.mute, phoneNumber: call.number, isActive: true } });
+  return msg("ActiveCallInfo", { activeCallInfoMsg: { type: call.type, callId: call.callId, cmuorphone: call.audio || "Vehicle", mute: call.mute, phoneNumber: call.number, isActive: true } });
 }
 
 // Starts a call at the dialing screen. Other modules call this too (a number on a contact). One call at a time.
@@ -76,6 +80,13 @@ var phone = {
       var c = s.phone.call;
       if (!c) return {};
       c.mute = c.mute === "on" ? "off" : "on";
+      return { frames: [callInfo(c)] };
+    },
+    // the audio route button moves the call between the car and the handset; the GUI sets its button from the answer
+    SelectCMUAudio: function (s) {
+      var c = s.phone.call;
+      if (!c) return {};
+      c.audio = c.audio === "Handset" ? "Vehicle" : "Handset";
       return { frames: [callInfo(c)] };
     },
     SelectEndCall: function (s) {

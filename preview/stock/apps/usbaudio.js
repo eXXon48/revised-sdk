@@ -15,10 +15,22 @@
 //   appsdk   usbms/GetAlphabet          reply   params.getAlphabetReply { item: [] }
 //   events   PlaySongIndex              payload { filter, objectId }       song list item
 //   events   BrowseSongs, SongList, SelectRootFolder, SelectSourceMenu       menu and now playing buttons
+//   usbaudio RepeatShuffleStatus        payload { repeat: USBM_REPEAT_MODE_NONE | ALL | ONE, shuffle: USBM_SHUFFLE_MODE_NONE | TRACKS }
+//   events   Repeat, Shuffle                                                  now playing buttons; answered with RepeatShuffleStatus
+//   events   SelectSettings                                                   now playing button (routes.json)
 //   events   Global.Play, Resume, Pause, Next, Previous (uiaId common)        now playing transport buttons
 // itemType 2 is a playable file. The track and list ids are indexes into state.usbaudio.tracks.
+// state.usbaudio.repeat and shuffle hold the two modes (absent means off). The GUI does not say in which order the MMUI steps through the
+// repeat modes: the simulator uses none, all, one; shuffle toggles. NowPlayingData carries the modes too.
+//
+// Control panel buttons left unmapped: GenerateMoreLikeThis (the stock button is enabled only by the MltPossible msg, which this module
+// never sends, so it stays disabled), and the hold of prev and next (Global.NextHoldStart, Global.PreviousHoldStart): the simulator has no
+// playback clock, so there is no position to scan. The press and release events that every button also sends (PlayPausePress,
+// RepeatPress and the like) get no handler: the stock GUI waits for no answer to them.
 
 var INVALID = 2147483647, ALL_SONGS = 6, PLAYABLE_FILE = 2;
+var REPEAT = ["USBM_REPEAT_MODE_NONE", "USBM_REPEAT_MODE_ALL", "USBM_REPEAT_MODE_ONE"];
+var SHUFFLE = ["USBM_SHUFFLE_MODE_NONE", "USBM_SHUFFLE_MODE_TRACKS"];
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "usbaudio", params: { payload: payload } }; }
 
@@ -48,12 +60,29 @@ function player(s) {
   return msg("PlayerState", { playerState: s.usbaudio.state === "Playing" ? "PLAY" : "PAUSE" });
 }
 
+// the repeat and shuffle modes; both start off
+function mode(s) {
+  var u = s.usbaudio;
+  return { repeat: u.repeat || REPEAT[0], shuffle: u.shuffle || SHUFFLE[0] };
+}
+
+function modeFrame(s) { return msg("RepeatShuffleStatus", mode(s)); }
+
+// a button press moves to the next mode of its list and wraps
+function cycle(key, list) {
+  return function (s) {
+    var u = s.usbaudio;
+    u[key] = list[(list.indexOf(mode(s)[key]) + 1) % list.length];
+    return { frames: [modeFrame(s)] };
+  };
+}
+
 function nowPlaying(s) {
   if (!s.usbaudio.tracks.length) return [];
   return [msg("NowPlayingData", {
     filters: { filterEnum: ALL_SONGS, idLevel1: INVALID, idLevel2: INVALID, idLevel3: INVALID },
     playListName: "", trackId: s.usbaudio.playing, trackIdOffSetInList: s.usbaudio.playing,
-    repeatMode: "USBM_REPEAT_MODE_NONE", shuffleMode: "USBM_SHUFFLE_MODE_NONE" })].concat(track(s));
+    repeatMode: mode(s).repeat, shuffleMode: mode(s).shuffle })].concat(track(s));
 }
 
 // play the track at index i, shown on the now playing screen
@@ -91,7 +120,11 @@ var usbaudio = {
   },
   reset: reset,
   payload: { Songs: { path: "AllSongs" } },
-  events: { PlaySongIndex: function (s, p) { return play(s, p.objectId); } },
+  events: {
+    PlaySongIndex: function (s, p) { return play(s, p.objectId); },
+    Repeat: cycle("repeat", REPEAT),
+    Shuffle: cycle("shuffle", SHUFFLE)
+  },
   appsdk: {
     "usbms/BrowseContext": function (s, p) {
       var b = p.browseContext || {}, all = s.usbaudio.tracks, offset = Math.max(0, b.offset || 0), count = Math.max(0, b.count || 0);
