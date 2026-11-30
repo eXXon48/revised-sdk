@@ -3747,4 +3747,33 @@ console.log("favorites_comm_adds_from_phone_and_contacts");
 })();
 console.log("contacts_import_moves_contacts_cancel_backs_out");
 
+// ending the last call leaves every call screen, whichever screen the keypad or the add-call list put on top
+(function () {
+  function toMessage(F) { ev(F.M, "system", "SelectNotifications"); sendTo(F.M, "system", "SelectMessageSMS", { messageId: 1 }); assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); }
+  function ended(F) {
+    var r = ev(F.M, "phone", "SelectEndCall"), c = r.now.filter(function (f) { return f.msgType === "ctxtChg"; });
+    assert.deepStrictEqual(c.map(target), ["sms/SMSMessageDetail"]);   // the context the model reports, not a jump
+    assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.phone.call, null);
+    assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "NoCall" });
+  }
+  // a call from a message, the keypad on top
+  var F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); ev(F.M, "phone", "SelectDtmfShow");
+  assert.strictEqual(F.M.top(), "phone/ActiveCallDTMF"); ended(F);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "system/NotificationList");   // the stack below is intact
+  // the add-call list on top
+  F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); ev(F.M, "phone", "SelectAddCall");
+  assert.strictEqual(F.M.top(), "phone/AddCall"); ended(F);
+  // the call screen itself, and the keypad of the merged screen
+  F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); ended(F);
+  F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
+  ev(F.M, "phone", "SelectMergeCall"); ev(F.M, "phone", "SelectDtmfShow"); assert.strictEqual(F.M.top(), "phone/ActiveCallMergedDTMF"); ended(F);
+  // one of two calls: the other stays, on its own call screen
+  F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall2");
+  var r = ev(F.M, "phone", "SelectEndCall");
+  assert.deepStrictEqual(r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["phone/ActiveCall"]);
+  assert.strictEqual(F.st.phone.call.number, "555-0142"); assert.strictEqual(F.st.phone.call2, null);
+})();
+console.log("phone_end_last_call_leaves_every_call_screen");
+
 console.log("ok");

@@ -33,6 +33,8 @@
 //   events   SelectSwitchCall         swaps which call is active: ActiveCall1 and ActiveCall2 replace each other. Only on the two-call screens.
 //   events   SelectMergeCall          joins both calls: ActiveCallMerged replaces the screen. Add call and swap are disabled there (stock).
 //   events   SelectEndCall            ends the active call; with two calls the other becomes the one call (ActiveCall replaces the screen).
+//                                     The last call's end leaves every call screen (the call screens, their keypads and AddCall) at once and
+//                                     lands on the screen below them: the Back stack is unwound with go "back" and unwind set to that list.
 //                                     On the merged screen it ends both. With no call left it goes Back.
 //   events   SelectDtmfShow, SelectDtmfHide   open and close the keypad of the open call screen (ActiveCallDTMF, ActiveCall1DTMF,
 //                                     ActiveCall2DTMF, ActiveCallMergedDTMF). Hide is Back.
@@ -65,6 +67,9 @@ function callInfo(call) {
 var SCREEN = { 0: "phone/ActiveCall", 1: "phone/ActiveCall1", 2: "phone/ActiveCall2" };
 var DTMF = { "phone/ActiveCall": "phone/ActiveCallDTMF", "phone/ActiveCall1": "phone/ActiveCall1DTMF", "phone/ActiveCall2": "phone/ActiveCall2DTMF",
   "phone/ActiveCallMerged": "phone/ActiveCallMergedDTMF" };
+
+var CALL_SCREENS = ["phone/ActiveCall", "phone/ActiveCall1", "phone/ActiveCall2", "phone/ActiveCallMerged", "phone/AddCall"]
+  .concat(Object.keys(DTMF).map(function (k) { return DTMF[k]; }));
 
 // the call screen for the calls that are up
 function callScreen(s) {
@@ -155,7 +160,8 @@ var phone = {
         return { go: SCREEN[0], replace: true };
       }
       p.call = null; p.call2 = null; p.active = 1; p.merged = false;
-      return { frames: [status("NoCall")], go: "back" };
+      // the last call ended: leave every call screen at once, whichever of them the keypad or the add-call list put on top
+      return { frames: [status("NoCall")], go: "back", unwind: CALL_SCREENS };
     },
     SelectSwitchCall: function (s) {
       if (!s.phone.call2 || s.phone.merged) return {};
