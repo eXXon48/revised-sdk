@@ -254,6 +254,7 @@
       { "contactId": 4, "displayName": "Wren Ashby", "numbers": [{ "number": "555-0166", "category": "Home" }] }
     ]
   },
+  "presetMessages": ["I am driving and will call you back.", "I will be there in ten minutes.", "Running late, please start without me.", "Yes.", "No.", "Thank you."],
   "sms": {
     "instanceId": 10,
     "selected": null,

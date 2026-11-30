@@ -20,17 +20,31 @@
 // Gate. The stock app enables the email settings and the Email menu item only after the MAP_CONNECTED notification, which connect
 // sends. The email item of the Communication menu also starts hidden: the system module shows it. No other gate was found.
 //
-// Reply and delete. The detail screen sets isFirst and isLast, so previous and next stay disabled (they would otherwise seek the
+// Reply, text and send. The detail screen sets isFirst and isLast, so previous and next stay disabled (they would otherwise seek the
 // active audio source); its Reply, Reply all and Delete buttons are enabled.
-//   events   SelectReply, SelectReplyAll   open EmailReply (routes.json; the stock app names no screen: the simulator opens the
-//                                          screen of that name). The compose payload is not sent, so the screen shows its empty rows.
+//   events   SelectReply, SelectReplyAll   open EmailReply (the stock app names no screen: the simulator opens the screen of that name).
+//                                          The compose msg goes first, so the screen's ready function finds its rows: SelectReplyPayload or
+//                                          SelectReplyAllPayload payload.composePayload { instanceID { id, name }, subject, recipients { count,
+//                                          contacts: [{ type, name, photoPath, addressList { count, addresses } }] }, body }. The recipient is
+//                                          the sender of the open message, the subject is the original behind "Re: " and the body starts empty.
+//                                          Both buttons get the same recipient: the snapshot messages have one sender and no copies.
 //   events   SelectDelete   opens EmailDeleteConfirm; the dialog sends the same event from its Delete button, which closes the
 //                           dialog (ruling R29), so no message is deleted. Its Back button is common Global.GoBack (routes.json).
-// Deep flows stop at their first screen. These controls are inert: SelectCall, SelectMessage, and the preset, discard, error
-// and disambiguation screens.
-// The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState msg or a playback error; the message audio is
-// not emulated, so it sends nothing here.
-// The recipient of every message is the made-up name "Driver". No mail is ever composed or sent.
+// The text of a reply is not typed. The stock email app has no keyboard screen: the Message row (SelectMessage) opens the PresetMessages
+// list, which the app fills from the appsdk call msg/GetPresetMessageList (msg.js, state.presetMessages), and a row sends
+//   events   SelectPreset { presetMessage }   the text of the row. The answer is DraftMessageData with the compose payload and that body,
+//                           which the screen needs because the app drops its compose data whenever EmailReply loses focus, and then Back to
+//                           EmailReply, which shows the text. A text that is not one of state.presetMessages is rejected. The draft is
+//                           state.email.draft, for the life of the preview; the next reply starts a new one.
+//   events   SelectSendMessage, SelectSend   the Send row sends SelectSendMessage (SelectSend comes from the voice path); both are answered
+//                           alike. The stock app has already greyed the row, so the answer is SBNMessageSentStatus { MessageSentstate: true },
+//                           which re-enables it and raises the stock "email sent" notice, and then Back. The text goes nowhere: the inbox lists
+//                           only what the mail account holds and the stock app has no sent list, so no message is added and no account is
+//                           reached. The draft is dropped.
+// Deep flows stop at their first screen. These controls are inert: SelectCall, and the discard, error and disambiguation screens.
+// SelectMessage is answered only from EmailReply. The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState
+// msg or a playback error; the message audio is not emulated, so it sends nothing here.
+// The recipient of every message is the made-up name "Driver".
 //
 // Variants. The inbox lists one row per message with the unread style (status 1); the hint style (status 2) is not shown.
 
@@ -42,6 +56,28 @@ function whole(v) { return typeof v === "number" && v % 1 === 0 && v > 0; }
 function find(s, id) { return s.email.messages.filter(function (m) { return m.id === id; })[0]; }
 function account(s, id) { return s.email.accounts.filter(function (a) { return a.id === id; })[0]; }
 
+// the compose payload of the open reply, or null while no message is open
+function composed(s) {
+  var m = s.email.selected && find(s, s.email.selected), a = m && account(s, m.account);
+  if (!m || !a) return null;
+  return { instanceID: { id: a.id, name: a.name }, subject: "Re: " + m.subject,
+    recipients: { count: 1, contacts: [{ type: "MSG_CONTACT_RECIPIENT_TO", name: m.sender, photoPath: "",
+      addressList: { count: 1, addresses: [{ type: "", address: "", subTypeMask: "" }] } }] },
+    body: s.email.draft || "" };
+}
+function reply(msgId) {
+  return function (s) {
+    var c;
+    delete s.email.draft;
+    c = composed(s);
+    return { frames: c ? [msg(msgId, { composePayload: c })] : [], go: "email/EmailReply" };
+  };
+}
+function sent(s) {
+  delete s.email.draft;
+  return { frames: [msg("SBNMessageSentStatus", { MessageSentstate: true })], go: "back" };
+}
+
 function downloaded() { return msg("AppDownloadedMessagesPayload", { messageList: { instanceID: ALL, sender: { typeMask: 0, contactID: 0 } } }); }
 
 function title(s) {
@@ -51,6 +87,12 @@ function title(s) {
 
 module.exports = {
   ctx: {
+    // leaving EmailReply (to the text list, or by Back) drops the app's compose cache, so every entry sends it again; DraftMessageData
+    // refills the open screen. The reply events and SelectPreset also send it first, so the first view is not empty.
+    EmailReply: function (s) {
+      var c = composed(s);
+      return c ? [msg("DraftMessageData", { composePayload: c })] : [];
+    },
     // the stock app drops the rows when the screen loses focus, so every entry sends them again
     InboxSelector: function (s) {
       // the all accounts row is an instance named All Inboxes with id 65535; it comes first
@@ -66,6 +108,17 @@ module.exports = {
     }
   },
   events: {
+    SelectReply: reply("SelectReplyPayload"),
+    SelectReplyAll: reply("SelectReplyAllPayload"),
+    SelectMessage: function (s, p, top) { return top === "email/EmailReply" ? { go: "email/PresetMessages" } : {}; },
+    SelectPreset: function (s, p) {
+      var c = composed(s);
+      if (!c || !p || typeof p.presetMessage !== "string" || s.presetMessages.indexOf(p.presetMessage) < 0) return {};
+      s.email.draft = c.body = p.presetMessage;
+      return { frames: [msg("DraftMessageData", { composePayload: c })], go: "back" };
+    },
+    SelectSendMessage: sent,
+    SelectSend: sent,
     // the control panel button opens the confirmation; the same event from its Delete button closes it
     SelectDelete: function (s, p, top) { return { go: top === "email/EmailDeleteConfirm" ? "back" : "email/EmailDeleteConfirm" }; },
     // the update row: the list is already current, so the answer repeats the downloaded-messages message, which ends the Updating state

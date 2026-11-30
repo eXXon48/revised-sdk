@@ -1305,8 +1305,8 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
   // the update row ends its Updating state by repeating the downloaded-messages message and changes nothing
   var keep = JSON.stringify(F.st);
   assert.deepStrictEqual(pl(ev(F.M, "sms", "ImportMessages").now, "DownloadedMessagesPayload"), { messageList: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } } });
-  // the compose and send flows are not emulated
-  ["CallPhoneNumber", "SelectBody", "Send", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
+  // the call and continue-message controls are not emulated
+  ["CallPhoneNumber", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.sms.messages = []; assert.deepStrictEqual(smsList(F).params.message_list, { messages: [], totalMessagesCount: 0, newMessagesAvailable: false });
 })();
@@ -1742,8 +1742,6 @@ function dFresh() { var F = fresh(); ev(F.M, "system", "SelectDriverIdentificati
   F = dFresh();
   rejects(F, "driverid", "SelectDriverID", [undefined, null, {}, { driverID: 0 }, { driverID: 6 }, { driverID: "2" }, { driverID: 1.5 }, { driverID: null }, { driverID: -1 }]);
   rejects(F, "driverid", "SelectDriverIDOnOff", [undefined, null, {}, { driverIDOnOff: "on" }, { driverIDOnOff: 1 }, { driverIDOnOff: "" }, { driverIDOnOff: true }]);
-  // the keyboard result is inert (deep flow)
-  nofr(sendTo(F.M, "driverid", "NickNameData", { nickname: "Sam" }), "nickname");
 })();
 console.log("driverid_menu_and_bad_input");
 
@@ -1965,7 +1963,7 @@ console.log("control_panel_sweep");
   function open(uia, id, p, top, to) {
     assert.strictEqual(F.M.top(), top, uia + "/" + id + " is sent from " + top);
     r = sendTo(F.M, uia, id, p);
-    assert.strictEqual(target(r.now[0]), to, uia + "/" + id);
+    assert.strictEqual(lastCtxt(r), to, uia + "/" + id);   // a handler may send a msg before the screen
     assert.strictEqual(F.M.top(), to);
     return r;
   }
@@ -2101,5 +2099,181 @@ console.log("dab_radio_text_switch");
   assert.strictEqual(decide(null), null);
 })();
 console.log("native_surface_standin_rules");
+
+// ---- text typed on the stock keyboard (task 19): each answer lands in state, is echoed, and survives leaving the screen ----
+function lastCtxt(r) { return r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target).pop(); }
+function pickMsg(frames, uia, id) { return ef(frames, uia, id)[0]; }
+function presetList(F, type) { return F.M.appsdk({ serviceName: "msg", methodName: "GetPresetMessageList", params: { connection_in: 1, context_in: 0, type: type } }).params.list; }
+(function () {
+  // C1 driverid: the keyboard OK button sends NickNameData; the name goes to the current driver
+  var F = dFresh(), r;
+  ev(F.M, "driverid", "SelectEditNickname"); assert.strictEqual(F.M.top(), "driverid/Keyboard");
+  r = sendTo(F.M, "driverid", "NickNameData", { nickname: "Sam" });
+  assert.strictEqual(pickMsg(r.now, "driverid", "DriverList").di_drv_list.drvList[0].drvNickname, "Sam");
+  assert.deepStrictEqual(pickMsg(r.now, "driverid", "CurrentDriverDataAsync"), { di_curr_drv_async: { drvId: 1, drvName_exist: true, drvNickname: "Sam" } });
+  assert.strictEqual(lastCtxt(r), "driverid/DriverMenu"); assert.strictEqual(F.M.top(), "driverid/DriverMenu");
+  assert.strictEqual(F.st.driverid.drivers[0], "Sam");
+  assert.strictEqual(pickMsg(F.M.connect().now, "driverid", "DriverList").di_drv_list.drvList[0].drvNickname, "Sam");   // a second read
+  // a driver other than the first gets its own name
+  sendTo(F.M, "driverid", "SelectDriverID", { driverID: 3 }); ev(F.M, "driverid", "SelectEditNickname");
+  sendTo(F.M, "driverid", "NickNameData", { nickname: "Eight888" });
+  assert.deepStrictEqual(F.st.driverid.drivers, ["Sam", "", "Eight888", "", ""]);
+  // a name the GUI found taken goes out empty: the Nickname dialog opens, its OK button returns, nothing is stored
+  ev(F.M, "driverid", "SelectEditNickname"); var keep = JSON.stringify(F.st);
+  sendTo(F.M, "driverid", "NickNameData", { nickname: "" });
+  assert.strictEqual(F.M.top(), "driverid/Nickname"); assert.strictEqual(JSON.stringify(F.st), keep);
+  ev(F.M, "common", "Global.Yes"); assert.strictEqual(F.M.top(), "driverid/Keyboard");
+  rejects(F, "driverid", "NickNameData", [undefined, null, {}, { nickname: 5 }, { nickname: null }, { nickname: "NineChars" }, { nickname: ["a"] }]);
+})();
+console.log("driverid_nickname_from_keyboard");
+
+(function () {
+  // C2 netmgmt: SSID, password and WEP key through SubmitKeyboardInput
+  var F = fresh(), r;
+  ev(F.M, "syssettings", "SelectNetworkManagement"); ev(F.M, "netmgmt", "SelectOtherNetwork");
+  assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork");
+  r = ev(F.M, "netmgmt", "SelectNameSSID");
+  assert.strictEqual(F.M.top(), "netmgmt/KeyboardInput");
+  assert.deepStrictEqual(r.now[0].params.payload, { value: null, isPassword: false });   // without it the stock OK button sends nothing
+  rejects(F, "netmgmt", "SubmitKeyboardInput", [undefined, {}, { input: "x" }, { input: "Dock-9", type: "pass", isValid: true }, { input: "Dock-9", type: "name", isValid: "true" }, { input: 5, type: "name", isValid: true }]);
+  r = sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "Dock-9", type: "name", isValid: true });
+  assert.strictEqual(pickMsg(r.now, "netmgmt", "HiddenNetworkInfo").networkName, "Dock-9");
+  assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/OtherNetwork").later, "netmgmt", "HiddenNetworkInfo").networkName, "Dock-9");   // a second read
+  assert.strictEqual(ev(F.M, "netmgmt", "SelectNameSSID").now[0].params.payload.value, "Dock-9");
+  ev(F.M, "common", "Global.Cancel");
+  // password: the GUI says 8 to 63 characters; a verdict that does not match the rule is rejected
+  r = ev(F.M, "netmgmt", "SelectPassword");
+  assert.deepStrictEqual(r.now[0].params.payload, { value: null, isPassword: true });
+  rejects(F, "netmgmt", "SubmitKeyboardInput", [{ input: "short", type: "pass", isValid: true }, { input: "longenough1", type: "pass", isValid: false }]);
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "short", type: "pass", isValid: false });
+  assert.strictEqual(F.M.top(), "netmgmt/InvalidPassword"); assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "");
+  ev(F.M, "common", "Global.Yes"); assert.strictEqual(F.M.top(), "netmgmt/KeyboardInput");
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "longenough1", type: "pass", isValid: true });
+  assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork"); assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "longenough1");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/OtherNetwork").later, "netmgmt", "HiddenNetworkInfo").password, "longenough1");
+  // a WEP network gets the hex keyboard
+  sendTo(F.M, "netmgmt", "SelectSecurityType", { securityType: 2 });
+  assert.strictEqual(ev(F.M, "netmgmt", "SelectPassword").now[0].params.payload.isPassword, true); assert.strictEqual(F.M.top(), "netmgmt/WEPKeyboard");
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "12345", type: "wep", isValid: false });
+  assert.strictEqual(F.M.top(), "netmgmt/InvalidPassword"); ev(F.M, "common", "Global.Yes");
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "abcdef0123", type: "wep", isValid: true });
+  assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "abcdef0123"); assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork");
+  // the Password row of a scanned network keeps its text by bssid and shows it again
+  F = fresh(); ev(F.M, "syssettings", "SelectNetworkManagement");
+  var n = F.st.netmgmt.ScannedNetworksList.list[1];
+  sendTo(F.M, "netmgmt", "SelectNetwork", { wifiNetwork: { ssid: n.name, bssid: n.bssid, netId: n.id, connState: 0, secType: n.securityType, stateFlags: 0 } });
+  assert.strictEqual(F.M.top(), "netmgmt/Connect");
+  r = sendTo(F.M, "netmgmt", "SelectPassword", { bssid: n.bssid });
+  assert.deepStrictEqual(r.now[0].params.payload, { value: null, isPassword: true });
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "lakeside-pass", type: "pass", isValid: true });
+  assert.strictEqual(F.M.top(), "netmgmt/Connect"); assert.strictEqual(F.st.netmgmt.passwords[n.bssid], "lakeside-pass");
+  assert.strictEqual(sendTo(F.M, "netmgmt", "SelectPassword", { bssid: n.bssid }).now[0].params.payload.value, "lakeside-pass");
+  assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "");
+})();
+console.log("netmgmt_keyboard_text_is_kept");
+
+(function () {
+  // C3, C4 sms: the Message row opens the text list, a row fills the body, Send closes the reply
+  var F = fresh(), r;
+  ev(F.M, "system", "SelectSms"); sendTo(F.M, "sms", "SelectConversation", { conversation: 1 });
+  r = ev(F.M, "sms", "Reply");
+  assert.strictEqual(r.now[0].msgId, "ReplyOrSavePayload");   // before the screen, so its ready function finds the rows
+  assert.strictEqual(lastCtxt(r), "sms/SMSReply");
+  var c = r.now[0].params.payload.composePayload;
+  assert.strictEqual(c.body, ""); assert.strictEqual(c.recipients.contacts[0].name, "Rowan Pike"); assert.strictEqual(c.instance.instanceID, 10);
+  ev(F.M, "sms", "SelectBody"); assert.strictEqual(F.M.top(), "sms/PresetMessages");
+  var list = presetList(F, 0);
+  assert.strictEqual(list.presetMessagesCount, F.st.presetMessages.length); assert.strictEqual(list.presetMessages[1], F.st.presetMessages[1]);
+  rejects(F, "sms", "SelectPresetBody", [undefined, {}, { body: 5 }, { body: "not in the list" }, { body: "" }]);
+  r = sendTo(F.M, "sms", "SelectPresetBody", { body: list.presetMessages[1] });
+  assert.strictEqual(pickMsg(r.now, "sms", "ReplyOrSavePayload").composePayload.body, list.presetMessages[1]);
+  assert.strictEqual(F.M.top(), "sms/SMSReply"); assert.strictEqual(F.st.sms.draft, list.presetMessages[1]);
+  // a second read: the screen shown again sends the body again
+  assert.strictEqual(pickMsg(F.M.show("sms/SMSReply").later, "sms", "ReplyOrSavePayload").composePayload.body, list.presetMessages[1]);
+  var inbox = JSON.stringify(F.st.sms.messages);
+  r = ev(F.M, "sms", "Send");
+  assert.deepStrictEqual(pickMsg(r.now, "sms", "MessageSentStatusInSBN"), { MessageSentstate: true });
+  assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.sms.draft, undefined);
+  assert.strictEqual(JSON.stringify(F.st.sms.messages), inbox);   // the text goes nowhere
+  // a new reply starts empty; the voice Send is answered alike
+  ev(F.M, "sms", "Reply"); ev(F.M, "sms", "SelectBody"); sendTo(F.M, "sms", "SelectPresetBody", { body: list.presetMessages[0] });
+  assert.strictEqual(F.st.sms.draft, list.presetMessages[0]);
+  ev(F.M, "common", "Global.GoBack");
+  assert.strictEqual(pickMsg(ev(F.M, "sms", "Reply").now, "sms", "ReplyOrSavePayload").composePayload.body, "");
+  r = ev(F.M, "sms", "SelectSend");
+  assert.deepStrictEqual(pickMsg(r.now, "sms", "MessageSentStatusInSBN"), { MessageSentstate: true }); assert.strictEqual(F.M.top(), "sms/SMSMessageDetail");
+})();
+console.log("sms_reply_text_and_send");
+
+(function () {
+  // C5 email: the same flow, with its own msg ids
+  var F = fresh(), r;
+  ev(F.M, "system", "SelectEmail"); sendTo(F.M, "email", "SelectEmailItem", { emailItem: 1 });
+  nofr(ev(F.M, "email", "SelectMessage"), "SelectMessage outside the reply");
+  r = ev(F.M, "email", "SelectReply");
+  var c = pickMsg(r.now, "email", "SelectReplyPayload").composePayload;
+  assert.strictEqual(r.now[0].msgId, "SelectReplyPayload"); assert.strictEqual(lastCtxt(r), "email/EmailReply");
+  assert.deepStrictEqual([c.subject, c.body, c.instanceID, c.recipients.contacts[0].name], ["Re: Your loan is due soon", "", { id: 1, name: "Harbor Mail" }, "Harbor Library"]);
+  ev(F.M, "common", "Global.GoBack");
+  assert.strictEqual(pickMsg(ev(F.M, "email", "SelectReplyAll").now, "email", "SelectReplyAllPayload").composePayload.subject, "Re: Your loan is due soon");
+  ev(F.M, "email", "SelectMessage"); assert.strictEqual(F.M.top(), "email/PresetMessages");
+  var list = presetList(F, 0);
+  rejects(F, "email", "SelectPreset", [undefined, {}, { presetMessage: 5 }, { presetMessage: "not in the list" }]);
+  r = sendTo(F.M, "email", "SelectPreset", { presetMessage: list.presetMessages[2] });
+  assert.strictEqual(pickMsg(r.now, "email", "DraftMessageData").composePayload.body, list.presetMessages[2]);
+  assert.strictEqual(F.M.top(), "email/EmailReply"); assert.strictEqual(F.st.email.draft, list.presetMessages[2]);
+  assert.strictEqual(pickMsg(F.M.show("email/EmailReply").later, "email", "DraftMessageData").composePayload.body, list.presetMessages[2]);   // a second read
+  var inbox = JSON.stringify(F.st.email.messages);
+  r = ev(F.M, "email", "SelectSendMessage");
+  assert.deepStrictEqual(pickMsg(r.now, "email", "SBNMessageSentStatus"), { MessageSentstate: true });
+  assert.strictEqual(F.M.top(), "email/EmailMessageDetail"); assert.strictEqual(F.st.email.draft, undefined);
+  assert.strictEqual(JSON.stringify(F.st.email.messages), inbox);
+  ev(F.M, "email", "SelectReply"); r = ev(F.M, "email", "SelectSend");
+  assert.deepStrictEqual(pickMsg(r.now, "email", "SBNMessageSentStatus"), { MessageSentstate: true }); assert.strictEqual(F.M.top(), "email/EmailMessageDetail");
+})();
+console.log("email_reply_text_and_send");
+
+(function () {
+  // C6 syssettings: edit and save a preset message (reached by a direct jump)
+  var F = fresh(), r;
+  F.M.jump("syssettings/PresetMessages");
+  assert.strictEqual(presetList(F, 1).presetMessages[1], F.st.presetMessages[1]);
+  nofr(ev(F.M, "syssettings", "EditMessage"), "edit before a row was chosen");
+  rejects(F, "syssettings", "SelectPresetMessageFromList", [undefined, {}, { messageIndex: 0 }, { messageIndex: 7 }, { messageIndex: "2" }, { messageIndex: 1.5 }]);
+  sendTo(F.M, "syssettings", "SelectPresetMessageFromList", { messageIndex: 2 });
+  assert.strictEqual(F.M.top(), "syssettings/ComposeMessage");
+  var big = new Array(72).join("é") + "ab";   // 71 two-byte characters and two more: 144 bytes
+  rejects(F, "syssettings", "SaveMessage", [undefined, {}, { messageData: {} }, { messageData: { msgIndex: 0, editedMessage: "x" } }, { messageData: { msgIndex: 7, editedMessage: "x" } },
+    { messageData: { msgIndex: "2", editedMessage: "x" } }, { messageData: { msgIndex: 2, editedMessage: "" } }, { messageData: { msgIndex: 2, editedMessage: 5 } },
+    { messageData: { msgIndex: 2, editedMessage: big } }]);
+  r = sendTo(F.M, "syssettings", "SaveMessage", { messageData: { msgIndex: 2, editedMessage: "On my way now." } });
+  assert.strictEqual(lastCtxt(r), "syssettings/PresetMessages"); assert.strictEqual(F.M.top(), "syssettings/PresetMessages");
+  assert.strictEqual(F.st.presetMessages[1], "On my way now.");
+  assert.strictEqual(presetList(F, 1).presetMessages[1], "On my way now.");   // a second read, and the message screens see it too
+  assert.strictEqual(presetList(F, 0).presetMessages[1], "On my way now.");
+  assert.strictEqual(presetList(F, 1).presetMessages[0], "I am driving and will call you back.");
+  sendTo(F.M, "syssettings", "SelectPresetMessageFromList", { messageIndex: 1 });
+  sendTo(F.M, "syssettings", "SaveMessage", { messageData: { msgIndex: 1, editedMessage: new Array(71).join("é") } });   // exactly 140 bytes
+  assert.strictEqual(F.st.presetMessages[0].length, 70);
+  ev(F.M, "syssettings", "EditMessage"); assert.strictEqual(F.M.top(), "syssettings/ComposeMessage");
+})();
+console.log("syssettings_preset_message_edit_and_save");
+
+(function () {
+  // C7 favorites: rename a preset (the rename keyboard is reached by a direct jump)
+  var F = fresh(), r, names = function () { return favList(F).favList.arr_fav.map(function (f) { return f.name; }); };
+  F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 2, position: 1 });
+  r = F.M.jump("favorites/QwertyEntry");
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 2 });
+  assert.strictEqual(names()[1], "Coastal Jazz");
+  rejects(F, "favorites", "RenameFavorite", [undefined, {}, { favId: 2, favoritesTab: "Navigation", displayName: "Gym" }, { favId: 2, favoritesTab: "Radio", displayName: "" },
+    { favId: 2, favoritesTab: "Radio", displayName: 5 }, { favId: 99, favoritesTab: "Radio", displayName: "Gym" }, { favId: 2, favoritesTab: "Radio", displayName: new Array(66).join("x") }]);
+  sendTo(F.M, "favorites", "RenameFavorite", { favId: 2, favoritesTab: "Radio", displayName: "Gym" });
+  assert.notStrictEqual(F.M.top(), "favorites/QwertyEntry");
+  assert.deepStrictEqual(names(), ["Harbor FM", "Gym", "Night Owl"]);   // a second read
+  assert.strictEqual(F.st.favorites.radio[1].name, "Gym");
+})();
+console.log("favorites_rename_from_keyboard");
 
 console.log("ok");

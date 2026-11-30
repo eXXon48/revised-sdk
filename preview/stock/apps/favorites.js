@@ -12,13 +12,19 @@
 //   events     SelectAddEditFavorite     the first list row (routes.json opens AddEditFavoritesRadio)
 //   events     SelectAddRadioCurrent     stores the tuned station
 //   events     SelectEditDelete          payload { favId, position }                            removes the preset
-// state.favorites.radio holds { id, band: "fmradio" | "amradio", frequency (kHz) }; max is the list size. The station
+//   events     RenameFavorite            payload { favId, favoritesTab, displayName }           the keyboard OK button of QwertyEntry: the preset
+//                                        shows displayName (state.favorites.radio[].name) in the list and Back follows. Rejected: another
+//                                        tab, an unknown favId, and a name that is not a string of 1 to 64 characters (the stock keyboard
+//                                        sets no limit; the cap only keeps the state small)
+// state.favorites.radio holds { id, band: "fmradio" | "amradio", frequency (kHz), name (set by a rename) }; max is the list size. The station
 // names come from the station lists of fmradio and amradio. state.favorites.edit is the preset of the edit screen.
 //
 // Variants. The tab bar has three tabs; only the radio tab is shown. The communication tab needs a paired phone
 // and the navigation tab a navigation SD card, so both stay disabled and their screens (FavoritesCommTab,
 // FavoritesNaviTab, AddEditFavoritesComm, EditFavoritesComm, AddEditFavoritesNavi, EditFavoritesNavi,
-// FavoritesContactDetails, SelectPosition, QwertyEntry) are not reachable.
+// FavoritesContactDetails, SelectPosition) are not reachable. QwertyEntry, the rename keyboard, is reachable only by a direct jump
+// (preview ctx): the stock radio edit screen has no rename row, only the communication and navigation edit screens do. A jump shows it with the
+// payload { favoritesTab, favId } of the preset last opened for editing, and its Back button is common Global.GoBack.
 // Not emulated: the move, replace and rename screens (SelectFavoriteToMove, ToReplace, ToRename, ToDelete),
 // SelectEditReplace and SelectEditMove, the delete confirmation, the max favorites notice (a store on a full list
 // or of a station already stored does nothing and the screen stays), DAB and satellite presets and the
@@ -44,7 +50,7 @@ function stationName(s, band, frequency) {
 
 function row(s, f) {
   var name = stationName(s, f.band, f.frequency);
-  return { id: f.id, name: name || freqText(f), type: BANDS[f.band].type, stationName: name, frequency: freqText(f) };
+  return { id: f.id, name: f.name || name || freqText(f), type: BANDS[f.band].type, stationName: name, frequency: freqText(f) };
 }
 
 // the band the radio is playing, or null while another source is active
@@ -71,7 +77,8 @@ module.exports = {
     EditFavoritesRadio: function (s) { return [radioPlay(s)]; }
   },
   payload: {
-    EditFavoritesRadio: function (s) { var e = s.favorites.edit; return e ? { favoritesTab: "Radio", favId: e.favId, position: e.position } : null; }
+    EditFavoritesRadio: function (s) { var e = s.favorites.edit; return e ? { favoritesTab: "Radio", favId: e.favId, position: e.position } : null; },
+    QwertyEntry: function (s) { var e = s.favorites.edit; return e ? { favoritesTab: "Radio", favId: e.favId } : null; }
   },
   events: {
     SelectFavoriteList: function (s, p) {
@@ -93,6 +100,12 @@ module.exports = {
       if (!f) return {};
       s.favorites.radio.splice(s.favorites.radio.indexOf(f), 1);
       s.favorites.edit = null;
+      return { go: "back" };
+    },
+    RenameFavorite: function (s, p) {
+      var f = p && p.favoritesTab === "Radio" && find(s, p.favId), n = p && p.displayName;
+      if (!f || typeof n !== "string" || !n || n.length > 64) return {};
+      f.name = n;
       return { go: "back" };
     },
     SelectAddRadioCurrent: function (s) {

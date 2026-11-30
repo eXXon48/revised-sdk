@@ -11,7 +11,11 @@
 // The sms instance is state.sms.instanceId. An email instance is an account id from state.email.accounts, and 65535 means all accounts.
 // A request without a filter, or for an unknown instance, throws; the model answers it with a method error.
 //
-// Not emulated: msg/GetPresetMessageList and the other message service calls (send, delete, reply).
+//   appsdk   msg/GetPresetMessageList   params { connection_in, context_in, type }                     type 0 = for a message being composed, 1 = for the settings
+//                                       reply { status: 100, list { presetMessagesCount, presetMessages } }   state.presetMessages, the car-wide list
+//                                       the settings screen edits (syssettings.js)
+//
+// Not emulated: the other message service calls (send, delete, reply).
 
 var ALL_ACCOUNTS = 65535;
 
@@ -35,6 +39,10 @@ module.exports = {
     "msg/Connect": function (s, p) {
       if (!p || typeof p !== "object") throw new Error("bad connect request");
       return { status: 100, connection: 1 };
+    },
+    "msg/GetPresetMessageList": function (s, p) {
+      if (!p || typeof p !== "object" || !whole(p.connection_in) || (p.type !== 0 && p.type !== 1)) throw new Error("bad preset list request");
+      return { status: 100, list: { presetMessagesCount: s.presetMessages.length, presetMessages: s.presetMessages.slice() } };
     },
     "msg/GetMessageList": function (s, p) {
       var id = p && p.filter && p.filter.instanceID;

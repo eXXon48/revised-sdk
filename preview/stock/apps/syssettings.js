@@ -56,6 +56,21 @@
 // Home long press sends SelectDiagnostics, which opens diag Diagnostics. The stock app names no screen for the last two; the simulator picks
 // them. The three dialogs (No and Yes are common Global.No and Global.Yes) close and change nothing, so no value is reset, no language
 // is set and no factory reset happens (ruling R29).
+// Preset messages. state.presetMessages is the car-wide list that the message screens of sms and email offer (msg.js answers it) and that this
+// app edits. PresetMessages (a list, filled by the appsdk call msg/GetPresetMessageList with type 1) and ComposeMessage (the keyboard) are
+// the screens. Only a CommunicationSettings row opens PresetMessages (SelectPresetMessages), and no screen of the simulator draws that
+// Communication settings screen yet, so both screens are reached with a direct jump (preview ctx). The list is requested only once the app
+// holds an appsdk connection, which CommunicationSettings opens when it is ready: jump to CommunicationSettings first, then to
+// PresetMessages, or the list stays empty.
+//   events   SelectPresetMessageFromList { messageIndex }   a list row (1 = first); opens ComposeMessage, whose field the GUI fills from
+//                                                           the row it holds. The index is kept in state.presetEditing.
+//            SaveMessage { messageData { msgIndex, editedMessage } }   the keyboard OK button: the text replaces that preset (at most 140
+//                                                           bytes, the keyboard's limit) and Back to PresetMessages, whose ready function
+//                                                           asks for the list again and shows the new text, here and on the message screens
+//            EditMessage                                    sent by the stock app with no payload and by no control it builds; answered by
+//                                                           opening ComposeMessage for the preset last selected, if any
+// Rejected: an index outside the list, and a text that is not a string of 1 to 140 bytes. The PresetMessagesList and SaveMessageStatus msgs
+// are not sent: the first fills a cache the list does not read, and the second is only logged.
 
 function msg(uiaId, msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };
@@ -89,6 +104,7 @@ var CHANGES = {
 };
 
 var events = {};
+function index(s, v) { return typeof v === "number" && v % 1 === 0 && v >= 1 && v <= s.presetMessages.length; }
 Object.keys(CHANGES).forEach(function (id) {
   var c = CHANGES[id];
   events[id] = function (s, p) {
@@ -99,6 +115,19 @@ Object.keys(CHANGES).forEach(function (id) {
     return { frames: frames(s, [c[0]]) };
   };
 });
+
+events.SelectPresetMessageFromList = function (s, p) {
+  if (!p || !index(s, p.messageIndex)) return {};
+  s.presetEditing = p.messageIndex;
+  return { go: "syssettings/ComposeMessage" };
+};
+events.EditMessage = function (s) { return index(s, s.presetEditing) ? { go: "syssettings/ComposeMessage" } : {}; };
+events.SaveMessage = function (s, p) {
+  var d = p && p.messageData, text = d && d.editedMessage;
+  if (!d || !index(s, d.msgIndex) || typeof text !== "string" || !text || Buffer.byteLength(text, "utf8") > 140) return {};
+  s.presetMessages[d.msgIndex - 1] = text;
+  return { go: "back" };
+};
 
 // These msgs go out with the Settings select, before the tab data frames. The Devices tab builds its rows when it
 // opens, and the Clock tab reads the time zone when it builds its rows; a value sent afterwards only updates what
