@@ -88,6 +88,22 @@ r = M.event({ uiaId: "fm", eventId: "Boom" });
 assert.strictEqual(target(r.now[0]), "system/Applications");   // handler failure: no frames, route still applies
 console.log("handler_throw_is_contained");
 
+// a handler result can replace the top screen or unwind the Back stack to an earlier screen
+(function () {
+  var Mh = model.create({}, [], { fm: { events: {
+    Rep: function () { return { go: "x/B", replace: true }; },
+    Unw: function () { return { go: "x/A", unwind: true }; },
+    Push: function () { return { go: "x/C" }; }
+  } } });
+  Mh.show("x/A"); ev(Mh, "fm", "Push"); ev(Mh, "fm", "Rep");
+  assert.strictEqual(Mh.top(), "x/B");                                       // replaced C, not pushed on it
+  ev(Mh, "fm", "Push"); assert.strictEqual(Mh.top(), "x/C");
+  assert.strictEqual(target(ev(Mh, "fm", "Unw").now[0]), "x/A");           // popped C, B-replacement and C down to A
+  assert.strictEqual(ev(Mh, "common", "Global.GoBack").now.length, 0);       // nothing left under A
+  Mh.show("x/D"); assert.strictEqual(target(ev(Mh, "fm", "Unw").now[0]), "x/A"); assert.strictEqual(Mh.top(), "x/A");   // not on the stack: replaces
+})();
+console.log("handler_go_replace_and_unwind");
+
 M = mk(); ev(M, "system", "SelectApplications");   // a reconnect reuses M: initGui shows the pushed top, not Home
 assert.strictEqual(target(M.initGui().now[0]), "system/Applications");
 console.log("initgui_after_push_shows_top");
