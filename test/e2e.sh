@@ -87,6 +87,10 @@ press() {
   done
   echo "key $2 did not give $4 (last answer: $out)" >&2; exit 1
 }
+# The focused row of the visible list: its position among the visible .ListItem rows (the stock List2 control puts the class "focus" on
+# the row that holds the knob focus), -1 when no visible row has it. The stock GUI decides where the focus starts after a screen change,
+# so the knob steps below compare with the position read just before them and never assume a start row.
+focus_idx='(function(){var l=document.querySelectorAll(".ListItem"),n=0;for(var i=0;i<l.length;i++){if(l[i].offsetWidth<=0)continue;if(/(^| )focus( |$)/.test(l[i].className))return n;n++}return -1})()'
 # the Home drum starts on Communication; left and right move it one item
 home_focus() { until_eval "$1" "$hl" '"result": *"MainMenuCtrl'"$2"'Highlight Visible"'; }
 walk() {
@@ -141,6 +145,14 @@ walk() {
   # -5..5 fills the track (1.0), contrast -1 fills 0.4. The Auto button must be the active one.
   until_eval set-values '(function(){function r(l){var it=document.querySelectorAll(".ListItem");for(var i=0;i<it.length;i++){if(it[i].innerText.indexOf(l)==0){var f=it[i].querySelector(".List2CtrlSliderCtrlFill"),t=it[i].querySelector(".List2CtrlSliderCtrl");if(f&&t&&t.offsetWidth>0)return f.offsetWidth/t.offsetWidth}}return -1}var a=0,k=document.querySelectorAll(".button.active");for(var j=0;j<k.length;j++)if(k[j].offsetWidth>0&&k[j].innerText=="Auto")a=1;return !!(a&&Math.abs(r("Brightness")-1)<0.02&&Math.abs(r("Contrast")-0.4)<0.02)})()' '"result": *"true"'
   shot settings
+  # the knob moves the focus inside a list: down puts it on a row of the Display list, up moves it away from that row again. Each step
+  # asserts the focused row itself, not that the key was accepted.
+  step=knob-focus-read; out=$("$sdk" preview eval "$focus_idx" --json) || { echo "$out" >&2; exit 1; }
+  f0=$(echo "$out" | sed -n 's/.*"result": *"\{0,1\}\(-\{0,1\}[0-9]*\)"\{0,1\}[,} ].*/\1/p'); [ -n "$f0" ] || { echo "$out" >&2; exit 1; }
+  press knob-focus-down down "(function(){var i=$focus_idx;return i>=0&&i!==$f0})()" true
+  out=$("$sdk" preview eval "$focus_idx" --json) || { echo "$out" >&2; exit 1; }
+  f1=$(echo "$out" | sed -n 's/.*"result": *"\{0,1\}\([0-9]*\)"\{0,1\}[,} ].*/\1/p'); [ -n "$f1" ] || { echo "$out" >&2; exit 1; }
+  press knob-focus-up up "(function(){return $focus_idx!==$f1})()" true
   send tab-clock common Global.IntentSettingsTab '{payload: {settingsTab: "Clock"}}'
   until_eval clock "$ctx" '"result": *"ClockTab"'
   # the snapshot uses the 24 h format: its button is marked active once the setting has arrived
