@@ -271,6 +271,16 @@ r = u.M.show("usbaudio/NowPlaying").later;
 assert.ok(msgOf(r, "DeviceSelected") && msgOf(r, "NowPlayingData") && msgOf(r, "ObjectInfo"));
 console.log("usb_screens");
 
+// the left button of the browse screens (leftBtnStyle menuUp) goes up one level: Songs to the root menu, the root menu to the source menu
+u = usb(); ev(u.M, "usbaudio", "BrowseSongs");
+assert.strictEqual(u.M.top(), "usbaudio/Songs");
+assert.strictEqual(target(ev(u.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
+assert.strictEqual(target(ev(u.M, "common", "Global.MenuUp").now[0]), "system/Entertainment");
+u = usb(); assert.strictEqual(u.M.top(), "usbaudio/NowPlaying");
+assert.strictEqual(ev(u.M, "common", "Global.MenuUp").now.length, 0);   // the now playing screen has no menu up button
+assert.strictEqual(u.M.top(), "usbaudio/NowPlaying");
+console.log("usb_menu_up");
+
 // ids match lower case: the stock GUI sends "Common" and "common"
 u = usb(); ev(u.M, "Common", "Global.Pause");
 assert.strictEqual(u.s.usbaudio.state, "Paused");

@@ -19,10 +19,15 @@
 //   events   Repeat, Shuffle                                                  now playing buttons; answered with RepeatShuffleStatus
 //   events   SelectSettings                                                   now playing button (routes.json)
 //   events   Global.Play, Resume, Pause, Next, Previous (uiaId common)        now playing transport buttons
+//   events   Global.MenuUp (uiaId common)                                    left button of the root menu and the list screens
 // itemType 2 is a playable file. The track and list ids are indexes into state.usbaudio.tracks.
 // state.usbaudio.repeat and shuffle hold the two modes (absent means off). The GUI does not say in which order the MMUI steps through the
 // repeat modes: the simulator uses none, all, one; shuffle toggles. NowPlayingData carries the modes too.
 //
+// Menu up: the GUI only sends Global.MenuUp (leftBtnStyle menuUp on USBAudio, Songs and the other browse lists); the MMUI picks the
+// screen, and the stock GUI sources do not say which. The simulator goes from Songs to the root menu and from the root menu to the
+// source menu (system/Entertainment, where SelectSourceMenu goes). The other browse lists (Playlists, Artists, Albums and the like)
+// are not simulated, so they have no menu up. The now playing screen has no such button and gets no handler.
 // Control panel buttons left unmapped: GenerateMoreLikeThis (the stock button is enabled only by the MltPossible msg, which this module
 // never sends, so it stays disabled), and the hold of prev and next (Global.NextHoldStart, Global.PreviousHoldStart): the simulator has no
 // playback clock, so there is no position to scan. The press and release events that every button also sends (PlayPausePress,
@@ -108,6 +113,13 @@ function skip(n) {
   });
 }
 
+// the left button of a browse screen goes up one level; only the root menu and Songs exist here
+function menuUp(s, p, top) {
+  if (top === "usbaudio/Songs") return { go: "usbaudio/USBAudio" };
+  if (top === "usbaudio/USBAudio") return { go: "system/Entertainment" };
+  return {};
+}
+
 function setState(state) {
   return transport(function (u, s) { u.state = state; return { frames: [player(s)] }; });
 }
@@ -142,6 +154,6 @@ module.exports = {
   apps: { usbaudio: usbaudio },
   transport: { USB_A: {
     "Global.Play": setState("Playing"), "Global.Resume": setState("Playing"), "Global.Pause": setState("Paused"),
-    "Global.Next": skip(1), "Global.Previous": skip(-1)
+    "Global.Next": skip(1), "Global.Previous": skip(-1), "Global.MenuUp": menuUp
   } }
 };
