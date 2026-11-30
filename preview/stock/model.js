@@ -101,7 +101,12 @@ function create(state, rules, apps) {
     return out;
   };
   // a new GUI page has lost what the apps told it: let each app module forget what it already sent
-  function reset() { for (var u in apps) if (apps[u].reset) apps[u].reset(state); }
+  function reset() {
+    for (var u in apps) if (apps[u].reset) {
+      try { apps[u].reset(state); }
+      catch (e) { console.log("[preview] reset hook failed: " + u + ": " + String(e.message || e)); }
+    }
+  }
   M.initGui = function () { reset(); return M.show(cur || HOME); };
   M.connect = function () { reset(); return { now: after("connect"), later: [] }; };
 

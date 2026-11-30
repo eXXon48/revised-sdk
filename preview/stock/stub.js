@@ -79,7 +79,8 @@ ws.listen(2700, "ihu-guiifm-protocol", function (c) {
   });
   c.on("raw", function (s) { log("in-raw", "mmui", s); });
   c.on("close", function () { log("close", "mmui", null); if (mmui === c) mmui = null; });
-  play(M.connect());
+  try { play(M.connect()); }
+  catch (e) { console.log("[preview] model threw on connect: " + String(e && e.stack || e)); }
 });
 ["appsdk:2800:ihu-appsdk-protocol", "dbapi:2766:ihu-dbapi-protocol"].forEach(function (d) {
   var p = d.split(":");

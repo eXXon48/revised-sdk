@@ -7,6 +7,8 @@
   { "on": "system/SelectUSBA", "go": "usbaudio/NowPlaying" },
   { "on": "system/SelectActiveCall", "go": "phone/ActiveCall" },
   { "on": "system/SelectNotifications", "go": null },
+  { "on": "fmradio/StationFrequencyShortPress", "go": null },
+  { "on": "amradio/StationFrequencyShortPress", "go": null },
   { "on": "system/SelectContacts", "go": "contacts/Contacts" },
   { "on": "system/SelectCallHistory", "go": "phone/RecentCalls" },
   { "on": "system/SelectPhone", "go": "phone/DialPad" },

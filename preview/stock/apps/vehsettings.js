@@ -169,7 +169,6 @@ events.SetSpeedAlarm = function (s, p) {
   return setSpeed(s, p.evData, p.evData);
 };
 
-
 var GATES = ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode", "TSRStatus", "HudType"];
 var INSTALLED = ["Safety_Installed", "DRSS_Installed", "FOW_Installed", "RVM_Installed", "NewBSM_Support", "BSM_Installed",
   "LDW_Installed", "LAS_Installed", "MRCC_Installed", "DA_Installed", "ParkingSensor_Installed", "TVM_Installed", "SBS_Installed", "SCBS_Installed",

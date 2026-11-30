@@ -414,19 +414,25 @@ console.log("screen_payload_may_depend_on_state");
 // a throwing payload function is contained: the screen still shows, without a payload
 var logP = [], logP0 = console.log; console.log = function (m) { logP.push(m); };
 M = model.create({}, [], { fm: { payload: { Main: function () { throw new Error("p"); } } } });
-r = M.show("fm/Main");
-console.log = logP0;
+try { r = M.show("fm/Main"); } finally { console.log = logP0; }
 assert.strictEqual(target(r.now[0]), "fm/Main"); assert.strictEqual(r.now[0].params, undefined); assert.strictEqual(logP.length, 1);
 console.log("payload_throw_is_contained");
 // a throwing ctx handler is contained too: the screen still shows and the model carries on
 var logC = [];
 console.log = function (m) { logC.push(m); };
 M = model.create({}, [], { fm: { ctx: { Main: function () { throw new Error("c"); } } } });
-r = M.show("fm/Main");
-console.log = logP0;
+try { r = M.show("fm/Main"); } finally { console.log = logP0; }
 assert.strictEqual(target(r.now[0]), "fm/Main"); assert.strictEqual(logC.length, 1);
 assert.ok(/ctx handler failed: fm\/Main: c/.test(logC[0]), logC[0]);
 console.log("ctx_throw_is_contained");
+// a throwing reset hook is contained: initGui and connect still answer
+var logR = [];
+console.log = function (m) { logR.push(m); };
+M = model.create({}, rules, { x: { reset: function () { throw new Error("r"); } } });
+try { r = M.initGui(); M.connect(); } finally { console.log = logP0; }
+assert.strictEqual(target(r.now[0]), HOME); assert.strictEqual(logR.length, 2);
+assert.ok(/reset hook failed: x: r/.test(logR[0]), logR[0]);
+console.log("reset_throw_is_contained");
 
 // the first context of each app sends its msg group, and the Settings select sends the cached ones before it
 M = real();
@@ -491,7 +497,7 @@ console.log("vehsettings_changes_echo_and_reject_bad_values");
 
 // The snapshot shows the combined J36IPM row: with SBS installed, SCBS_Installed 4 draws the Safety tab's SBS_SCBS_J36IPM row
 // (the stock handlers hide the SBS and plain SCBS rows then). The row opens the screen and its two controls change state.
-f = fresh(); M = f.M;
+var f = fresh(); M = f.M;
 r = ev(M, "system", "SelectSettings").now.concat(M.connect().now);
 assert.strictEqual(plu(r, "vehsettings", "SBS_Installed").evData, 1);
 assert.strictEqual(plu(r, "vehsettings", "SCBS_Installed").evData, 4);
@@ -504,7 +510,7 @@ assert.strictEqual(plu(sendTo(M, "vehsettings", "SetSCBSDistance_J36IPM", { evDa
 console.log("scbs_j36ipm_screen_reached_through_its_row");
 
 // speed alarm: range edges, off keeps the last speed, on restores it, the slider is dead while off
-var f = fresh(); M = f.M;
+f = fresh(); M = f.M;
 function speed(v) { return sendTo(M, "vehsettings", "SetSpeedAlarm", { evData: v }); }
 function sa() { return f.st.vehsettings.GetSpeedAlarm.evData; }
 [20, 250].forEach(function (v) { assert.strictEqual(payloadOfMsg(speed(v).now, "GetSpeedAlarm").evData, v); });

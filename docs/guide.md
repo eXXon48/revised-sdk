@@ -366,17 +366,18 @@ The simulator ships a model for each stock app listed below. Each model answers 
 
 **Fully emulated.** The screens, controls and changes work, and a change shows again when you leave the screen and come back.
 
-- Radio and media: FM and AM radio (now playing, tuning, seek, presets, the FM station list), USB audio (track list, play, pause, next, previous), Bluetooth audio (now playing, shuffle, repeat, scan, folder browsing), CD (a data disc with folders, track and folder lists, repeat and shuffle), DAB (now playing, seek, band, link and traffic announcement settings) and the auxiliary input (its connection status). Favorites has the radio tab: store, edit and delete presets, and a preset tunes the radio.
+- Radio and media: FM and AM radio (now playing, tuning, seek, presets, the FM station list), USB audio (track list, play, pause, next, previous), Bluetooth audio (now playing, shuffle, repeat, scan, folder browsing), CD (a data disc with folders, track and folder lists, repeat and shuffle), DAB (now playing, seek, band, link and traffic announcement settings) and the auxiliary input (its connection status). Favorites has the radio tab: store and delete presets, and a preset tunes the radio.
 - Settings: the Display, Clock, Devices, System, Safety, Sound and Vehicle tabs, with working controls (sliders, toggles, lists, the time zone list), and the Wi-Fi network list and mode switch reached from Devices. The HUD tab opens, but no model draws its screen, so it shows the stock empty state.
 - Data apps: contacts, text messages and email (lists and detail screens), recent calls and the dial pad, eco energy, the intelligent drive master, driver identification, scheduled maintenance, vehicle data transfer, the warning guide and the engine oil level gauge.
 - The Home, Applications, Entertainment and Communication menus, with the status bar, the unread counters and the active call item.
 
 **Emulated as far as the first screen of a deep flow.** The app opens and its first screen is drawn from the snapshot; the steps after it are not modelled.
 
+- Favorites: the edit screens (replace, move and rename) and the delete confirmation. Storing, deleting and tuning a preset work.
 - Phone calls: a call opens the call screen in the connecting state and stays there. It never connects, rings or ends.
 - Bluetooth pairing: the device list and the Discoverable screen with a made-up passkey. Pairing never completes.
 - CarPlay: the device list and the per-device screen, and the remove confirmation. Android Auto: the first-use consent screen.
-- Wi-Fi: choosing a network opens its Connect or Disconnect screen, and a remembered network opens its delete confirmation. The confirmations themselves, the password keyboard and the connection do not run.
+- Wi-Fi (the list and mode switch above are fully emulated; the steps after choosing a network are not): choosing a network opens its Connect or Disconnect screen, and a remembered network opens its delete confirmation. The confirmations themselves, the password keyboard and the connection do not run.
 - System update, reached from Settings (About and the music database row): the first screens and the installed versions. Nothing is searched or installed.
 - Replying to a text message or an email, and the Mobile 911, diagnostics, tutorial, HD traffic and backup camera apps: the first screen only. Mobile 911, diagnostics, tutorial and backup camera have no menu entry, so they open only through `preview ctx`.
 
