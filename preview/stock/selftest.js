@@ -3825,6 +3825,12 @@ console.log("contacts_import_moves_contacts_cancel_backs_out");
   F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); ended(F);
   F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
   ev(F.M, "phone", "SelectMergeCall"); ev(F.M, "phone", "SelectDtmfShow"); assert.strictEqual(F.M.top(), "phone/ActiveCallMergedDTMF"); ended(F);
+  // a call screen buried under another screen (Communication menu, then the Active Call item) leaves the stack too
+  F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); ev(F.M, "phone", "SelectComMenu"); assert.strictEqual(F.M.top(), "system/Communication");
+  assert.deepStrictEqual(ev(F.M, "system", "SelectActiveCall").now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["phone/ActiveCall"]);
+  r = ev(F.M, "phone", "SelectEndCall");
+  assert.deepStrictEqual(r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["system/Communication"]);
+  assert.deepStrictEqual(ev(F.M, "common", "Global.GoBack").now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["sms/SMSMessageDetail"]);
   // one of two calls: the other stays, on its own call screen
   F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
   assert.strictEqual(F.M.top(), "phone/ActiveCall2");
