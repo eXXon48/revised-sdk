@@ -75,10 +75,10 @@ function onOff(key, field) {
     return { frames: [setting(s.schedmaint, key)] };
   };
 }
-// Global.Yes while ConfirmOff is open: switch off the setting that the open detail stands for. {} anywhere else, so the route table closes the dialog.
+// Yes on ConfirmOff (registered with dialogs.js): switch off the setting that the open detail stands for. {} anywhere else, so the route table closes the dialog.
 function confirmOff(s, p, top) {
   var c = s.schedmaint, key = c && DETAIL[c.view];
-  if (top !== "schedmaint/ConfirmOff" || !key) return {};
+  if (!key) return {};
   c[key].setting = "Off";
   return { frames: [setting(c, key)], go: "back" };
 }
@@ -137,4 +137,5 @@ var app = {
   }
 };
 
-module.exports = { apps: { schedmaint: app, common: { events: { "Global.Yes": confirmOff } } } };
+require("../dialogs").onYes("schedmaint/ConfirmOff", confirmOff);
+module.exports = app;
