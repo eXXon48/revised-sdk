@@ -8,6 +8,8 @@
 //   events  ForcedSeekNextStart, ForcedSeekPreviousStart                        seek buttons (the Stop events need no answer)
 //   events  SelectStationName               payload { FMStationData { FMFrequency } }    FM list item
 //   events  SelectFavoritesStation          payload { radioData { frequency } }          preset button
+// Inert: StationFrequencyShortPress, which the stock app sends when the centre of the tuner dial is pressed, has no
+// handler; the press does nothing here and the tune events above are the working controls.
 // operationMode NORMAL_MODE is the settled state; the SEEK_* modes only describe a seek in flight.
 
 // State holds kHz for both bands; the GUI reads FM in MHz (88.1) and AM in kHz (1000).

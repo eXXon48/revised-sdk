@@ -1,5 +1,7 @@
 // Model self-test: node preview/stock/selftest.js
 var assert = require("assert"), model = require("./model");
+// Look frames up by uiaId plus msgId (plu, ef, cpf). Use pl() by msgId alone only where that id belongs to exactly one app:
+// the same id from two apps in one burst resolves to whichever module loads first.
 var HOME = "system/HomeScreen";
 var rules = [
   { "on": "system/SelectApplications", "go": "system/Applications" },
@@ -416,6 +418,15 @@ r = M.show("fm/Main");
 console.log = logP0;
 assert.strictEqual(target(r.now[0]), "fm/Main"); assert.strictEqual(r.now[0].params, undefined); assert.strictEqual(logP.length, 1);
 console.log("payload_throw_is_contained");
+// a throwing ctx handler is contained too: the screen still shows and the model carries on
+var logC = [];
+console.log = function (m) { logC.push(m); };
+M = model.create({}, [], { fm: { ctx: { Main: function () { throw new Error("c"); } } } });
+r = M.show("fm/Main");
+console.log = logP0;
+assert.strictEqual(target(r.now[0]), "fm/Main"); assert.strictEqual(logC.length, 1);
+assert.ok(/ctx handler failed: fm\/Main: c/.test(logC[0]), logC[0]);
+console.log("ctx_throw_is_contained");
 
 // the first context of each app sends its msg group, and the Settings select sends the cached ones before it
 M = real();
@@ -432,7 +443,9 @@ console.log("wave_a_first_context_sends_group");
 
 function preloaded(frames) {
   var i = fids(frames);
-  ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode"].forEach(function (id) { assert.ok(i.indexOf(id) >= 0 && i.indexOf(id) < i.indexOf("Safety_Installed"), id); });
+  // ecoenergy and idm send an IgnitionStatus too, so the order is judged on vehsettings' own frames
+  var v = fids(frames.filter(function (f) { return f.uiaId === "vehsettings"; }));
+  ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode"].forEach(function (id) { assert.ok(v.indexOf(id) >= 0 && v.indexOf(id) < v.indexOf("Safety_Installed"), id); });
   VEH.groups.installed.forEach(function (id) { assert.ok(i.indexOf(id) >= 0, id); });
   assert.ok(i.indexOf("NewBSM_Support") < i.indexOf("BSM_Installed"));
   assert.ok(i.indexOf("BoseAvailable") >= 0 && i.indexOf("BassSetting") >= 0 && i.indexOf("GetDA") >= 0 && i.indexOf("GetHBC") >= 0);
@@ -475,6 +488,15 @@ assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetLASSoundVol", { evD
 ["SetVehicleNothing", "SetDA2"].forEach(function (id) { assert.strictEqual(sendTo(M, "vehsettings", id, { evData: "DA_On" }).now.length, 0); });
 [null, undefined, "x", 7, []].forEach(function (p) { assert.deepStrictEqual(VEH.events.SetDA(STV, p), {}); });
 console.log("vehsettings_changes_echo_and_reject_bad_values");
+
+// SetSCBS_J36IPM carries no payload: it flips the city brake support state and echoes it
+f = fresh(); M = f.M;
+assert.strictEqual(f.st.vehsettings.GetSCBS.evData, "SCBS_Off");
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetSCBS_J36IPM", undefined).now, "GetSCBS").evData, "SCBS_On");
+assert.strictEqual(f.st.vehsettings.GetSCBS.evData, "SCBS_On");
+assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetSCBS_J36IPM", {}).now, "GetSCBS").evData, "SCBS_Off");
+assert.strictEqual(payloadOfMsg(M.show("vehsettings/SafetyTab").later, "GetSCBS").evData, "SCBS_Off");
+console.log("scbs_j36ipm_toggle_flips_and_echoes");
 
 // speed alarm: range edges, off keeps the last speed, on restores it, the slider is dead while off
 var f = fresh(); M = f.M;
@@ -573,7 +595,7 @@ console.log("netmgmt_mode_edges_and_screen_follows");
 
 // choosing a network opens Connect or Disconnect with its name; remembered networks open the delete confirmation
 NET = net(); M = NET.M; ev(M, "syssettings", "SelectNetworkManagement");
-var list = NET.st.netmgmt.ScannedNetworksList.list, on = list.filter(function (n) { return n.connectionState === 1; })[0], off = list.filter(function (n) { return n.connectionState !== 1; })[0];
+var scannedNets = NET.st.netmgmt.ScannedNetworksList.list, on = scannedNets.filter(function (n) { return n.connectionState === 1; })[0], off = scannedNets.filter(function (n) { return n.connectionState !== 1; })[0];
 function pick(n) { return sendTo(M, "netmgmt", "SelectNetwork", { wifiNetwork: { ssid: n.name, bssid: n.bssid, netId: n.id, connState: n.connectionState, secType: n.securityType, stateFlags: n.stateFlags } }); }
 r = pick(off);
 assert.strictEqual(target(r.now[0]), "netmgmt/Connect"); assert.strictEqual(r.now[0].params.payload.networkName, off.name);
@@ -652,7 +674,7 @@ function btFresh() { var F = fresh(); ev(F.M, "system", "SelectBTAudio"); return
   assert.strictEqual(pl(r, "ElapsedTime").time, 0);
   // the device msgs reach the GUI once per page, on connect
   var c = F.M.connect().now;
-  assert.strictEqual(pl(c, "DeviceInfo").connected, true); assert.strictEqual(pl(c, "DeviceInfo").deviceName, "Pocket Phone");
+  assert.strictEqual(plu(c, "btaudio", "DeviceInfo").connected, true); assert.strictEqual(plu(c, "btaudio", "DeviceInfo").deviceName, "Pocket Phone");
   assert.deepStrictEqual(pl(c, "DeviceCapability").capability, { repeat: "ON", random: "ON", scanPlay: "ON" });
   assert.strictEqual(pl(c, "SettingsSupported").SupportedSettings.RepeatAll, true);
   assert.ok(fids(c).indexOf("SettingsSupported") < fids(c).indexOf("DeviceCapability"));   // the GUI builds its buttons from the settings when the capability arrives

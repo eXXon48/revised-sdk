@@ -17,6 +17,8 @@
 //   the field is evData, except SetParkingSensor / GetParkingSensor (parkingSensorSetting).
 //   Speed alarm: SetSpeedAlarmOnOff (evData SpeedAlarm_On | SpeedAlarm_Off) and SetSpeedAlarm (evData, a speed)
 //   write GetSpeedAlarm (evData 1 = off) and GetPrevSpeedAlarm (evData).
+//   SetSCBS_J36IPM (the SCBS row of the Safety tab, shown when SCBS_Installed is 4 or 5) has no payload and flips GetSCBS;
+//   the snapshot's SCBS_Installed 2 does not show that row.
 // Not emulated: the reset dialogs' Yes / No, and the HUD tab (belongs to the display work).
 //
 // Variants. The simulator shows the richer side of each gate. Rows that the stock code builds only for one
@@ -163,6 +165,13 @@ events.SetSpeedAlarm = function (s, p) {
   var cur = s.vehsettings.GetSpeedAlarm && s.vehsettings.GetSpeedAlarm.evData;
   if (!p || typeof p !== "object" || !speed(p.evData) || cur === SPEED_OFF) return {};   // the slider is disabled while off
   return setSpeed(s, p.evData, p.evData);
+};
+
+// The SCBS row of the Safety tab (shown when SCBS_Installed is 4 or 5 without SBS) sends SetSCBS_J36IPM with no payload.
+// The row shows GetSCBS, so the event flips that state.
+events.SetSCBS_J36IPM = function (s) {
+  s.vehsettings.GetSCBS = { evData: (s.vehsettings.GetSCBS || {}).evData === "SCBS_On" ? "SCBS_Off" : "SCBS_On" };
+  return { frames: frames(s, ["GetSCBS"]) };
 };
 
 var GATES = ["IgnitionStatus", "CanStatus", "VoltageStatus", "TSRMode", "TSRStatus", "HudType"];

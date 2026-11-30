@@ -73,7 +73,9 @@ ws.listen(2700, "ihu-guiifm-protocol", function (c) {
   c.on("msg", function (o) {
     log("in", "mmui", o);
     if (o.msgType !== "event") return;
-    play(o.eventId === "Global.InitGui" ? M.initGui() : M.event(o));
+    // A model throw must not reach ws.js, which would log it as malformed input; drop the frame instead.
+    try { play(o.eventId === "Global.InitGui" ? M.initGui() : M.event(o)); }
+    catch (e) { console.log("[preview] model threw on " + o.eventId + ": " + String(e && e.stack || e)); }
   });
   c.on("raw", function (s) { log("in-raw", "mmui", s); });
   c.on("close", function () { log("close", "mmui", null); if (mmui === c) mmui = null; });

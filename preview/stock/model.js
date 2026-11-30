@@ -51,7 +51,10 @@ function create(state, rules, apps) {
       { msgType: "focusStack", appIdList: p[0] === "system" ? [{ id: "system" }] : [{ id: p[0] }, { id: "system" }] },
       { msgType: "transition", enabled: false });
     out.later = out.later.concat(after("ctx:" + target));
-    if (app && app.ctx && app.ctx[p[1]]) out.later = out.later.concat(app.ctx[p[1]](state));
+    if (app && app.ctx && app.ctx[p[1]]) {
+      try { out.later = out.later.concat(app.ctx[p[1]](state)); }
+      catch (e) { console.log("[preview] ctx handler failed: " + target + ": " + String(e.message || e)); }
+    }
   }
 
   // "home" clears the Back stack; "back" pops it (on Home it does nothing)
