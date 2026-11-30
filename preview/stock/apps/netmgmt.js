@@ -48,7 +48,7 @@ var mode = oneOf(0, 1, 2), security = oneOf(0, 2, 4, 8, 12), toggle = oneOf(0, 1
 // the stock rules of the keyboard check (name | pass | wep)
 var RULES = {
   name: function () { return true; },
-  pass: function (v) { return v.length >= 8 && v.length <= 63; },
+  pass: function (v) { return /^.{8,63}$/.test(v); },   // the stock rule, so a line break is refused too
   wep: function (v) { return /^([A-F0-9]{10}|[A-F0-9]{26})$/i.test(v); }
 };
 

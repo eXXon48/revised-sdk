@@ -2172,6 +2172,34 @@ console.log("driverid_nickname_from_keyboard");
   assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "");
 })();
 console.log("netmgmt_keyboard_text_is_kept");
+(function () {
+  // the limits of the keyboard rules, as the stock GUI checks them: password 8 to 63 characters, WEP key 10 or 26 hex digits
+  function rep(c, n) { return new Array(n + 1).join(c); }
+  // each case opens its own keyboard on a fresh preview
+  function submit(type, text, ok) {
+    var F = fresh();
+    ev(F.M, "syssettings", "SelectNetworkManagement"); ev(F.M, "netmgmt", "SelectOtherNetwork");
+    if (type === "wep") sendTo(F.M, "netmgmt", "SelectSecurityType", { securityType: 2 });
+    ev(F.M, "netmgmt", "SelectPassword");
+    sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: text, type: type, isValid: ok });
+    if (ok) { assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork", type + " " + text.length); assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, text); }
+    else { assert.strictEqual(F.M.top(), "netmgmt/InvalidPassword", type + " " + text.length); assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, ""); }
+  }
+  submit("pass", rep("a", 7), false);
+  submit("pass", rep("a", 8), true);
+  submit("pass", rep("a", 63), true);
+  submit("pass", rep("a", 64), false);
+  submit("pass", "", false);
+  submit("pass", "abcd\nefgh", false);
+  submit("wep", rep("A", 9), false);
+  submit("wep", rep("a", 10), true);
+  submit("wep", rep("0", 11), false);
+  submit("wep", rep("f", 24), false);
+  submit("wep", rep("F", 26), true);
+  submit("wep", rep("1", 27), false);
+  submit("wep", rep("g", 10), false);
+})();
+console.log("netmgmt_keyboard_limits");
 
 (function () {
   // C3, C4 sms: the Message row opens the text list, a row fills the body, Send closes the reply
