@@ -43,7 +43,7 @@
 //   VehicleConfigData evData (set by the system module)   Old keeps Warning Guidance and Maintenance in Applications
 //   Not sent, so the items stay enabled: DisplayOverTemperature, NaviStatus, Global.AtSpeed.
 // The Safety and Vehicle tabs are modelled by vehsettings.js and the Sound tab by audiosettings.js; this module only routes to
-// them (the tab events in routes.json). The HUD tab routes to vehsettings/HUDTab, which no module draws.
+// them (the tab events in routes.json). The HUD tab routes to vehsettings/HUDTab, which vehsettings.js draws.
 // Adjust Time: SelectSetClock opens SetClock (routes.json). Its hour, minute and AM/PM buttons change the time inside the GUI and the
 // GUI then sends SetTime { u32TimestampSec } (the Back button sends Global.GoBack). The event gets no handler: the stock app waits for no
 // answer and shows the time it just set. No time msg is sent, so the screen starts at the browser clock.
@@ -56,12 +56,38 @@
 // Home long press sends SelectDiagnostics, which opens diag Diagnostics. The stock app names no screen for the last two; the simulator picks
 // them. The three dialogs (No and Yes are common Global.No and Global.Yes) close and change nothing, so no value is reset, no language
 // is set and no factory reset happens (ruling R29).
+// Communication settings (screens CommunicationSettings, ContactsSortOrder, PresetMessages, CommunicationSettingsReset). The stock Communication
+// menu item Settings sends system/SelectSettings, which system.js turns into CommunicationSettings while that menu is open. Rows (stock order):
+// Bluetooth (SelectBluetooth, routes.json), incoming call notifications, download call text, SMS notifications, download call email, email
+// notifications, download call history, download contacts, ringtone, phone volume, VR volume, contacts sort order (SelectContactsSortOrder),
+// preset messages (SelectPresetMessages), the 911 row (only while the availability msg says Available) and Reset (ResetComSettingsConf).
+//   GUI event (payload field)                   -> state msg (payload field)                              values
+//   SetIncomingCallNotify (incomingCallNotify)  -> IncomingCallNotification (incomingCallNotify)          On | Off
+//   SetSMSNotify (evData)                       -> SMSNotify (evData)                                      On | Off
+//   SetEmailNotify (emailNotify)                -> EmailNotify (emailNotify)                               On | Off
+//   SetAutoDownloadCallHistory (autoDownloadCallHistory) -> AutoDownloadCallHistory (same field)           On | Off
+//   SetAutoDownloadContacts (autoDownloadContacts)       -> AutoDownloadContacts (same field)              On | Off
+//   SetAutoDownloadText (autoDownloadText)      -> AutoDownloadText (SetAutoDownloadText: the stock msg names its field so) On | Off
+//   SetAutoDownloadEmail (autoDownloadEmail)    -> AutoDownloadEmail (autoDownloadEmail)                   On | Off
+//   SetRingtone (ringtone)                      -> RingToneType (ringtone)                                 Fixed | Inband | Off
+//   SetMobileEmergencyNumber (mobileEmergencyNumberEnable) -> MobileEmergencyNumber (same field)           On | Off
+//   SetContactsSortOrder (contactsSortOrder)    -> ContactsSortOrder (contactsSortOrder)                   FIRSTNameThenLastName | LASTNameThenFirstName
+//   SetCallVolume (callVolume, promptString)    -> HandsfreeVolumeSetting (volumeHandsfreePhone)           1 .. 63
+//   SetVoiceGuidanceRingVolume (volume, promptString) -> RingtoneAndVRVolumeSetting (volumeRingtoneAndVR)  1 .. 63
+// Gates the rows read: PhoneVolumeControl (phoneVolumeControl) and VR_RingtoneVolumeControl (VR_RingtoneVolumeControl), Enabled | Disabled, enable
+// the two volume rows; MobilePhone911SettingAvailableUnavailable (mobilePhone911Setting) Available shows the 911 row; the email rows need the
+// email service to be connected, which email.js reports on connect. The stock tab greys the SMS and email notification rows while the matching
+// download is Off, from the msg handlers, so the msgs also go out again whenever CommunicationSettings opens.
+// SetMobileEmergencyNumber is an On/Off switch in the stock app (not a text entry), so it is a plain change event. The stock list sends the
+// promptString with the volumes to play a sample; the simulator plays none.
+// Picks (the stock app names none of these): Yes on CommunicationSettingsReset puts every setting above back to COMM_DEFAULTS (the unit decides
+// its own defaults; the preset message list and the gates are not touched) and goes Back; No closes the dialog. The Progress and Error dialogs
+// are never shown. The sort order list stays on its screen after a pick; Back leaves.
 // Preset messages. state.presetMessages is the car-wide list that the message screens of sms and email offer (msg.js answers it) and that this
 // app edits. PresetMessages (a list, filled by the appsdk call msg/GetPresetMessageList with type 1) and ComposeMessage (the keyboard) are
-// the screens. Only a CommunicationSettings row opens PresetMessages (SelectPresetMessages), and no screen of the simulator draws that
-// Communication settings screen yet, so both screens are reached with a direct jump (preview ctx). The list is requested only once the app
-// holds an appsdk connection, which CommunicationSettings opens when it is ready: jump to CommunicationSettings first, then to
-// PresetMessages, or the list stays empty.
+// the screens. The CommunicationSettings row SelectPresetMessages opens PresetMessages. The list is requested only once the app holds an appsdk
+// connection, which CommunicationSettings opens when it is ready, so a direct jump to PresetMessages (preview ctx) must follow one to
+// CommunicationSettings, or the list stays empty.
 //   events   SelectPresetMessageFromList { messageIndex }   a list row (1 = first); opens ComposeMessage, whose field the GUI fills from
 //                                                           the row it holds. The index is kept in state.presetEditing.
 //            SaveMessage { messageData { msgIndex, editedMessage } }   the keyboard OK button: the text replaces that preset (at most 140
@@ -72,6 +98,7 @@
 // Rejected: an index outside the list, and a text that is not a string of 1 to 140 bytes. The PresetMessagesList and SaveMessageStatus msgs
 // are not sent: the first fills a cache the list does not read, and the second is only logged.
 
+var dialogs = require("../dialogs");
 var settings = require("../settings"), msg = settings.msg, frames = settings.framesOf("syssettings");
 var oneOf = settings.oneOf, int = settings.int, ONOFF = settings.oneOf(settings.ONOFF);
 
@@ -96,7 +123,38 @@ var CHANGES = {
   SetAppleCarPlay: ["AppleCarPlaySettings", "enable", "enable", ONOFF]
 };
 
+// the Communication settings; kept apart from CHANGES, which holds the tabs of Settings
+var COMM_CHANGES = {
+  SetIncomingCallNotify: ["IncomingCallNotification", "incomingCallNotify", "incomingCallNotify", ONOFF],
+  SetSMSNotify: ["SMSNotify", "evData", "evData", ONOFF],
+  SetEmailNotify: ["EmailNotify", "emailNotify", "emailNotify", ONOFF],
+  SetAutoDownloadCallHistory: ["AutoDownloadCallHistory", "autoDownloadCallHistory", "autoDownloadCallHistory", ONOFF],
+  SetAutoDownloadContacts: ["AutoDownloadContacts", "autoDownloadContacts", "autoDownloadContacts", ONOFF],
+  SetAutoDownloadText: ["AutoDownloadText", "autoDownloadText", "SetAutoDownloadText", ONOFF],
+  SetAutoDownloadEmail: ["AutoDownloadEmail", "autoDownloadEmail", "autoDownloadEmail", ONOFF],
+  SetRingtone: ["RingToneType", "ringtone", "ringtone", oneOf(["Fixed", "Inband", "Off"])],
+  SetMobileEmergencyNumber: ["MobileEmergencyNumber", "mobileEmergencyNumberEnable", "mobileEmergencyNumberEnable", ONOFF],
+  SetContactsSortOrder: ["ContactsSortOrder", "contactsSortOrder", "contactsSortOrder", oneOf(["FIRSTNameThenLastName", "LASTNameThenFirstName"])],
+  SetCallVolume: ["HandsfreeVolumeSetting", "callVolume", "volumeHandsfreePhone", int(1, 63)],
+  SetVoiceGuidanceRingVolume: ["RingtoneAndVRVolumeSetting", "volume", "volumeRingtoneAndVR", int(1, 63)]
+};
+// the simulator's defaults for the reset dialog: msg id -> payload
+var COMM_DEFAULTS = {
+  IncomingCallNotification: { incomingCallNotify: "On" }, SMSNotify: { evData: "On" }, EmailNotify: { emailNotify: "On" },
+  AutoDownloadCallHistory: { autoDownloadCallHistory: "On" }, AutoDownloadContacts: { autoDownloadContacts: "On" },
+  AutoDownloadText: { SetAutoDownloadText: "On" }, AutoDownloadEmail: { autoDownloadEmail: "On" }, RingToneType: { ringtone: "Inband" },
+  MobileEmergencyNumber: { mobileEmergencyNumberEnable: "Off" }, ContactsSortOrder: { contactsSortOrder: "FIRSTNameThenLastName" },
+  HandsfreeVolumeSetting: { volumeHandsfreePhone: 32 }, RingtoneAndVRVolumeSetting: { volumeRingtoneAndVR: 32 }
+};
+var COMM = Object.keys(COMM_DEFAULTS).concat(["PhoneVolumeControl", "VR_RingtoneVolumeControl", "MobilePhone911SettingAvailableUnavailable"]);
+
 var events = {};
+settings.bindChanges("syssettings", COMM_CHANGES, events);
+dialogs.onYes("syssettings/CommunicationSettingsReset", function (s) {
+  var ids = Object.keys(COMM_DEFAULTS);
+  ids.forEach(function (id) { s.syssettings[id] = Object.assign({}, COMM_DEFAULTS[id]); });
+  return { frames: frames(s, ids), go: "back" };
+});
 function index(s, v) { return typeof v === "number" && v % 1 === 0 && v >= 1 && v <= s.presetMessages.length; }
 settings.bindChanges("syssettings", CHANGES, events);
 
@@ -117,7 +175,7 @@ events.SaveMessage = function (s, p) {
 // opens, and the Clock tab reads the time zone when it builds its rows; a value sent afterwards only updates what
 // already exists. Hud_Installed goes with them so that loading the vehicle apps cannot hide the HUD tab.
 var PRELOAD = ["AndroidAutoAvailable", "AndroidAutoConnection", "AndroidAutoSettings", "AppleCarPlayAvailable",
-  "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone", "LanguageSupported"];
+  "AppleWirelessCarPlayAvailable", "AppleCarPlayConnection", "AppleCarPlaySettings", "TimeZone", "LanguageSupported"].concat(COMM);
 
 function preload(s) {
   return [msg("vehsettings", "Hud_Installed", { evData: s.vehicle.hudInstalled })].concat(frames(s, PRELOAD));
@@ -131,11 +189,14 @@ module.exports = {
       return frames(s, ["TemperatureUnit_Installed", "DistanceUnit_Installed", "ToolTips", "Get_VR_Example",
         "Temperature", "Distance", "LanguageSupported"]);
     },
+    CommunicationSettings: function (s) { return frames(s, COMM); },
+    ContactsSortOrder: function (s) { return frames(s, ["ContactsSortOrder"]); },
     ChangeLanguage: function (s) { return frames(s, ["LanguagesList"]); },
     SelectTimeZone: function (s) { return frames(s, ["TimeZone"]); }
   },
   // "connect" repeats them for a GUI page that reconnects onto a Settings screen: the rows and the HUD tab are built from these
   after: { SelectSettings: preload, connect: preload },
   events: events,
-  changes: CHANGES
+  changes: CHANGES,
+  comm: { changes: COMM_CHANGES, defaults: COMM_DEFAULTS }
 };

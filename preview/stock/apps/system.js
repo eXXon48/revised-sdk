@@ -25,6 +25,9 @@
 // system app. Pick: the stock app also has a clock-less variant that no row names, so both rows open the same screen. The stock off screen
 // sends DisplayOffGUIActivity on a touch or key anywhere, and the handler below leaves it with Back. Only on that screen: the event does
 // nothing anywhere else. The simulator takes a click on the page as the touch. IdleStandby and WaitForEnding (no exit) are never shown.
+// Communication menu: its Settings item sends SelectSettings, the same event as the Home Settings coin. The stock Communication menu is the
+// place that opens the Communication settings screen, so there the event opens syssettings/CommunicationSettings; from anywhere else it
+// opens the Display tab (routes.json).
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
@@ -71,7 +74,8 @@ var events = {
   SelectAuxIn: select("AuxIn"),
   SelectCD: select("CD"),
   SelectDAB: select("DAB"),
-  DisplayOffGUIActivity: function (s, p, top) { return top === "system/DisplayOff" ? { go: "back" } : {}; }
+  DisplayOffGUIActivity: function (s, p, top) { return top === "system/DisplayOff" ? { go: "back" } : {}; },
+  SelectSettings: function (s, p, top) { return top === "system/Communication" ? { go: "syssettings/CommunicationSettings" } : {}; }
 };
 
 // the Applications list and the Vehicle Status Monitor sub-list (it holds the engine oil level item) draw from the same messages

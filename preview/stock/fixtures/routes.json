@@ -188,6 +188,9 @@
   { "on": "vehsettings/SelectHUDNavigationScreen", "go": "vehsettings/HUDNavigation" },
   { "on": "vehsettings/SelectDisplayReset", "go": "vehsettings/HUDDisplayInfoReset" },
   { "on": "vehsettings/GoHUDReset", "go": "vehsettings/HUDReset" },
+  { "on": "syssettings/SelectContactsSortOrder", "go": "syssettings/ContactsSortOrder" },
+  { "on": "syssettings/SelectPresetMessages", "go": "syssettings/PresetMessages" },
+  { "on": "syssettings/ResetComSettingsConf", "go": "syssettings/CommunicationSettingsReset" },
   { "on": "btpairing/SelectBluetoothInfo", "go": "btpairing/BluetoothInformation" },
   { "on": "btpairing/ChangePairCode", "go": "btpairing/ChangePairCode" },
   { "on": "btpairing/RemoveDevice", "go": "btpairing/DeleteWhichDevice" }

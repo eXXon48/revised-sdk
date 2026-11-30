@@ -73,7 +73,22 @@
     "AppleCarPlayAvailable": {"enable":"On"},
     "AppleWirelessCarPlayAvailable": {"enable":"On"},
     "AppleCarPlayConnection": {"enable":"On"},
-    "AppleCarPlaySettings": {"enable":"Off"}
+    "AppleCarPlaySettings": {"enable":"Off"},
+    "SMSNotify": {"evData":"On"},
+    "EmailNotify": {"emailNotify":"Off"},
+    "IncomingCallNotification": {"incomingCallNotify":"On"},
+    "AutoDownloadCallHistory": {"autoDownloadCallHistory":"On"},
+    "AutoDownloadContacts": {"autoDownloadContacts":"Off"},
+    "AutoDownloadText": {"SetAutoDownloadText":"On"},
+    "AutoDownloadEmail": {"autoDownloadEmail":"On"},
+    "RingToneType": {"ringtone":"Fixed"},
+    "HandsfreeVolumeSetting": {"volumeHandsfreePhone":40},
+    "RingtoneAndVRVolumeSetting": {"volumeRingtoneAndVR":25},
+    "PhoneVolumeControl": {"phoneVolumeControl":"Enabled"},
+    "VR_RingtoneVolumeControl": {"VR_RingtoneVolumeControl":"Enabled"},
+    "ContactsSortOrder": {"contactsSortOrder":"LASTNameThenFirstName"},
+    "MobilePhone911SettingAvailableUnavailable": {"mobilePhone911Setting":"Available"},
+    "MobileEmergencyNumber": {"mobileEmergencyNumberEnable":"On"}
   },
   "vehsettings": {
     "IgnitionStatus": {"evData":1},

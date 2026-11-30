@@ -3990,4 +3990,114 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   console.log("hud_reset_dialogs_reset_and_leave_a_clean_stack");
 })();
 
+// Communication settings (B22): reached from the Communication menu by its Settings item; the rows, the volumes, the sort order list and the reset.
+(function () {
+  var F, r;
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(uia, id, p) { return sendTo(F.M, uia, id, p); }
+  function back() { return lastCtx(ev(F.M, "common", "Global.GoBack")); }
+  function sys(fr, id) { return plu(fr, "syssettings", id); }
+  function comm() {
+    F = fresh(); ev(F.M, "system", "SelectCommunication"); assert.strictEqual(F.M.top(), "system/Communication");
+    r = ev(F.M, "system", "SelectSettings"); assert.strictEqual(F.M.top(), "syssettings/CommunicationSettings");
+    return r;
+  }
+  var IDS = ["SMSNotify", "EmailNotify", "IncomingCallNotification", "AutoDownloadCallHistory", "AutoDownloadContacts", "AutoDownloadText", "AutoDownloadEmail",
+    "RingToneType", "HandsfreeVolumeSetting", "RingtoneAndVRVolumeSetting", "PhoneVolumeControl", "VR_RingtoneVolumeControl", "ContactsSortOrder",
+    "MobilePhone911SettingAvailableUnavailable", "MobileEmergencyNumber"];
+
+  // the way in: the Communication menu Settings item; the same event from the Home coin still opens the Display tab
+  r = comm();
+  assert.strictEqual(lastCtx(r), "syssettings/CommunicationSettings");
+  IDS.forEach(function (id) { assert.ok(sys(r.now.concat(r.later), id), id + " sent with the screen"); });
+  assert.strictEqual(sys(r.later, "PhoneVolumeControl").phoneVolumeControl, "Enabled");
+  assert.strictEqual(sys(r.later, "MobilePhone911SettingAvailableUnavailable").mobilePhone911Setting, "Available");
+  assert.strictEqual(back(), "system/Communication"); assert.strictEqual(back(), HOME);
+  F = fresh(); assert.strictEqual(lastCtx(ev(F.M, "system", "SelectSettings")), "syssettings/DisplayTab");
+  IDS.forEach(function (id) { assert.ok(sys(ev(real(), "system", "SelectSettings").now, id), id + " preloaded"); });
+  console.log("communication_settings_opens_from_the_communication_menu");
+
+  // switches, with the stock field names, and the two volume steps
+  comm();
+  var SW = [["SetSMSNotify", "evData", "SMSNotify", "evData"], ["SetEmailNotify", "emailNotify", "EmailNotify", "emailNotify"],
+    ["SetIncomingCallNotify", "incomingCallNotify", "IncomingCallNotification", "incomingCallNotify"],
+    ["SetAutoDownloadCallHistory", "autoDownloadCallHistory", "AutoDownloadCallHistory", "autoDownloadCallHistory"],
+    ["SetAutoDownloadContacts", "autoDownloadContacts", "AutoDownloadContacts", "autoDownloadContacts"],
+    ["SetAutoDownloadText", "autoDownloadText", "AutoDownloadText", "SetAutoDownloadText"],   // the stock msg names its field with the event name
+    ["SetAutoDownloadEmail", "autoDownloadEmail", "AutoDownloadEmail", "autoDownloadEmail"],
+    ["SetMobileEmergencyNumber", "mobileEmergencyNumberEnable", "MobileEmergencyNumber", "mobileEmergencyNumberEnable"]];
+  SW.forEach(function (c) {
+    var was = F.st.syssettings[c[2]][c[3]], to = was === "On" ? "Off" : "On", pl = {}, bad = {};
+    pl[c[1]] = to; bad[c[1]] = "Maybe";
+    r = click("syssettings", c[0], pl);
+    assert.strictEqual(sys(r.now, c[2])[c[3]], to, c[0]); assert.strictEqual(F.st.syssettings[c[2]][c[3]], to, c[0] + " stored");
+    nofr(click("syssettings", c[0], bad), c[0] + " bad value"); nofr(click("syssettings", c[0], {}), c[0] + " no field");
+    assert.strictEqual(F.st.syssettings[c[2]][c[3]], to, c[0] + " kept"); assert.strictEqual(F.M.top(), "syssettings/CommunicationSettings");
+  });
+  ["Inband", "Off", "Fixed"].forEach(function (v) { assert.strictEqual(sys(click("syssettings", "SetRingtone", { ringtone: v }).now, "RingToneType").ringtone, v); });
+  nofr(click("syssettings", "SetRingtone", { ringtone: "Loud" }), "bad ringtone"); assert.strictEqual(F.st.syssettings.RingToneType.ringtone, "Fixed");
+  r = click("syssettings", "SetCallVolume", { callVolume: 63, promptString: "x" }); assert.strictEqual(sys(r.now, "HandsfreeVolumeSetting").volumeHandsfreePhone, 63);
+  r = click("syssettings", "SetCallVolume", { callVolume: 1, promptString: "x" }); assert.strictEqual(sys(r.now, "HandsfreeVolumeSetting").volumeHandsfreePhone, 1);
+  nofr(click("syssettings", "SetCallVolume", { callVolume: 64 }), "volume above"); nofr(click("syssettings", "SetCallVolume", { callVolume: 0 }), "volume below");
+  r = click("syssettings", "SetVoiceGuidanceRingVolume", { volume: 12, promptString: "x" }); assert.strictEqual(sys(r.now, "RingtoneAndVRVolumeSetting").volumeRingtoneAndVR, 12);
+  nofr(click("syssettings", "SetVoiceGuidanceRingVolume", { volume: 2.5 }), "fraction");
+  // the second read: leave, enter again, every value is where it was left
+  var snap = JSON.stringify(F.st.syssettings);
+  assert.strictEqual(back(), "system/Communication");
+  r = ev(F.M, "system", "SelectSettings");
+  assert.strictEqual(sys(r.later, "HandsfreeVolumeSetting").volumeHandsfreePhone, 1); assert.strictEqual(sys(r.later, "RingtoneAndVRVolumeSetting").volumeRingtoneAndVR, 12);
+  assert.strictEqual(sys(r.later, "AutoDownloadText").SetAutoDownloadText, F.st.syssettings.AutoDownloadText.SetAutoDownloadText);
+  assert.strictEqual(sys(r.later, "SMSNotify").evData, F.st.syssettings.SMSNotify.evData);
+  assert.strictEqual(JSON.stringify(F.st.syssettings), snap);
+  console.log("communication_settings_switches_and_volumes_stick");
+
+  // sort order list, preset messages and the Bluetooth row: each opens, keeps the choice and Back returns
+  comm();
+  r = click("syssettings", "SelectContactsSortOrder"); assert.strictEqual(lastCtx(r), "syssettings/ContactsSortOrder");
+  assert.strictEqual(sys(r.later, "ContactsSortOrder").contactsSortOrder, "LASTNameThenFirstName");
+  r = click("syssettings", "SetContactsSortOrder", { contactsSortOrder: "FIRSTNameThenLastName" });
+  assert.strictEqual(sys(r.now, "ContactsSortOrder").contactsSortOrder, "FIRSTNameThenLastName"); assert.strictEqual(F.M.top(), "syssettings/ContactsSortOrder");
+  nofr(click("syssettings", "SetContactsSortOrder", { contactsSortOrder: "Random" }), "bad order");
+  assert.strictEqual(back(), "syssettings/CommunicationSettings");
+  assert.strictEqual(F.st.syssettings.ContactsSortOrder.contactsSortOrder, "FIRSTNameThenLastName");
+  assert.strictEqual(sys(click("syssettings", "SelectContactsSortOrder").later, "ContactsSortOrder").contactsSortOrder, "FIRSTNameThenLastName");
+  assert.strictEqual(back(), "syssettings/CommunicationSettings");
+  r = click("syssettings", "SelectPresetMessages"); assert.strictEqual(lastCtx(r), "syssettings/PresetMessages");
+  assert.strictEqual(back(), "syssettings/CommunicationSettings");
+  r = click("syssettings", "SelectBluetooth"); assert.strictEqual(lastCtx(r), "btpairing/BTConnectionManager");
+  assert.strictEqual(back(), "syssettings/CommunicationSettings");
+  assert.strictEqual(back(), "system/Communication"); assert.strictEqual(back(), HOME);
+  console.log("communication_settings_sub_screens_and_back_stack");
+
+  // reset: the dialog opens; No leaves the settings; Yes puts the simulator defaults back, returns to the screen and the dialog is off the stack
+  comm();
+  click("syssettings", "SetSMSNotify", { evData: "Off" }); click("syssettings", "SetCallVolume", { callVolume: 7 });
+  r = click("syssettings", "ResetComSettingsConf"); assert.strictEqual(lastCtx(r), "syssettings/CommunicationSettingsReset");
+  var keep = JSON.stringify(F.st);
+  assert.strictEqual(lastCtx(click("common", "Global.No")), "syssettings/CommunicationSettings"); assert.strictEqual(JSON.stringify(F.st), keep);
+  click("syssettings", "ResetComSettingsConf");
+  r = click("common", "Global.Yes");
+  assert.strictEqual(lastCtx(r), "syssettings/CommunicationSettings"); assert.strictEqual(F.M.top(), "syssettings/CommunicationSettings");
+  var D = { SMSNotify: ["evData", "On"], EmailNotify: ["emailNotify", "On"], IncomingCallNotification: ["incomingCallNotify", "On"],
+    AutoDownloadCallHistory: ["autoDownloadCallHistory", "On"], AutoDownloadContacts: ["autoDownloadContacts", "On"], AutoDownloadText: ["SetAutoDownloadText", "On"],
+    AutoDownloadEmail: ["autoDownloadEmail", "On"], RingToneType: ["ringtone", "Inband"], MobileEmergencyNumber: ["mobileEmergencyNumberEnable", "Off"],
+    ContactsSortOrder: ["contactsSortOrder", "FIRSTNameThenLastName"], HandsfreeVolumeSetting: ["volumeHandsfreePhone", 32], RingtoneAndVRVolumeSetting: ["volumeRingtoneAndVR", 32] };
+  Object.keys(D).forEach(function (id) {
+    assert.strictEqual(F.st.syssettings[id][D[id][0]], D[id][1], id + " in the state");
+    assert.strictEqual(sys(r.now.concat(r.later), id)[D[id][0]], D[id][1], id + " sent");
+  });
+  assert.strictEqual(F.st.syssettings.PhoneVolumeControl.phoneVolumeControl, "Enabled");   // a gate is not a setting
+  assert.strictEqual(F.st.syssettings.MobilePhone911SettingAvailableUnavailable.mobilePhone911Setting, "Available");
+  assert.strictEqual(F.st.presetMessages.length, 6);   // the preset list is content, not a setting
+  assert.strictEqual(back(), "system/Communication");   // a second read: the dialog is not on the stack
+  assert.strictEqual(sys(ev(F.M, "system", "SelectSettings").later, "SMSNotify").evData, "On");
+  assert.strictEqual(back(), "system/Communication"); assert.strictEqual(back(), HOME);
+  // Yes on the other dialogs of the app still only goes Back
+  F = fresh(); ev(F.M, "system", "SelectSettings"); tabSys();
+  function tabSys() { ev(F.M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: "System" } }); click("syssettings", "SelectFactoryReset"); }
+  keep = JSON.stringify(F.st);
+  assert.strictEqual(lastCtx(click("common", "Global.Yes")), "syssettings/SystemTab"); assert.strictEqual(JSON.stringify(F.st), keep);
+  console.log("communication_settings_reset_dialog_resets_and_leaves_a_clean_stack");
+})();
+
 console.log("ok");
