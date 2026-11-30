@@ -25,8 +25,8 @@
 //
 // Variants. The band row is on (BandSelectConfigStatus true) and the DAB-FM link settings are both listed; the
 // regional variant without the band row is not shown. Radio text starts off (state.dab.radioText). The Radio Text switch turns it on; the
-// GUI then asks for the DabNowPlayingMetadata and DabDLPlusNowPlayingMetadata lists when NowPlaying opens, and those requests are not
-// emulated, so NowPlaying shows no radio text.
+// GUI then asks for the DabNowPlayingMetadata list when NowPlaying opens, and that request is not emulated, so NowPlaying shows no radio
+// text. The DabDLPlusNowPlayingMetadata request is sent only for a dlplus_content_type other than DLPLUS_NONE, which the simulator never sends.
 // EnsembleList: the stock screen draws its rows once from a cache that EnsembleListStatus fills (through the
 // DabEnsembleList request), so that message is sent on connect, before the screen can open. DisplayEnsembleList
 // is sent only from the station list menu, and DisplayStationList is not emulated (no route), so the ensemble

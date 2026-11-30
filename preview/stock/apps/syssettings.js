@@ -20,7 +20,7 @@
 // Other msgs a tab reads: AndroidAutoAvailable, AndroidAutoConnection, AppleCarPlayAvailable,
 //   AppleCarPlayConnection, AppleWirelessCarPlayAvailable (payload.enable), TemperatureUnit_Installed,
 //   DistanceUnit_Installed (payload.evData), LanguageSupported (payload.languageName { languageID,
-//   vrSupport, ttsSupport }). vehsettings Hud_Installed (payload.evData) is read by the vehsettings app.
+//   vrSupport, ttsSupport }), LanguagesList (payload.languageList [{ languageID, vrSupport, ttsSupport }], sent when ChangeLanguage opens). vehsettings Hud_Installed (payload.evData) is read by the vehsettings app.
 //
 // Variants. The simulator shows every variant the stock code can render, so each gate is set to the value
 // that reveals the most. Gate -> what it reveals -> value in the snapshot:
@@ -113,6 +113,7 @@ module.exports = {
       return frames(s, ["TemperatureUnit_Installed", "DistanceUnit_Installed", "ToolTips", "Get_VR_Example",
         "Temperature", "Distance", "LanguageSupported"]);
     },
+    ChangeLanguage: function (s) { return frames(s, ["LanguagesList"]); },
     SelectTimeZone: function (s) { return frames(s, ["TimeZone"]); }
   },
   // "connect" repeats them for a GUI page that reconnects onto a Settings screen: the rows and the HUD tab are built from these

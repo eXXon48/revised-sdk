@@ -12,17 +12,21 @@
 //   events   SelectBluetoothSettings, AddNewDevice                                                        open BluetoothSettings and Discoverable (routes.json)
 //   events   SelectBluetoothInfo, ChangePairCode, RemoveDevice   BluetoothSettings rows: open BluetoothInformation, ChangePairCode (a dial pad) and
 //                                                                DeleteWhichDevice (routes.json). The stock app names no screen; the simulator opens the screen of that name.
-//   events   SelectDevice          payload { deviceName }   a paired device row of BTConnectionManager: opens ConnectionType. DeleteWhichDevice
-//                                  sends the same event from its device rows; that is the delete flow, which is not emulated, so it does nothing there.
+//   btpairing  DeviceName             payload { deviceName }                                              the device a row selected; titles ConnectionType
+//   events   SelectDevice          payload { deviceName }   a paired device row of BTConnectionManager: opens ConnectionType, after a DeviceName
+//                                  frame. DeleteWhichDevice sends the same event from its device rows; that is the delete flow, which is not
+//                                  emulated, so it does nothing there.
 // state.btpairing: enabled, passkey, deviceName, deviceAddr, devices (name, battery, signal). Only the first device is the connected phone.
 //
 // Dialog buttons (ruling R29): Cancel of Discoverable and Cancel of the ChangePairCode dial pad (common Global.Cancel, routes.json) and the OK
 // of BluetoothInformation (common Global.Yes) close the screen and nothing else. The OK of ChangePairCode (ChangePairCodeYes) closes it too and
 // changes no pair code.
 // Deep flows stop at their first screen. Pairing ends at Discoverable, which is sent a made-up passkey and never completes.
-// ConnectionType and DeleteWhichDevice open without their data msgs, so their lists are empty. These controls are inert: SelectPhoneAndAudio,
-// SelectPhoneOnly, SelectAudioOnly, SelectDisconnect, SelectAllDevices, and the confirm, success, failure, connecting and delete screens. Turning Bluetooth off only changes the status; the stock list then
-// hides the paired device and disables Add New Device, while the battery and signal values stay as they were.
+// ConnectionType and DeleteWhichDevice open without their data msgs, so they show the static rows the stock app builds: five on
+// ConnectionType (Disconnect disabled) and one on DeleteWhichDevice. These controls are inert: SelectPhoneAndAudio, SelectPhoneOnly,
+// SelectAudioOnly, SelectDisconnect, RemovePairedDevice, SelectAllDevices, and the confirm, success, failure, connecting and delete screens.
+// Turning Bluetooth off only changes the status; the stock list then hides the paired device and disables Add New Device, while the
+// battery and signal values stay as they were.
 //
 // Variants. The list shows one connected phone (connect_disconnect_Success 3: phone and audio). The phone-only and audio-only
 // states (1 and 2) and the CarPlay and Android Auto states are not shown.
@@ -53,7 +57,7 @@ module.exports = {
     SelectDevice: function (s, p, top) {
       var name = p && p.deviceName;
       if (top !== "btpairing/BTConnectionManager" || !s.btpairing.devices.some(function (d) { return d.name === name; })) return {};
-      return { go: "btpairing/ConnectionType" };
+      return { frames: [msg("DeviceName", { deviceName: name })], go: "btpairing/ConnectionType" };
     }
   },
   after: {

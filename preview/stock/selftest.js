@@ -1340,7 +1340,7 @@ console.log("sms_bad_input_keeps_state");
   assert.deepStrictEqual(pl(F.M.show("btpairing/Discoverable").later, "Connect"), { code: "123456" });   // a made-up passkey
   // selecting a paired device and the pairing, connect and delete steps stop here
   var keep = JSON.stringify(F.st);
-  ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "SelectAllDevices"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
+  ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "RemovePairedDevice", "SelectAllDevices"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.btpairing.devices = [];
   assert.deepStrictEqual(pl(F.M.connect().now, "BTStatusAndList").pairedDeviceList.listItem, []);
@@ -2003,7 +2003,13 @@ console.log("control_panel_sweep");
   ev(F.M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: "System" } });
   open("syssettings", "SelectFactoryReset", undefined, "syssettings/SystemTab", "syssettings/FactoryResetConfirm");
   assert.strictEqual(target(ev(F.M, "common", "Global.No").now[0]), "syssettings/SystemTab");
-  open("syssettings", "SelectChangeLanguage", undefined, "syssettings/SystemTab", "syssettings/ChangeLanguage");
+  r = open("syssettings", "SelectChangeLanguage", undefined, "syssettings/SystemTab", "syssettings/ChangeLanguage");
+  // the list the stock screen waits for: LanguagesList { languageList } sent once the screen is up
+  r = r.later.filter(function (f) { return f.msgId === "LanguagesList"; });
+  assert.strictEqual(r.length, 1);
+  assert.strictEqual(r[0].uiaId, "syssettings");
+  assert.deepStrictEqual(r[0].params.payload.languageList.map(function (l) { return l.languageID; }), ["LANGS_US_ENGLISH", "LANGS_UK_ENGLISH", "LANGS_FR_FRENCH", "LANGS_DE_GERMAN", "LANGS_IT_ITALIAN"]);
+  assert.deepStrictEqual(r[0].params.payload.languageList[0], { languageID: "LANGS_US_ENGLISH", vrSupport: true, ttsSupport: true });
   open("syssettings", "SelectLanguageConf", { languageID: "LANGS_NA_SPANISH" }, "syssettings/ChangeLanguage", "syssettings/LanguageConf");
   assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "syssettings/ChangeLanguage");
   back("syssettings/SystemTab");
@@ -2020,7 +2026,14 @@ console.log("control_panel_sweep");
   enter([["system", "SelectSettings"], ["syssettings", "SelectBluetooth"]]); keep = JSON.stringify(F.st);
   assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
   [undefined, {}, { deviceName: "" }, { deviceName: "Nobody" }, { deviceName: 5 }].forEach(function (p) { nofr(sendTo(F.M, "btpairing", "SelectDevice", p), JSON.stringify(p)); });
-  open("btpairing", "SelectDevice", { deviceName: "Pocket Phone" }, "btpairing/BTConnectionManager", "btpairing/ConnectionType"); back("btpairing/BTConnectionManager");
+  assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
+  r = sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" });
+  assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
+  // the title of ConnectionType reads the cached DeviceName msg, which must come before the screen
+  assert.deepStrictEqual(r.now.map(function (f) { return f.msgId || f.ctxtId; }).slice(0, 2), ["DeviceName", "ConnectionType"]);   // name first, then the screen
+  assert.deepStrictEqual(r.now[0].params.payload, { deviceName: "Pocket Phone" });
+  assert.strictEqual(r.now[0].uiaId, "btpairing");
+  back("btpairing/BTConnectionManager");
   open("btpairing", "SelectBluetoothSettings", undefined, "btpairing/BTConnectionManager", "btpairing/BluetoothSettings");
   open("btpairing", "SelectBluetoothInfo", undefined, "btpairing/BluetoothSettings", "btpairing/BluetoothInformation");
   assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "btpairing/BluetoothSettings");   // its OK button

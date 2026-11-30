@@ -55,6 +55,7 @@
     "Temperature": {"temperatureUnits":"Celsius"},
     "Distance": {"distanceUnits":"Kilometers"},
     "LanguageSupported": {"languageName":{"languageID":"LANGS_US_ENGLISH","vrSupport":true,"ttsSupport":true}},
+    "LanguagesList": {"languageList":[{"languageID":"LANGS_US_ENGLISH","vrSupport":true,"ttsSupport":true},{"languageID":"LANGS_UK_ENGLISH","vrSupport":false,"ttsSupport":false},{"languageID":"LANGS_FR_FRENCH","vrSupport":false,"ttsSupport":true},{"languageID":"LANGS_DE_GERMAN","vrSupport":false,"ttsSupport":true},{"languageID":"LANGS_IT_ITALIAN","vrSupport":false,"ttsSupport":true}]},
     "AndroidAutoAvailable": {"enable":"On"},
     "AndroidAutoConnection": {"enable":"On"},
     "AndroidAutoSettings": {"enable":"On"},
