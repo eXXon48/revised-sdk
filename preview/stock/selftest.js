@@ -1503,6 +1503,8 @@ function rejects(F, uia, id, list) {
    ["SelectHDTrafficImage", "hdtrafficimage/HDTrafficImage"], ["SelectNavigation", "emnavi/Active"]].forEach(function (e) {
     var G = fresh(); assert.strictEqual(target(ev(G.M, "system", e[0]).now[0]), e[1], e[0]);
   });
+  // the map screen's context change carries a payload without ScreenType, which the stock handler reads
+  G = fresh(); var nav = ev(G.M, "system", "SelectNavigation").now[0]; assert.deepStrictEqual(nav.params, { payload: {} });
   // the compass stays reachable by ctx jump
   G = fresh(); assert.strictEqual(target(G.M.jump("emnavi/Compass").now[0]), "emnavi/Compass"); assert.strictEqual(G.M.top(), "emnavi/Compass");
   // the Vehicle Status Monitor item opens the sub-list that holds the engine oil level item
