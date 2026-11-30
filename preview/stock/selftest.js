@@ -2755,7 +2755,14 @@ console.log("usb_menu_up_walks_the_trail");
   r = ev(U.M, "common", "Global.MenuUp");
   assert.strictEqual(screenPayload(r).folderId, 1);
   assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
-  // the main menu starts a fresh walk: the trail of the last visit is gone
+  // the main menu starts a fresh walk: the trail of the last visit is gone. Stop in a deep list (trail not empty),
+  // open the main menu again through the event the GUI sends, press a row, and one menu up lands on the main menu.
+  U = usb();
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "Genre_ArtistAlbums");
+  assert.ok(U.s.usbaudio.trail.length > 0);
+  assert.strictEqual(target(ev(U.M, "usbaudio", "SelectRootFolder").now[0]), "usbaudio/USBAudio");
   ev(U.M, "usbaudio", "BrowseGenres");
   assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
   // a list that was shown without the main menu opening it starts at its first view, and stale views are dropped
@@ -2769,6 +2776,29 @@ console.log("usb_menu_up_walks_the_trail");
   assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
 })();
 console.log("usb_menu_up_through_folders_and_fresh_screens");
+
+(function () {
+  // the filter of the open view: the enum and the id levels of the paths that no press leaves
+  var UB = require("./usbbrowse.js"), U = usb(), f = function () { return UB.filterOf(U.s.usbaudio.view); };
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  assert.deepStrictEqual(f(), flt(17, 0));
+  // genre and artist have the same id in the stock fixture, so a second library tells the id levels apart
+  var t = JSON.parse(JSON.stringify(U.s.usbaudio.tracks)); t[0].genre = "Ambient";
+  U = usb({ tracks: t.concat([Object.assign({}, t[0], { genre: "Ambient" })]) });
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 1 }, "Artists", "GenreArtists");
+  press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "Genre_ArtistAlbums");
+  assert.deepStrictEqual(f(), flt(18, 1, 0));
+  // the folder "All songs" list
+  U = usb();
+  ev(U.M, "usbaudio", "BrowseFolders");
+  press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  assert.deepStrictEqual(f(), flt(4, 2));
+  press(U, "BrowseAll", {}, "Folders", "FolderAllSongs");
+  assert.deepStrictEqual(f(), flt(7, 2));
+})();
+console.log("usb_open_view_filters");
 
 (function () {
   // presses that do not fit leave the screen and the state alone
