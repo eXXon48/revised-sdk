@@ -34,17 +34,10 @@
 // or CHUD_mono open SLI_WHUD, anything else SLI). The snapshot sends WHUD_color. Hud_Installed, which the syssettings
 // module sends with the Settings select, is a different flag: it shows the HUD tab.
 
-function msg(msgId, payload) {
-  return { msgType: "msg", msgId: msgId, uiaId: "vehsettings", params: { payload: payload } };
-}
-function frames(s, ids) {
-  return ids.filter(function (id) { return s.vehsettings[id]; }).map(function (id) { return msg(id, s.vehsettings[id]); });
-}
-function oneOf(a) { return function (v) { return a.indexOf(v) >= 0; }; }
-function int(min, max) { return function (v) { return typeof v === "number" && v % 1 === 0 && v >= min && v <= max; }; }
+var settings = require("../settings"), frames = settings.framesOf("vehsettings"), oneOf = settings.oneOf, int = settings.int;
 function words(prefix, names) { return names.map(function (n) { return prefix + n; }); }
 
-var ONOFF = ["On", "Off"];
+var ONOFF = settings.ONOFF;
 var SIZE = ["Big", "Small", "No_Alarm"];
 
 // msg id -> the values the stock GUI sends and reads, in the order of its lists
@@ -141,16 +134,7 @@ var HUD_TYPES = ["WHUD_color", "CHUD_color", "CHUD_mono"];
 events.SelectSpeedLimitInfo = function (s) {
   return { go: "vehsettings/" + (HUD_TYPES.indexOf((s.vehsettings.HudType || {}).evData) >= 0 ? "SLI_WHUD" : "SLI") };
 };
-Object.keys(CHANGES).forEach(function (id) {
-  var c = CHANGES[id];
-  events[id] = function (s, p) {
-    if (!p || typeof p !== "object" || !c[3](p[c[1]])) return {};   // reject, keep state
-    var pl = Object.assign({}, s.vehsettings[c[0]]);
-    pl[c[2]] = p[c[1]];
-    s.vehsettings[c[0]] = pl;
-    return { frames: frames(s, [c[0]]) };
-  };
-});
+settings.bindChanges("vehsettings", CHANGES, events);
 
 // The speed alarm is a number in km/h or mph (20..250 covers both units) or off (evData 1).
 // Off remembers the last speed, On brings it back.

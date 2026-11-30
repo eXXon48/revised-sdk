@@ -19,13 +19,7 @@
 // BoseAvailable is 1 (the widest list); the Auto Volume row belongs to the variant without it and is not shown.
 // The app caches every msg whatever screen is shown, so they go out with the Settings select and on a reconnect.
 
-function msg(msgId, payload) {
-  return { msgType: "msg", msgId: msgId, uiaId: "audiosettings", params: { payload: payload } };
-}
-function frames(s, ids) {
-  return ids.filter(function (id) { return s.audiosettings[id]; }).map(function (id) { return msg(id, s.audiosettings[id]); });
-}
-function int(min, max) { return function (v) { return typeof v === "number" && v % 1 === 0 && v >= min && v <= max; }; }
+var settings = require("../settings"), frames = settings.framesOf("audiosettings"), int = settings.int;
 function bool(v) { return v === true || v === false; }
 
 // GUI event -> [state msg id, GUI payload field, state payload field, validator]
@@ -42,16 +36,7 @@ var CHANGES = {
 };
 
 var events = {};
-Object.keys(CHANGES).forEach(function (id) {
-  var c = CHANGES[id];
-  events[id] = function (s, p) {
-    if (!p || typeof p !== "object" || !c[3](p[c[1]])) return {};   // reject, keep state
-    var pl = Object.assign({}, s.audiosettings[c[0]]);
-    pl[c[2]] = p[c[1]];
-    s.audiosettings[c[0]] = pl;
-    return { frames: frames(s, [c[0]]) };
-  };
-});
+settings.bindChanges("audiosettings", CHANGES, events);
 
 var IDS = ["BoseAvailable", "BassSetting", "TrebleSetting", "FaderSetting", "BalanceSetting", "AutoVolumeSetting",
   "GuidanceVolSetting", "GuidanceVolOnOff", "CenterPointSetting", "AudioPilotSetting", "BeepSettings"];

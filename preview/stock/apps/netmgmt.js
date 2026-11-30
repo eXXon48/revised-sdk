@@ -36,14 +36,8 @@
 // opens InvalidPassword, whose OK button is common Global.Yes and returns to the keyboard. An input whose type is not the one the open
 // keyboard was shown for, or whose validity does not match the rules above, is rejected. No connection is made: the connect and
 // disconnect confirmations and the error and info dialogs stay unreached, and the stored password is used for nothing.
-function msg(msgId, payload) {
-  return { msgType: "msg", msgId: msgId, uiaId: "netmgmt", params: { payload: payload } };
-}
-function frames(s, ids) {
-  return ids.filter(function (id) { return s.netmgmt[id]; }).map(function (id) { return msg(id, s.netmgmt[id]); });
-}
-function oneOf() { var a = Array.prototype.slice.call(arguments); return function (v) { return a.indexOf(v) >= 0; }; }
-var mode = oneOf(0, 1, 2), security = oneOf(0, 2, 4, 8, 12), toggle = oneOf(0, 1);
+var settings = require("../settings"), frames = settings.framesOf("netmgmt"), oneOf = settings.oneOf;
+var mode = oneOf([0, 1, 2]), security = oneOf([0, 2, 4, 8, 12]), toggle = oneOf([0, 1]);
 
 // the stock rules of the keyboard check (name | pass | wep)
 var RULES = {

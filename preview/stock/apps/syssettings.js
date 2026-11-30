@@ -72,31 +72,24 @@
 // Rejected: an index outside the list, and a text that is not a string of 1 to 140 bytes. The PresetMessagesList and SaveMessageStatus msgs
 // are not sent: the first fills a cache the list does not read, and the second is only logged.
 
-function msg(uiaId, msgId, payload) {
-  return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };
-}
-function frames(s, ids) {
-  return ids.filter(function (id) { return s.syssettings[id]; }).map(function (id) { return msg("syssettings", id, s.syssettings[id]); });
-}
+var settings = require("../settings"), msg = settings.msg, frames = settings.framesOf("syssettings");
+var oneOf = settings.oneOf, int = settings.int, ONOFF = settings.oneOf(settings.ONOFF);
 
 // Validators. Allowed values are the ones the stock GUI sends for each event;
 // the brightness and contrast range is the stock slider range (-5..5, step 1);
 // the time zone is an index into the 101-entry stock zone list.
-function oneOf() { var a = Array.prototype.slice.call(arguments); return function (v) { return a.indexOf(v) >= 0; }; }
-function int(min, max) { return function (v) { return typeof v === "number" && v % 1 === 0 && v >= min && v <= max; }; }
-var ONOFF = oneOf("On", "Off");
 
 // GUI event -> [state msg id, GUI payload field, state payload field, validator]
 var CHANGES = {
-  SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting", oneOf("Auto", "Day", "Night")],
+  SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting", oneOf(["Auto", "Day", "Night"])],
   SetBrightness: ["Brightness", "brightnessValue", "brightnessSetting", int(-5, 5)],
   SetContrast: ["Contrast", "ContrastValue", "ContrastSetting", int(-5, 5)],
   SetToolTips: ["ToolTips", "toolTips", "toolTips", ONOFF],
   Set_VR_Example: ["Get_VR_Example", "evData", "evData", ONOFF],
-  SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits", oneOf("Celsius", "Fahrenheit")],
-  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits", oneOf("Miles", "Kilometers")],
+  SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits", oneOf(["Celsius", "Fahrenheit"])],
+  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits", oneOf(["Miles", "Kilometers"])],
   SetGpsSync: ["GPSSync", "enableGpsSync", "enableGpsSync", ONOFF],
-  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat", oneOf("hrs12", "hrs24")],
+  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat", oneOf(["hrs12", "hrs24"])],
   SetDaylightSavingTime: ["DayLightSavingsTime", "enable", "dst", ONOFF],
   SetTimeZone: ["TimeZone", "timeZone", "timeZone", int(0, 100)],
   SetAndroidAuto: ["AndroidAutoSettings", "enable", "enable", ONOFF],
@@ -105,16 +98,7 @@ var CHANGES = {
 
 var events = {};
 function index(s, v) { return typeof v === "number" && v % 1 === 0 && v >= 1 && v <= s.presetMessages.length; }
-Object.keys(CHANGES).forEach(function (id) {
-  var c = CHANGES[id];
-  events[id] = function (s, p) {
-    if (!p || typeof p !== "object" || !c[3](p[c[1]])) return {};   // reject, keep state
-    var pl = Object.assign({}, s.syssettings[c[0]]);
-    pl[c[2]] = p[c[1]];
-    s.syssettings[c[0]] = pl;
-    return { frames: frames(s, [c[0]]) };
-  };
-});
+settings.bindChanges("syssettings", CHANGES, events);
 
 events.SelectPresetMessageFromList = function (s, p) {
   if (!p || !index(s, p.messageIndex)) return {};
