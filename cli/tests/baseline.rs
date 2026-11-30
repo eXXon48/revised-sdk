@@ -252,10 +252,28 @@ mod flow {
             std::fs::write(&flag, "").unwrap();
         }
         std::fs::write(d.join("out"), verify_out).unwrap();
+        // mode files in the work dir: inspect_fail (engine error), racy (inspect never sees the
+        // volume), idem (create accepts an existing name, docker style), tar_fail (unpack fails)
         let script = format!(
-            "#!/bin/sh\necho \"$@\" >> {log:?}\ncase \"$1 $2\" in\n\
-             \"volume inspect\") [ -f {flag:?} ]; exit $?;;\n\"volume rm\") rm -f {flag:?}; exit 0;;\n\"image inspect\") exit 0;;\nesac\n\
-             if [ \"$3\" = -i ]; then cat >/dev/null; cat {out:?}; exit {verify_rc}; fi\ntouch {flag:?}\n",
+            "#!/bin/sh
+echo \"$@\" >> {log:?}
+D={d:?}
+case \"$1 $2\" in
+             \"volume inspect\")
+               [ -f $D/inspect_fail ] && {{ echo 'Error: connection refused' >&2; exit 125; }}
+               [ \"$3\" = --format ] && {{ cat $D/label 2>/dev/null; exit 0; }}
+               [ -f {flag:?} ] && [ ! -f $D/racy ] && exit 0
+               echo 'Error: no such volume v' >&2; exit 125;;
+             \"volume create\")
+               if [ -f {flag:?} ]; then [ -f $D/idem ] && exit 0; echo 'Error: volume already exists' >&2; exit 125; fi
+               echo \"${{4#*=}}\" > $D/label; touch {flag:?}; exit 0;;
+             \"volume rm\") rm -f {flag:?}; exit 0;;
+\"image inspect\") exit 0;;
+esac
+             if [ \"$3\" = -i ]; then cat >/dev/null; cat {out:?}; exit {verify_rc}; fi
+[ -f $D/tar_fail ] && exit 1
+exit 0
+",
             out = d.join("out")
         );
         std::fs::write(&bin, script).unwrap();
@@ -265,6 +283,10 @@ mod flow {
         let proj = d.join("proj");
         std::fs::create_dir_all(&proj).unwrap();
         Fx { proj, log, exists: flag, engine: Engine { kind: Kind::Podman, bin }, tar }
+    }
+
+    fn mode(f: &Fx, m: &str) {
+        std::fs::write(f.proj.parent().unwrap().join(m), "").unwrap();
     }
 
     fn run(f: &Fx, replace: bool) -> Result<revised_sdk::report::Report, String> {
@@ -327,5 +349,60 @@ mod flow {
         let f = fx("silent", false, "", 1);
         assert!(run(&f, false).is_err());
         assert!(local::load(&f.proj).baseline_volume.is_none());
+    }
+
+    #[test]
+    fn an_inspect_failure_is_an_error_not_an_absence() {
+        let f = fx("inspfail", true, "etc/a: OK
+", 0);
+        mode(&f, "inspect_fail");
+        let m = run(&f, true).unwrap_err();
+        assert!(m.contains("connection refused"), "{m}");
+        let c = calls(&f);
+        assert!(f.exists.exists(), "the existing volume is untouched");
+        assert!(!c.contains("volume rm") && !c.contains("volume create") && !c.contains("tar"), "{c}");
+    }
+
+    #[test]
+    fn a_failed_unpack_drops_the_volume_this_run_created() {
+        let f = fx("untar", false, "", 0);
+        mode(&f, "tar_fail");
+        assert!(run(&f, false).unwrap_err().contains("unpacking"));
+        assert!(calls(&f).contains("volume rm v"));
+        assert!(!f.exists.exists());
+        assert!(local::load(&f.proj).baseline_volume.is_none());
+    }
+
+    #[test]
+    fn a_volume_that_appears_between_check_and_create_is_never_removed() {
+        // the inspect says "no such volume" although another import created it meanwhile
+        let f = fx("race", true, "etc/a: FAILED
+", 1);
+        mode(&f, "racy");
+        assert!(run(&f, false).is_err());
+        let c = calls(&f);
+        assert!(f.exists.exists(), "the other import's volume survives");
+        assert!(!c.contains("volume rm") && !c.contains("tar"), "{c}");
+    }
+
+    #[test]
+    fn an_engine_that_accepts_an_existing_name_does_not_make_the_volume_ours() {
+        let f = fx("idem", true, "etc/a: FAILED
+", 1);
+        mode(&f, "racy");
+        mode(&f, "idem");
+        assert!(run(&f, false).unwrap_err().contains("not created by this run"));
+        let c = calls(&f);
+        assert!(f.exists.exists() && !c.contains("volume rm") && !c.contains("tar"), "{c}");
+    }
+
+    #[test]
+    fn only_the_engines_not_found_answer_means_absent() {
+        use revised_sdk::baseline::volume_exists;
+        assert_eq!(volume_exists(true, ""), Ok(true));
+        assert_eq!(volume_exists(false, "Error: no such volume v"), Ok(false));
+        assert_eq!(volume_exists(false, "Error: No such volume: v"), Ok(false));
+        assert!(volume_exists(false, "Cannot connect to Podman").is_err());
+        assert!(volume_exists(false, "").is_err());
     }
 }

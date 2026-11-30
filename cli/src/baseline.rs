@@ -96,7 +96,7 @@ pub fn check(dir: &Path, list: &str) -> Report {
 fn findings(cmd: &str, n: usize, missing: Vec<String>, mismatch: Vec<String>) -> Report {
     let errs = missing
         .iter()
-        .map(|p| ("baseline-missing", p, "file missing from baseline dir"))
+        .map(|p| ("baseline-missing", p, "file missing from the baseline"))
         .chain(mismatch.iter().map(|p| ("baseline-mismatch", p, "md5 differs from the published baseline")))
         .map(|(rule, p, m)| Finding { file: Some(p.clone()), ..Finding::error(rule, m) })
         .collect();
@@ -202,13 +202,56 @@ fn engine_ok(e: &Engine, args: &[&str]) -> bool {
     Command::new(&e.bin).args(args).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+/// Read the answer of `volume inspect`: only the engine's own not-found message means the
+/// volume is absent. Any other failure is an error, never an absence, so the refusal guard
+/// cannot be skipped by a flaky engine. podman says "no such volume", docker "No such volume".
+pub fn volume_exists(success: bool, stderr: &str) -> Result<bool, String> {
+    if success {
+        Ok(true)
+    } else if stderr.to_lowercase().contains("no such volume") {
+        Ok(false)
+    } else {
+        Err(format!("cannot tell whether the volume exists: {}", stderr.trim()))
+    }
+}
+
+/// Label that marks a volume as created by this very run.
+const OWNER_LABEL: &str = "revised-sdk.import";
+
+fn run_token() -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("{}-{t}", std::process::id())
+}
+
+/// Create the volume as its own step and prove it is ours: the create must succeed (podman
+/// refuses an existing name) and the volume must carry this run's token (docker accepts an
+/// existing name and keeps its old labels). Only after this may the run delete the volume.
+fn create_owned(e: &Engine, vol: &str) -> Result<(), String> {
+    let token = run_token();
+    let label = format!("{OWNER_LABEL}={token}");
+    let out = Command::new(&e.bin).args(["volume", "create", "--label", &label, vol]).output();
+    match out {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => return Err(format!("cannot create volume {vol} (it may have appeared meanwhile): {}", String::from_utf8_lossy(&o.stderr).trim())),
+        Err(x) => return Err(format!("cannot run {}: {x}", e.bin.display())),
+    }
+    let fmt = format!("{{{{index .Labels \"{OWNER_LABEL}\"}}}}");
+    let got = Command::new(&e.bin).args(["volume", "inspect", "--format", &fmt, vol]).output();
+    match got {
+        Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == token => Ok(()),
+        _ => Err(format!("volume {vol} was not created by this run, leaving it alone")),
+    }
+}
+
 /// Unpack `file` into the volume, verify it against the list, record it only if genuine.
 /// Err = environment problem (exit 2); Ok(report) carries the findings. The volume is
-/// removed beforehand only on `--replace`; a volume this run filled and could not verify
-/// is removed again, so a failed import never leaves a usable-looking baseline behind.
+/// removed beforehand only on `--replace`. A volume is removed afterwards only if this run
+/// created it (see `create_owned`) and could not verify it; that is best effort, so a failed
+/// removal can leave an unrecorded volume, which the next import refuses until `--replace`.
 pub fn import(project: &Path, o: &ImportOpts) -> Result<Report, String> {
     let (e, vol) = (o.engine, o.volume);
-    let remove = guard(vol, engine_ok(e, &["volume", "inspect", vol]), o.replace)?;
+    let probe = Command::new(&e.bin).args(["volume", "inspect", vol]).output().map_err(|x| format!("cannot run {}: {x}", e.bin.display()))?;
+    let remove = guard(vol, volume_exists(probe.status.success(), &String::from_utf8_lossy(&probe.stderr))?, o.replace)?;
     if !o.file.is_file() {
         return Err(format!("{} is not a file", o.file.display()));
     }
@@ -221,12 +264,13 @@ pub fn import(project: &Path, o: &ImportOpts) -> Result<Report, String> {
         let mut l = local::load(project);
         if l.baseline_volume.as_deref() == Some(vol) {
             l.baseline_volume = None;
-            let _ = local::save(project, &l);
+            local::save(project, &l).map_err(|x| format!("cannot clear the recorded baseline, keeping volume {vol}: {x}"))?;
         }
         if !engine_ok(e, &["volume", "rm", vol]) {
             return Err(format!("cannot remove volume {vol} (is a container using it?)"));
         }
     }
+    create_owned(e, vol)?;
     let drop_new = || {
         engine_ok(e, &["volume", "rm", vol]);
     };
