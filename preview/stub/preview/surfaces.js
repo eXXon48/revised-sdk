@@ -2,7 +2,7 @@
  * ----------------------------------------------------------------------------
  * PREVIEW ONLY. Loaded by the preview copy of the injector. On the unit, some
  * screens are an empty hole in the Opera layer and a native layer shows through
- * (navigation map, reverse camera, TV video, the start and exit logos). The
+ * (navigation map, reverse camera, TV video, projection). The
  * preview has no native layer, so such a screen would look empty or broken.
  *
  * The page asks the stock framework which surfaces the showing context needs:
@@ -13,8 +13,20 @@
  * transparent body), so the status bar, the left button and the controls of the
  * context stay visible and clickable. Nothing is drawn for an Opera-only context.
  *
- * Only the label depends on the surface family. Which screens get a box is not
- * listed anywhere here; it follows the stock data.
+ * Two rules decide whether a box is painted, both read from stock data:
+ *   1. the surface list above holds a name that is not an Opera surface;
+ *   2. no such surface, but the showing context uses the NoCtrlTmplt template with
+ *      common/images/FullTransparent.png as its background. This rule reads the
+ *      background image, not a surface: the Android Auto and CarPlay screens declare
+ *      no surface, and a transparent no-control screen is how the stock GUI leaves
+ *      the hole that the projection layer fills. Labelled "Projection"; the third
+ *      line names the template and the background instead of a surface.
+ * Only the label depends on the family. Which screens get a box is not listed here.
+ *
+ * Not painted: the system transition logos (below). They are momentary animations,
+ * not a missing picture, and a box would flash on every transition. They are excluded
+ * by name, and the exclusion also covers rule 2 because they use the same template
+ * and background.
  *
  * The styling is inline CSS on one div: no stylesheet and no image.
  */
@@ -30,15 +42,28 @@
     ["NATGUI_SURFACE", "Reverse camera"]
   ];
   var OTHER = "Native layer";
+  // transition animations of the system app: never a stand-in
+  var EXCLUDED = ["TRANLOGO_SURFACE", "TRANLOGOEND_SURFACE", "QUICKTRANLOGO_SURFACE", "EXITLOGO_SURFACE"];
+  var HOLE_TEMPLATE = "NoCtrlTmplt";
+  var HOLE_BG = "FullTransparent.png";
 
-  var shown = "";   // key of the surfaces currently painted
+  var shown = "";     // key of what is currently painted
+  var pending = "";   // key seen on the last poll, not yet painted
 
-  function nativeSurfaces() {
-    var all = (window.framework && window.framework._visibleSurfaces) || [], out = [], i;
+  // -> {label, detail} or null
+  function standIn() {
+    var fw = window.framework, all = (fw && fw._visibleSurfaces) || [], out = [], i, t, bg;
     for (i = 0; i < all.length; i++) {
+      if (EXCLUDED.indexOf(all[i]) >= 0) return null;
       if (all[i].indexOf(OPERA_PREFIX) !== 0) out.push(all[i]);
     }
-    return out;
+    if (out.length) return { label: labelFor(out[0]), detail: out.join(", ") };
+    t = fw && fw._currTmpltInstance;
+    bg = t && t.properties && t.properties.customBgImage;
+    if (t && t.templateName === HOLE_TEMPLATE && typeof bg === "string" && bg.substr(bg.length - HOLE_BG.length) === HOLE_BG) {
+      return { label: "Projection", detail: HOLE_TEMPLATE + ", background " + HOLE_BG };
+    }
+    return null;
   }
 
   function labelFor(name) {
@@ -56,24 +81,26 @@
     box.appendChild(d);
   }
 
-  function paint(names) {
+  function paint(si) {
     var old = document.getElementById(BOX_ID), box;
     if (old) old.parentNode.removeChild(old);
-    if (!names.length || !document.body) return;
+    if (!si || !document.body) return;
     box = document.createElement("div");
     box.id = BOX_ID;
     box.style.cssText = "position:absolute;left:0;top:0;width:800px;height:480px;z-index:-1;background:#26303b";
-    line(box, labelFor(names[0]), 34, "#e6ebf0", 170);
+    line(box, si.label, 34, "#e6ebf0", 170);
     line(box, NOTE, 18, "#a9b4bf", 220);
-    line(box, names.join(", "), 12, "#7f8b97", 256);
+    line(box, si.detail, 12, "#7f8b97", 256);
     document.body.appendChild(box);
   }
 
-  // The framework offers no change event for the surface list, so look at it a few times a second.
+  // The framework offers no change event for the surface list, so look at it, and at the current template, a few times a second.
   setInterval(function () {
-    var names = nativeSurfaces(), key = names.join(",");
-    if (key === shown) return;
+    var si = standIn(), key = si ? si.label + "|" + si.detail : "";
+    if (key === shown) { pending = key; return; }
+    // the surface list and the template are updated by separate framework steps: paint only a state seen on two polls in a row
+    if (key !== pending) { pending = key; return; }
     shown = key;
-    paint(names);
+    paint(si);
   }, 200);
 })();
