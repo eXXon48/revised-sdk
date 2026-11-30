@@ -44,16 +44,18 @@
 //   Disconnect       SelectDisconnect                        disconnects the network the screen shows.
 //   Error dialog     RetryConnection (Retry); Cancel is common Global.Cancel, routes.json. ConnectionRequired: ConnectionSetup opens the network
 //                    options screen of the current mode in its place; Cancel is Global.Cancel.
-// A connect and a disconnect finish inside the event. The simulator shows no Connecting, Aborting or DisconnectInfo screen: Aborting and
-// DisconnectInfo have no button and stock closes them on a timer, which the simulator does not have, and Connecting is skipped with them.
-// Instead the event goes back to the options screen, whose lists then show the result.
+// A connect and a disconnect finish inside the event. The simulator shows no Connecting or Aborting screen: they have no button and stock
+// closes them on a timer, which the simulator does not have. A connect goes back to the options screen, whose lists then show the result.
+// A disconnect puts the DisconnectInfo dialog up in place of the Disconnect screen (text only, no button). Stock closes it by itself after
+// a short time; the simulator has no timer, so it waits for Back (Global.GoBack), which lands on the options screen. The disconnect itself
+// is already done when the dialog is shown.
 //   Success   connectionState is 1 for the network and 0 for every other one in both lists; WifiStatus follows (connectedState 3 and the
 //             network's signal, or 0 and 0 after a disconnect). The password is kept in state.netmgmt.passwords.
 //   Failure   ConnectionError replaces the screen (Retry runs the attempt again; Cancel and Back leave it) with state.netmgmt.error as its
 //             reasonId: 3 when the network refuses the key, 1 when the scan does not have a network of that name. A network accepts a key
 //             when it is open, remembered, or the key matches state.netmgmt.keys[bssid] (a network without an entry accepts any key).
 // Not emulated: MaxNetwork (a connect does not add to the remembered list), Mode2, LeaveCarPlay, LeaveConnectedService, InvalidPassword for a
-// refused key (it is the keyboard's own check), and the removal of a remembered network (SelectDelete).
+// refused key (it is the keyboard's own check).
 var settings = require("../settings"), frames = settings.framesOf("netmgmt"), oneOf = settings.oneOf;
 var mode = oneOf([0, 1, 2]), security = oneOf([0, 2, 4, 8, 12]), toggle = oneOf([0, 1]);
 
@@ -157,7 +159,7 @@ var events = {
   SelectDisconnect: function (s, p, top) {
     if (top !== "netmgmt/Disconnect") return {};
     setConnected(s, null);
-    return { frames: frames(s, ["WifiStatus"]), go: "back" };
+    return { frames: frames(s, ["WifiStatus"]), go: "netmgmt/DisconnectInfo", replace: true };
   },
   SetWifiConnection: function (s, p) {
     if (!p || typeof p !== "object" || !toggle(p.offOn)) return {};

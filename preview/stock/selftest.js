@@ -2680,7 +2680,10 @@ console.log("netmgmt_keyboard_text_is_kept");
   // disconnect: the screen of the connected network, then the options with nothing connected
   F = start(); pick(F, "Harbor-Guest"); assert.strictEqual(F.M.top(), "netmgmt/Disconnect");
   r = ev(F.M, "netmgmt", "SelectDisconnect");
-  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0000 00");
+  assert.strictEqual(F.M.top(), "netmgmt/DisconnectInfo");   // the dialog stock closes by a timer; the simulator waits for Back
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), OPTIONS); assert.strictEqual(F.M.top(), OPTIONS);   // one Back leaves it
+  assert.strictEqual(F.st.netmgmt.WifiStatus.connectedState, 0); assert.strictEqual(F.st.netmgmt.ScannedNetworksList.list[0].connectionState, 0);
+  assert.strictEqual(lists(F), "0000 00");
   assert.deepStrictEqual(pickMsg(r.now, "netmgmt", "WifiStatus"), { onOffState: 1, connectedState: 0, transmissionState: 0, signalStrength: 0 });
   assert.strictEqual(pickMsg(F.M.show(OPTIONS).later, "netmgmt", "WifiStatus").connectedState, 0);
   nofr(ev(F.M, "netmgmt", "SelectDisconnect"), "not on the Disconnect screen");
