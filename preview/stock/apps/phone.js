@@ -157,7 +157,7 @@ var phone = {
         // the active call ends and the other becomes the one call
         if (p.active === 1) p.call.number = p.call2.number;
         p.call2 = null; p.active = 1;
-        return { go: SCREEN[0], replace: true };
+        return { go: SCREEN[0], unwind: CALL_SCREENS };   // the two-call screens and their keypads leave the Back stack
       }
       p.call = null; p.call2 = null; p.active = 1; p.merged = false;
       // the last call ended: leave every call screen at once, whichever of them the keypad or the add-call list put on top

@@ -7,7 +7,7 @@
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload, top) -> { frames?, go? } }   top is the open screen "<uiaId>/<ctxtId>"; go is a screen "<uiaId>/<ctxtId>", "back" or "home"; return {} on invalid input (the route table then applies)
-//           A handler may also return unwind: a screen name (back to the nearest such screen on the Back stack, the go target in its place) or, with go "back", a list of screens to leave (back to the first screen below them, or Home).
+//           A handler may also return unwind: a screen name (back to the nearest such screen on the Back stack, the go target in its place) or, with go "back", a list of screens to leave (the go target, or with go "back" the first screen below them or Home, is shown with those screens gone from the stack).
 //   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
 //   payload: { <ctxtId>: object | function (state) -> object }     params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
@@ -62,9 +62,9 @@ function create(state, rules, apps) {
   function go(target, replace, out) {
     var i;
     if (target === "home") { stack = []; show(HOME, out); return; }
-    if (target === "back" && Array.isArray(replace)) {  // unwind out of a set of screens: back to the first one below them, or Home
+    if (Array.isArray(replace)) {  // unwind out of a set of screens; the target (or, for "back", the first screen below them, or Home) is shown
       while (stack.length && replace.indexOf(stack[stack.length - 1]) >= 0) stack.pop();
-      show(stack.length ? stack.pop() : HOME, out);
+      show(target !== "back" ? target : stack.length ? stack.pop() : HOME, out);
       return;
     }
     if (target === "back") { if (stack.length) show(stack.pop(), out); return; }

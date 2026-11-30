@@ -3773,6 +3773,16 @@ console.log("contacts_import_moves_contacts_cancel_backs_out");
   var r = ev(F.M, "phone", "SelectEndCall");
   assert.deepStrictEqual(r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["phone/ActiveCall"]);
   assert.strictEqual(F.st.phone.call.number, "555-0142"); assert.strictEqual(F.st.phone.call2, null);
+  // the keypad of a two-call screen: the remaining call's screen replaces it, and Back skips every two-call screen
+  ["phone/ActiveCall1", "phone/ActiveCall2"].forEach(function (two) {
+    F = fresh(); toMessage(F); ev(F.M, "sms", "CallPhoneNumber"); sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0123" });
+    if (two === "phone/ActiveCall1") ev(F.M, "phone", "SelectSwitchCall");
+    ev(F.M, "phone", "SelectDtmfShow"); assert.strictEqual(F.M.top(), two + "DTMF");
+    r = ev(F.M, "phone", "SelectEndCall");
+    assert.deepStrictEqual(r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target), ["phone/ActiveCall"]);
+    assert.strictEqual(F.st.phone.call.number, two === "phone/ActiveCall1" ? "555-0123" : "555-0142"); assert.strictEqual(F.st.phone.call2, null);
+    assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "sms/SMSMessageDetail");
+  });
 })();
 console.log("phone_end_last_call_leaves_every_call_screen");
 
