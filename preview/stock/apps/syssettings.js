@@ -37,7 +37,8 @@
 //                                                         enabled                                 Off
 //   VehicleConfigData evData (set by the system module)   Old keeps Warning Guidance and Maintenance in Applications
 //   Not sent, so the items stay enabled: DisplayOverTemperature, NaviStatus, Global.AtSpeed.
-// The HUD, Safety, Sound and Vehicle tabs belong to the vehsettings and audiosettings apps: only routed.
+// The Safety and Vehicle tabs are modelled by vehsettings.js and the Sound tab by audiosettings.js; this module only routes to
+// them (the tab events in routes.json). The HUD tab routes to vehsettings/HUDTab, which no module draws.
 
 function msg(uiaId, msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };
