@@ -23,8 +23,8 @@
 //   Screens that read their screen payload: Connect, Disconnect, DeleteConfirmation (networkName, bssid),
 //   SecurityOptions (currentSecurityType).
 // The lists are sent after the screen is up: the app clears its caches when a network screen becomes ready.
-// Dialog buttons (ruling R29): both buttons of DeleteConfirmation close the dialog and nothing else. Cancel is common Global.Cancel and Delete
-// is SelectDelete (routes.json), so the remembered network stays in the list and the state does not change.
+// Dialog buttons (ruling R29): both buttons of DeleteConfirmation close the dialog. Cancel is common Global.Cancel and changes nothing;
+// Delete is SelectDelete and removes the network (see Remembered networks below).
 // The keyboard. The Other network rows SelectNameSSID and SelectPassword, and the Password row of Connect (SelectPassword { bssid }), open it.
 // The stock keyboard screens send nothing from the OK button unless their screen payload is set, so the screen is shown with
 // payload { value, isPassword }: KeyboardInput, or WEPKeyboard (hex layout, isPassword on) when the network is WEP (security type 2). The
@@ -54,6 +54,8 @@
 //   Failure   ConnectionError replaces the screen (Retry runs the attempt again; Cancel and Back leave it) with state.netmgmt.error as its
 //             reasonId: 3 when the network refuses the key, 1 when the scan does not have a network of that name. A network accepts a key
 //             when it is open, remembered, or the key matches state.netmgmt.keys[bssid] (a network without an entry accepts any key).
+// Remembered networks: DeleteConfirmation's OK (SelectDelete) removes the chosen network from RememberedNetworksList. A deleted connected
+// network is disconnected in both lists and in WifiStatus. Back at the delete list when it still has entries, else at the options screen.
 // Not emulated: MaxNetwork (a connect does not add to the remembered list), Mode2, LeaveCarPlay, LeaveConnectedService, InvalidPassword for a
 // refused key (it is the keyboard's own check).
 var settings = require("../settings"), frames = settings.framesOf("netmgmt"), oneOf = settings.oneOf;
@@ -155,6 +157,20 @@ var events = {
   RetryConnection: function (s, p, top) { return top === "netmgmt/ConnectionError" && s.netmgmt.attempt ? attempt(s) : {}; },
   ConnectionSetup: function (s, p, top) {
     return top === "netmgmt/ConnectionRequired" ? { go: "netmgmt/" + ((s.netmgmt.WifiMode || {}).mode === 1 ? "NetworkOptionsStation" : "NetworkOptionsOffAP"), replace: true } : {};
+  },
+  // OK of DeleteConfirmation: the chosen network leaves the remembered list. Deleting the connected one disconnects it. The event goes back
+  // to the delete list, or to the options screen when that list is now empty.
+  SelectDelete: function (s, p, top) {
+    var sel = s.netmgmt.selected, rl = s.netmgmt.RememberedNetworksList, gone, out;
+    if (top !== "netmgmt/DeleteConfirmation" || !sel || !rl) return {};
+    gone = rl.list.filter(function (n) { return sel.id !== undefined ? n.id === sel.id : n.name === sel.name; })[0];
+    if (!gone) return { go: "back" };
+    s.netmgmt.RememberedNetworksList = Object.assign({}, rl, { list: rl.list.filter(function (n) { return n !== gone; }), size: rl.list.length - 1 });
+    s.netmgmt.selected = null;
+    out = [];
+    if (gone.connectionState === 1) { setConnected(s, null); out = frames(s, ["WifiStatus"]); }
+    if (s.netmgmt.RememberedNetworksList.list.length) return { frames: out, go: "back" };
+    return { frames: out, go: "netmgmt/" + ((s.netmgmt.WifiMode || {}).mode === 1 ? "NetworkOptionsStation" : "NetworkOptionsOffAP"), unwind: true };
   },
   SelectDisconnect: function (s, p, top) {
     if (top !== "netmgmt/Disconnect") return {};

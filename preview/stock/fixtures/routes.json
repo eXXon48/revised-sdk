@@ -128,7 +128,6 @@
   { "on": "carplay/CancelDialog", "go": "back" },
   { "on": "ecoenergy/SelectReset", "go": "back" },
   { "on": "vdt/SelectClearDriveData", "go": "back" },
-  { "on": "netmgmt/SelectDelete", "go": "back" },
   { "on": "sysupdate/SearchForUpdates", "go": "back" },
   { "on": "mobile911/HangUp", "go": "back" },
   { "on": "common/Global.IntentHome", "go": "home" },

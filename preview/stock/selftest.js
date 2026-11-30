@@ -2270,8 +2270,8 @@ console.log("about_rows_open");
     [CANCEL, ["vdt", "SelectClearDriveData", { driverID_logNumber: 2, deleteRequest: "CMU_FILE_DELETE_REQUEST" }]]);
   dismissals("vdt transfer back", vTransfer, function (F) { sendTo(F.M, "vdt", "SelectCDCSetting", { onOffValue: "DriveChartDataMD_ON" }); }, [BACK]);
   dismissals("netmgmt delete", function () { var F = fresh(); ev(F.M, "syssettings", "SelectNetworkManagement"); return F; }, function (F) {
-    var n = F.st.netmgmt.RememberedNetworksList.list[0]; sendTo(F.M, "netmgmt", "SelectRememberedNetwork", { netId: n.id, name: n.name });
-  }, [CANCEL, ["netmgmt", "SelectDelete"]]);
+    var n = F.st.netmgmt.RememberedNetworksList.list[1]; sendTo(F.M, "netmgmt", "SelectRememberedNetwork", { netId: n.id, name: n.name });
+  }, [CANCEL]);
   dismissals("music search", function () { var F = fresh(); return F; }, function (F) { ev(F.M, "syssettings", "SelectMusicDatabaseUpdate"); },
     [CANCEL, ["sysupdate", "SearchForUpdates"]]);
   dismissals("software info", fresh, function (F) { ev(F.M, "syssettings", "SelectVersion"); }, [YES]);
@@ -2713,6 +2713,37 @@ console.log("netmgmt_keyboard_text_is_kept");
   F = start(); F.M.show("netmgmt/ConnectionRequired"); assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), HOME);
 })();
 console.log("netmgmt_connect_disconnect_retry_and_errors_leave");
+
+// the OK of DeleteConfirmation deletes: the remembered list loses the network, and deleting the connected one leaves nothing connected
+(function () {
+  var F = fresh(), r, rem;
+  function names(l) { return l.list.map(function (n) { return n.name; }).join(","); }
+  function choose(name) { var n = F.st.netmgmt.RememberedNetworksList.list.filter(function (x) { return x.name === name; })[0]; return sendTo(F.M, "netmgmt", "SelectRememberedNetwork", { netId: n.id, name: n.name }); }
+  ev(F.M, "syssettings", "SelectNetworkManagement");
+  nofr(ev(F.M, "netmgmt", "SelectDelete"), "no confirmation open");
+  ev(F.M, "netmgmt", "SelectDeleteWiFiNetwork");
+  assert.strictEqual(F.M.top(), "netmgmt/DeleteNetwork");
+  r = choose("Old-Router");
+  assert.strictEqual(target(r.now[0]), "netmgmt/DeleteConfirmation");
+  r = ev(F.M, "netmgmt", "SelectDelete");
+  assert.strictEqual(F.M.top(), "netmgmt/DeleteNetwork");   // the delete list is still not empty
+  assert.strictEqual(names(pickMsg(r.later, "netmgmt", "RememberedNetworksList")), "Harbor-Guest");   // the list the screen read after the delete
+  assert.strictEqual(names(F.st.netmgmt.RememberedNetworksList), "Harbor-Guest"); assert.strictEqual(F.st.netmgmt.RememberedNetworksList.size, 1);
+  assert.strictEqual(F.st.netmgmt.WifiStatus.connectedState, 3);   // a network that was not connected changes no connection
+  nofr(ev(F.M, "netmgmt", "SelectDelete"), "the dialog is closed");
+  // the connected one: disconnected in both lists and in the status, and the last entry sends the page back to the options
+  choose("Harbor-Guest");
+  r = ev(F.M, "netmgmt", "SelectDelete");
+  assert.strictEqual(F.M.top(), "netmgmt/NetworkOptionsOffAP");   // the delete list would be empty
+  assert.deepStrictEqual(plu(r.now, "netmgmt", "WifiStatus"), { onOffState: 1, connectedState: 0, transmissionState: 0, signalStrength: 0 });
+  assert.strictEqual(F.st.netmgmt.RememberedNetworksList.list.length, 0);
+  assert.strictEqual(F.st.netmgmt.ScannedNetworksList.list[0].connectionState, 0);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);   // one Back leaves; no screen of the removed dialog is left
+  // a second read: reopening the delete list shows the empty list
+  ev(F.M, "syssettings", "SelectNetworkManagement"); ev(F.M, "netmgmt", "SelectDeleteWiFiNetwork");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/DeleteNetwork").later, "netmgmt", "RememberedNetworksList").list.length, 0);
+})();
+console.log("netmgmt_delete_removes_the_remembered_network");
 (function () {
   // the limits of the keyboard rules, as the stock GUI checks them: password 8 to 63 characters, WEP key 10 or 26 hex digits
   function rep(c, n) { return new Array(n + 1).join(c); }
