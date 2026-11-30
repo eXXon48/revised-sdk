@@ -57,7 +57,7 @@ Other commands report these ids:
 | `baseline-missing` | error | `baseline check`, `baseline import` | A listed stock file is missing from the directory or volume. |
 | `baseline-mismatch` | error | `baseline check`, `baseline import` | A stock file's md5 differs from the published list. |
 | `ntfs` | warning | `baseline check` | The directory is on a Windows drive; extract onto a POSIX file system. |
-| `local-toml` | warning | `baseline check` | The baseline path could not be saved to `.revised/local.toml`. |
+| `local-toml` | warning | `baseline check`, `baseline import` | The baseline path or volume could not be saved to `.revised/local.toml`. |
 | `opera-sha256` | error | `opera install` | The download does not match the pinned sha256. It is deleted. |
 | `devmode-off` | error | `push` | The unit is not in Developer mode. Nothing was installed. |
 | `install-failed` | error | `push` | The daemon refused the package. The message has its reason. |

@@ -61,7 +61,7 @@ Other commands report these ids:
 | `baseline-missing` | error | `baseline check`, `baseline import` | A listed stock file is missing from the directory or volume. |
 | `baseline-mismatch` | error | `baseline check`, `baseline import` | A stock file's md5 differs from the published list. |
 | `ntfs` | warning | `baseline check` | The directory is on a Windows drive; extract onto a POSIX file system. |
-| `local-toml` | warning | `baseline check` | The baseline path could not be saved to `.revised/local.toml`. |
+| `local-toml` | warning | `baseline check`, `baseline import` | The baseline path or volume could not be saved to `.revised/local.toml`. |
 | `opera-sha256` | error | `opera install` | The download does not match the pinned sha256. It is deleted. |
 | `devmode-off` | error | `push` | The unit is not in Developer mode. Nothing was installed. |
 | `install-failed` | error | `push` | The daemon refused the package. The message has its reason. |
@@ -293,9 +293,9 @@ revised-sdk baseline import rootfs.tar
 revised-sdk preview up --accept-opera-license --stock
 ```
 
-`baseline import` unpacks the tar (also `.tar.gz`, `.tar.xz` and the other forms GNU tar detects) into the container volume `revised-sdk-baseline`. A volume is a Linux file system inside the container engine, so modes, numeric owners and symlinks survive, and the command needs no `sudo`. It then checks every listed file inside the container against the published md5 list and reports the same `baseline-missing` and `baseline-mismatch` findings as `baseline check`, with the paths. The exit code is not zero unless the baseline is genuine, unmodified `74.00.324A`. Only then does it record the volume in `.revised/local.toml`. A baseline that does not match is not genuine: do not use it. An unverified import leaves no volume behind.
+`baseline import` unpacks the tar (also `.tar.gz`, `.tar.xz` and the other forms GNU tar detects) into the container volume `revised-sdk-baseline`. A volume is a Linux file system inside the container engine, so modes, numeric owners and symlinks survive, and the command needs no `sudo`. It then checks every listed file inside the container against the published md5 list and reports the same `baseline-missing` and `baseline-mismatch` findings as `baseline check`, with the paths. The exit code is not zero unless the baseline is genuine, unmodified `74.00.324A`. Only then does it record the volume in `.revised/local.toml`. A baseline that does not match is not genuine: do not use it. An import that does not verify is removed again, but only the volume that run created itself.
 
-If the volume already exists, the command stops and names it. To import again, add `--replace`: `revised-sdk baseline import rootfs.tar --replace` deletes the volume first. Nothing else ever deletes it.
+If the volume already exists, the command stops and names it. To import again, add `--replace`: `revised-sdk baseline import rootfs.tar --replace` deletes the volume first. Without `--replace` the command never deletes a volume that already exists: if the engine cannot say whether the volume exists, the command stops with that error instead of assuming it does not. A failed import removes only the volume it created in that same run (best effort: if the removal fails, the leftover volume makes the next import ask for `--replace`).
 
 `preview up --stock` without a directory mounts the recorded volume read-only. A volume is only for the preview. `lint` and `build` apply `three-way` diffs to a baseline directory, so for those use the directory workflow below.
 
