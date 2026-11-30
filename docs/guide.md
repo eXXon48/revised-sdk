@@ -385,7 +385,7 @@ The rule behind the second category: dialogs and confirmations, connect and erro
 
 **Deliberately not emulated.** Eight stock apps are out of scope: `aharadio`, `pandora`, `stitcher`, `xmdata`, `xmaudio`, `satradio`, `tv` and `dvd`. Their source rows in the menus show as disabled, and their screens show the stock empty state.
 
-**Native surfaces are not rendered.** Projection (CarPlay and Android Auto), the navigation map and the reverse camera are drawn by the car's native layer, not by the HTML GUI, and the simulator has no such layer. What you see is the stock app's own state without that surface: a near-blank screen with its corner buttons, the navigation compass, or the device list.
+**Native surfaces are not rendered.** The navigation map, the reverse camera and the TV picture are drawn by the car's native layer, not by the HTML GUI, and the simulator has no such layer. Where a screen's stock context declares a native surface, the preview paints a labelled placeholder behind the GUI instead: the kind of surface, the line "native surface, not rendered in the preview", and the surface name. The status bar and the screen's own controls stay on top and keep working. Projection (CarPlay and Android Auto) declares no native surface in the stock GUI, so it shows what the stock app draws itself: a near-blank screen with its corner buttons, or the device list. Navigation from Home opens the map placeholder; `preview ctx emnavi Compass` shows the compass.
 
 Every screen the GUI can show is reachable with `preview ctx`, but a screen of an app not listed above shows its stock empty state.
 
