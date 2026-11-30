@@ -310,20 +310,6 @@ M = real(); r = M.show("syssettings/DisplayTab").later;
 assert.deepStrictEqual(r.map(function (f) { return f.msgId; }), ["DayNightMode", "Brightness", "Contrast"]);
 console.log("tab_sends_group");
 
-M = real();
-r = change(M, "SetTimeFormat", { formatTime: "hrs12" });
-assert.strictEqual(payloadOfMsg(r.now, "TimeFormat").timeFormat, "hrs12");
-assert.strictEqual(payloadOfMsg(M.show("syssettings/ClockTab").later, "TimeFormat").timeFormat, "hrs12");
-console.log("toggle_echoes");
-
-M = real();
-assert.strictEqual(payloadOfMsg(change(M, "SetBrightness", { brightnessValue: 0 }).now, "Brightness").brightnessSetting, 0);
-assert.strictEqual(payloadOfMsg(M.show("syssettings/DisplayTab").later, "Brightness").brightnessSetting, 0);
-assert.strictEqual(payloadOfMsg(change(M, "SetContrast", { ContrastValue: 3 }).now, "Contrast").ContrastSetting, 3);
-assert.strictEqual(payloadOfMsg(change(M, "SetAndroidAuto", { enable: "Off" }).now, "AndroidAutoSettings").enable, "Off");
-assert.strictEqual(change(M, "SetBrightness", {}).now.length, 0);   // a change without its field stores nothing
-console.log("slider_echoes");
-
 M = real(); r = ev(M, "system", "SelectSettings");
 var ix = r.now.map(function (f) { return f.msgType === "ctxtChg" ? "ctxtChg" : f.msgId; });
 assert.ok(ix.indexOf("AndroidAutoAvailable") > ix.indexOf("ctxtChg"));
@@ -358,14 +344,28 @@ var SYS = require("./apps/syssettings");
 var SAMPLES = { SetDayNightAuto: "Night", SetBrightness: 2, SetContrast: -3, SetToolTips: "Off", Set_VR_Example: "Off",
   SetUnitsTemperature: "Fahrenheit", SetUnitsDistance: "Miles", SetGpsSync: "On", SetTimeFormat: "hrs12",
   SetDaylightSavingTime: "On", SetTimeZone: 12, SetAndroidAuto: "Off", SetAppleCarPlay: "On" };
+// the contract, written out here and not read from the table: GUI event -> [state msg, GUI payload field, state payload field]
+var MAPPED = { SetDayNightAuto: ["DayNightMode", "displayDayNightAuto", "dayNightSetting"], SetBrightness: ["Brightness", "brightnessValue", "brightnessSetting"],
+  SetContrast: ["Contrast", "ContrastValue", "ContrastSetting"], SetToolTips: ["ToolTips", "toolTips", "toolTips"],
+  Set_VR_Example: ["Get_VR_Example", "evData", "evData"], SetUnitsTemperature: ["Temperature", "unitsTemperature", "temperatureUnits"],
+  SetUnitsDistance: ["Distance", "unitsDistance", "distanceUnits"], SetGpsSync: ["GPSSync", "enableGpsSync", "enableGpsSync"],
+  SetTimeFormat: ["TimeFormat", "formatTime", "timeFormat"], SetDaylightSavingTime: ["DayLightSavingsTime", "enable", "dst"],
+  SetTimeZone: ["TimeZone", "timeZone", "timeZone"], SetAndroidAuto: ["AndroidAutoSettings", "enable", "enable"],
+  SetAppleCarPlay: ["AppleCarPlaySettings", "enable", "enable"] };
 var BAD = ["x", 99, null, {}, [], true, 1.5, -6, 101, "Auto|Day", "on"];
 assert.deepStrictEqual(Object.keys(SYS.changes).sort(), Object.keys(SAMPLES).sort());
+assert.deepStrictEqual(Object.keys(MAPPED).sort(), Object.keys(SAMPLES).sort());
 Object.keys(SYS.changes).forEach(function (id) {
   var c = SYS.changes[id], st = fix("state.json"), pl = {};
+  assert.deepStrictEqual(c.slice(0, 3), MAPPED[id], id);
   M = model.create(st, fix("routes.json"), APPS); M.show(HOME);
-  pl[c[1]] = SAMPLES[id];
-  assert.strictEqual(payloadOfMsg(change(M, id, pl).now, c[0])[c[2]], SAMPLES[id], id);
-  assert.strictEqual(st.syssettings[c[0]][c[2]], SAMPLES[id], id);
+  pl[MAPPED[id][1]] = SAMPLES[id];
+  assert.strictEqual(payloadOfMsg(change(M, id, pl).now, MAPPED[id][0])[MAPPED[id][2]], SAMPLES[id], id);
+  assert.strictEqual(st.syssettings[MAPPED[id][0]][MAPPED[id][2]], SAMPLES[id], id);
+  // the value shows again when the screen is entered again, or when a GUI page reconnects for the msgs sent with the Settings select
+  assert.strictEqual(payloadOfMsg(M.show("syssettings/DisplayTab").later.concat(M.show("syssettings/ClockTab").later, M.show("syssettings/SystemTab").later,
+    M.connect().now), MAPPED[id][0])[MAPPED[id][2]], SAMPLES[id], id + " re-enter");
+  assert.strictEqual(change(M, id, {}).now.length, 0, id + " missing field");   // a change without its field stores nothing
   BAD.forEach(function (b) {
     var before = JSON.stringify(st.syssettings), bp = {};
     bp[c[1]] = b;
@@ -531,6 +531,33 @@ console.log("wave_a_preload_on_select_and_connect");
 
 // every vehsettings change: each valid value is stored and echoed, shows again on re-entry; others change nothing
 var STV = fix("state.json");
+// the state msg each change event answers, written out here and not read from the table (the payload field is evData but for the parking sensor)
+var VEH_MSG = {
+  SetDA: "GetDA", SetParkingSensor: "GetParkingSensor", SetLASIntervention: "GetLASIntervention", SetLASAlert: "GetLASAlert",
+  SetTVMAutoViewStart: "GetTVMAutoViewStart", SetTVMVehiclePathLine: "GetTVMVehiclePathLine",
+  SetTVMFrontViewDisplay: "GetTVMFrontViewDisplay", SetSCBS: "GetSCBS", SetSBS: "GetSBS", SetSBSDistance: "GetSBSDistance",
+  SetSBSBuzzerVolume: "GetSBSBuzzerVolume", SetSCBSMode_J36IPM: "GetSBS_SCBS_J36IPM",
+  SetSCBSDistance_J36IPM: "GetSBS_SCBS_DistanceJ36IPM", SetDRSS: "GetDRSS", SetDRSSDistance: "GetDRSSDistance", SetFOW: "GetFOW",
+  SetFOWDistance: "GetFOWDistance", SetFOWBuzzerVolume: "GetFOWBuzzerVolume", SetLDWSBuzzerVolume: "GetLDWSBuzzerVolume",
+  SetLDWSRumbleVolume: "GetLDWSBuzzerVolume", SetLASSoundVol: "GetLDWSBuzzerVolume", SetLASSound: "GetBuzzerSetting",
+  SetLDWSTiming: "GetLDWSTiming", SetLDWSWarning: "GetLDWSWarning", SetRVMBuzzerVolume: "GetRVMBuzzerVolume",
+  SetBSMBuzzerVolume: "GetBSMBuzzerVolume", SetBSMVolume: "GetBSMBuzzerVolume", SetBSMSystem: "BSMSystem_Status",
+  SetMRCCDistanceControl: "GetMRCCDistanceControl", SetSLC: "GetSLC", SetCautionSpeed: "GetCautionSpeed", SetSLS_HUD: "GetSLS_HUD",
+  SetSLS_WHUD: "GetSLS_HUD", SetSLS_Center: "GetSLS_Center", SetRainSensingWiper: "GetRainSensingWiper",
+  Set3FlashTurnSignal: "Get3FlashTurnSignal", SetTurnSignalIndicatorVolume: "GetTurnSignalIndicatorVolume", SetHBC: "GetHBC",
+  SetAFS: "GetAFS", SetDaytimeRunningLights: "GetDRL", SetHeadlightOnWarning: "GetHeadlightOnWarning", SetLHL: "GetLHL",
+  SetHeadlightOffTimer: "GetHeadlightOffTimer", SetCHLT: "GetCHLT", SetAutoHeadlightSensitivity: "GetAutoHeadlightSensitivity",
+  SetInteriorLightTimeoutDoorOpen: "GetInteriorLightTimeoutDoorOpen",
+  SetInteriorLightTimeoutDoorClosed: "GetInteriorLightTimeoutDoorClosed", SetILB: "GetILB", SetUnlockMode: "GetUnlockMode",
+  SetAutoDoorLockAT: "GetAutoDoorLockAT", SetAutoDoorLockAT6: "GetAutoDoorLockAT6", SetAutoDoorLockMT: "GetAutoDoorLockMT",
+  SetKeylessLockBeepVol: "GetKeylessLockBeepVol", SetAutoRelockTimer: "GetAutoRelockTimer", SetWalkAwayLock: "GetWalkAwayLock",
+  SetHandsFreeLiftgate: "GetHandsFreeLiftgate"
+};
+Object.keys(VEH.changes).forEach(function (id) {
+  assert.strictEqual(VEH.changes[id][0], VEH_MSG[id], id);
+  assert.strictEqual(VEH.changes[id][1], id === "SetParkingSensor" ? "parkingSensorSetting" : "evData", id);
+});
+assert.deepStrictEqual(Object.keys(VEH_MSG).sort(), Object.keys(VEH.changes).sort());
 assert.deepStrictEqual(Object.keys(VEH.changes).sort().filter(function (id) { return !VEH.events[id]; }), []);
 Object.keys(VEH.changes).forEach(function (id) {
   var c = VEH.changes[id], f = fresh(), tab = VEH.groups.safety.indexOf(c[0]) >= 0 ? "vehsettings/SafetyTab" : "vehsettings/VehicleSettingsTab", pl;
@@ -616,8 +643,15 @@ console.log("vehsettings_rows_open_their_screens");
 // audiosettings: stored, echoed, edges and bad values
 var EDGE = { SetAudioBass: [-6, 6], SetAudioTreble: [-6, 6], SetAudioFader: [-8, 8], SetAudioBalance: [-8, 8], SetAudioAutoVolume: [0, 7], SetAudioGuidanceVol: [0, 63] };
 assert.deepStrictEqual(Object.keys(AUD.changes).sort(), Object.keys(EDGE).concat(["SetAudioCenterpoint", "SetAudioAudioPilot", "SetBeepOnOff"]).sort());
+// the contract, written out here and not read from the table: GUI event -> [state msg, GUI payload field, state payload field]
+var AUD_MAPPED = { SetAudioBass: ["BassSetting", "audioBass", "audioBass"], SetAudioTreble: ["TrebleSetting", "audioTreble", "audioTreble"],
+  SetAudioFader: ["FaderSetting", "audioFader", "audioFader"], SetAudioBalance: ["BalanceSetting", "audioBalance", "audioBalance"],
+  SetAudioAutoVolume: ["AutoVolumeSetting", "audioAutoVolume", "audioAutoVolume"], SetAudioGuidanceVol: ["GuidanceVolSetting", "audioGuidanceVol", "audioGuidanceVol"],
+  SetAudioCenterpoint: ["CenterPointSetting", "audioCenterpoint", "audioCenterPoint"], SetAudioAudioPilot: ["AudioPilotSetting", "audioAudioPilot", "audioAudioPilot"],
+  SetBeepOnOff: ["BeepSettings", "enableBeepOnOff", "enableBeepOnOff"] };
 Object.keys(AUD.changes).forEach(function (id) {
   var c = AUD.changes[id], f2 = fresh(), pl, ok = EDGE[id] ? EDGE[id].concat([EDGE[id][0] + 1]) : [true, false];
+  assert.deepStrictEqual(c.slice(0, 3), AUD_MAPPED[id], id);
   ok.forEach(function (v) {
     pl = {}; pl[c[1]] = v;
     assert.strictEqual(payloadOfMsg(sendTo(f2.M, "audiosettings", id, pl).now, c[0])[c[2]], v, id + " " + v);
