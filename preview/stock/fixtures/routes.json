@@ -166,5 +166,20 @@
   { "on": "ecoenergy/SelectSettings", "go": "ecoenergy/Settings" },
   { "on": "idm/SelectSettings", "go": "idm/Settings" },
   { "on": "ecoenergy/ResetConfirm", "go": "ecoenergy/ResetConfirm" },
-  { "on": "driverid/SelectEditNickname", "go": "driverid/Keyboard" }
+  { "on": "driverid/SelectEditNickname", "go": "driverid/Keyboard" },
+  { "on": "syssettings/SelectDiagnostics", "go": "diag/Diagnostics" },
+  { "on": "email/SelectReply", "go": "email/EmailReply" },
+  { "on": "email/SelectReplyAll", "go": "email/EmailReply" },
+  { "on": "contacts/RemoveContact", "go": "contacts/RemoveContactConfirmation" },
+  { "on": "contacts/SelectRemove", "go": "back" },
+  { "on": "syssettings/DisplaySettingsResetConf", "go": "syssettings/DisplaySettingsReset" },
+  { "on": "syssettings/SelectChangeLanguage", "go": "syssettings/ChangeLanguage" },
+  { "on": "syssettings/SelectLanguageConf", "go": "syssettings/LanguageConf" },
+  { "on": "syssettings/SelectFactoryReset", "go": "syssettings/FactoryResetConfirm" },
+  { "on": "syssettings/SelectAppleCarPlay", "go": "carplay/DeviceList" },
+  { "on": "vehsettings/SetSCBS_J36IPM", "go": "vehsettings/SBS_SCBS_J36IPM" },
+  { "on": "btpairing/SelectBluetoothInfo", "go": "btpairing/BluetoothInformation" },
+  { "on": "btpairing/ChangePairCode", "go": "btpairing/ChangePairCode" },
+  { "on": "btpairing/ChangePairCodeYes", "go": "back" },
+  { "on": "btpairing/RemoveDevice", "go": "btpairing/DeleteWhichDevice" }
 ]

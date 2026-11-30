@@ -26,8 +26,10 @@
 // SBS with SCBS in its J36IPM form (SCBS_Installed 4 with SBS_Installed 1: the stock Safety tab then draws one combined row that opens
 // SBS_SCBS_J36IPM, and hides the SBS and plain SCBS rows), AT6 door lock list, SLI_WHUD (the HUD speed limit screen, not the plain SLI one).
 // Sides not shown: SCBS_Installed 2 (the combined SBS/SCBS row opens SBS_SCBS, whose events SetSCBS and SetSBSDistance are
-// mapped below but no row reaches that screen here) and SCBS_Installed 4 or 5 without SBS_Installed 1 (a lone SCBS toggle row whose
-// SetSCBS_J36IPM event has no handler).
+// mapped below but no row reaches that screen here) and SCBS_Installed 4 or 5 without SBS_Installed 1 (a lone SCBS row, not drawn). That row
+// sends SetSCBS_J36IPM with no payload, so it is not a change event: it is a menu row, and routes.json opens SBS_SCBS_J36IPM for it (the stock
+// app names no screen; that is the only screen of the SCBS J36IPM settings). The row is not drawn, so a click cannot reach it; the screen is also
+// opened by GoSBS_SCBS_J36IPM (routes.json) and by `preview ctx`.
 // The stock GUI sends one event for the speed limit row; the screen follows the HudType msg (WHUD_color, CHUD_color
 // or CHUD_mono open SLI_WHUD, anything else SLI). The snapshot sends WHUD_color. Hud_Installed, which the syssettings
 // module sends with the Settings select, is a different flag: it shows the HUD tab.

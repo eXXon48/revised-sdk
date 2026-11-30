@@ -45,6 +45,12 @@
 // About list: SelectVersion opens sysupdate/SoftwareInfo and SelectAgreementsAndDisclaimers opens syssettings/AgreementsDisclaimers
 // (both in routes.json). The agreements screen is a static scroll text and needs no msg. Its OK button only logs in the stock app and
 // sends no event, so it dismisses nothing; the Back chevron leaves the screen.
+// Screens the rows open (routes.json): DisplayTab Reset opens DisplaySettingsReset (DisplaySettingsResetConf), the System tab rows Language,
+// Language row and Factory reset open ChangeLanguage, LanguageConf (SelectLanguageConf, payload { languageID }) and FactoryResetConfirm, and
+// the wireless CarPlay row of the Devices tab (SelectAppleCarPlay) opens carplay DeviceList. The status bar clock long press followed by a
+// Home long press sends SelectDiagnostics, which opens diag Diagnostics. The stock app names no screen for the last two; the simulator picks
+// them. The three dialogs (No and Yes are common Global.No and Global.Yes) close and change nothing, so no value is reset, no language
+// is set and no factory reset happens (ruling R29).
 
 function msg(uiaId, msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: uiaId, params: { payload: payload } };

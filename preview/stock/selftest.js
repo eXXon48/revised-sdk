@@ -1231,7 +1231,7 @@ console.log("contacts_connect_and_lists");
   assert.strictEqual(target(ev(fresh().M, "contacts", "ImportContacts").now[0]), "contacts/EditContacts");
   // the import and delete flows stop at their first screen
   F = fresh(); ev(F.M, "contacts", "ImportContacts"); var keep = JSON.stringify(F.st);
-  ["ImportAll", "ImportSingle", "ImportCancel", "RemoveContact"].forEach(function (id) { nofr(ev(F.M, "contacts", id), id); });
+  ["ImportAll", "ImportSingle", "ImportCancel"].forEach(function (id) { nofr(ev(F.M, "contacts", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
 })();
 console.log("contacts_details_call_and_import");
@@ -1288,7 +1288,7 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
   assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.sms.messages[0].status, 0);
   assert.deepStrictEqual(pl(F.M.show("sms/SMSMessageDetail").later, "SelectConversationPayload"), { messageDisplay: {
     instance: { instanceID: 10 }, datetime: 1767265800, sender: { name: "Rowan Pike", senderPhotoPath: "" }, hasAttachments: false,
-    body: F.st.sms.messages[0].body, OPTION_Play: false, OPTION_Reply: false, OPTION_Delete: false, OPTION_Call: false, isFirst: true, isLast: true } });
+    body: F.st.sms.messages[0].body, OPTION_Play: false, OPTION_Reply: true, OPTION_Delete: true, OPTION_Call: false, isFirst: true, isLast: true } });
   assert.strictEqual(smsList(F).params.message_list.messages[0].status, 0);
   assert.strictEqual(pl(F.M.show("system/Communication").later, "StatusUpdateNotifications").messageCounts.countSMS, 0);
   sendTo(F.M, "sms", "SelectConversation", { conversation: 3 });   // the last id of the list
@@ -1296,8 +1296,8 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
   // the update row ends its Updating state by repeating the downloaded-messages message and changes nothing
   var keep = JSON.stringify(F.st);
   assert.deepStrictEqual(pl(ev(F.M, "sms", "ImportMessages").now, "DownloadedMessagesPayload"), { messageList: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } } });
-  // the reply, delete, compose and send flows are not emulated
-  ["SelectReply", "SelectDelete", "SelectBody", "Send", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
+  // the compose and send flows are not emulated
+  ["CallPhoneNumber", "SelectBody", "Send", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.sms.messages = []; assert.deepStrictEqual(smsList(F).params.message_list, { messages: [], totalMessagesCount: 0, newMessagesAvailable: false });
 })();
@@ -1340,9 +1340,7 @@ console.log("sms_bad_input_keeps_state");
   assert.deepStrictEqual(pl(F.M.show("btpairing/Discoverable").later, "Connect"), { code: "123456" });   // a made-up passkey
   // selecting a paired device and the pairing, connect and delete steps stop here
   var keep = JSON.stringify(F.st);
-  nofr(sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" }), "device");
-  ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "SelectAllDevices", "RemoveDevice", "ChangePairCode"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
-  nofr(sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "0000" }), "pair code");
+  ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "SelectAllDevices"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.btpairing.devices = [];
   assert.deepStrictEqual(pl(F.M.connect().now, "BTStatusAndList").pairedDeviceList.listItem, []);
@@ -1387,7 +1385,7 @@ function mailList(F, id) { return sdk(F, "GetMessageList", { connection_in: 1, c
   assert.strictEqual(pl(F.M.show("email/EmailMessageDetail").later, "SelectEmailItemPayload").message_display.sender.name, "Quay Cinema");
   var keep = JSON.stringify(F.st);
   assert.deepStrictEqual(pl(ev(F.M, "email", "SelectImportEmail").now, "AppDownloadedMessagesPayload"), { messageList: { instanceID: 65535, sender: { typeMask: 0, contactID: 0 } } });
-  ["SelectReply", "SelectReplyAll", "SelectDelete", "SelectMessage"].forEach(function (id) { nofr(ev(F.M, "email", id), id); });
+  ["SelectCall", "SelectMessage"].forEach(function (id) { nofr(ev(F.M, "email", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.email.messages = []; assert.strictEqual(mailList(F, 65535).params.message_list.totalMessagesCount, 0);
 })();
@@ -1945,6 +1943,113 @@ console.log("dialogs_are_dismissible");
 })();
 assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectSetClock").now[0]), "syssettings/SetClock");
 console.log("control_panel_sweep");
+
+// Controls that were dead: each test sends the stock event through the model from the screen that holds the control and reads where it lands.
+(function () {
+  var F, r, keep;
+  // put the screen there by clicking: each step is an event sent through the model
+  function enter(steps) {
+    F = fresh();
+    steps.forEach(function (s) { sendTo(F.M, s[0], s[1], s[2]); });
+    return F;
+  }
+  function open(uia, id, p, top, to) {
+    assert.strictEqual(F.M.top(), top, uia + "/" + id + " is sent from " + top);
+    r = sendTo(F.M, uia, id, p);
+    assert.strictEqual(target(r.now[0]), to, uia + "/" + id);
+    assert.strictEqual(F.M.top(), to);
+    return r;
+  }
+  function back(to) {
+    assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), to);
+  }
+  var DETAIL_SMS = [["system", "SelectSms"], ["sms", "SelectConversation", { conversation: 1 }]];
+  var DETAIL_MAIL = [["system", "SelectEmail"], ["email", "SelectEmailItem", { emailItem: 1 }]];
+
+  // the status bar sequence (clock long press, then Home long press) sends this from any screen
+  enter([]);
+  open("syssettings", "SelectDiagnostics", {}, HOME, "diag/Diagnostics");
+  enter([["system", "SelectApplications"]]);
+  open("syssettings", "SelectDiagnostics", {}, "system/Applications", "diag/Diagnostics"); back("system/Applications");
+
+  // sms: Reply opens SMSReply; Delete opens the confirmation, whose own Delete button closes it and deletes nothing
+  enter(DETAIL_SMS); keep = JSON.stringify(F.st);
+  open("sms", "Reply", undefined, "sms/SMSMessageDetail", "sms/SMSReply"); back("sms/SMSMessageDetail");
+  open("sms", "Delete", undefined, "sms/SMSMessageDetail", "sms/SMSDeleteConfirm");
+  assert.strictEqual(target(ev(F.M, "sms", "Delete").now[0]), "sms/SMSMessageDetail");   // the dialog button
+  open("sms", "Delete", undefined, "sms/SMSMessageDetail", "sms/SMSDeleteConfirm"); back("sms/SMSMessageDetail");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+
+  // email: Reply and Reply all open EmailReply; Delete behaves like the sms one
+  enter(DETAIL_MAIL); keep = JSON.stringify(F.st);
+  open("email", "SelectReply", undefined, "email/EmailMessageDetail", "email/EmailReply"); back("email/EmailMessageDetail");
+  open("email", "SelectReplyAll", undefined, "email/EmailMessageDetail", "email/EmailReply"); back("email/EmailMessageDetail");
+  open("email", "SelectDelete", undefined, "email/EmailMessageDetail", "email/EmailDeleteConfirm");
+  assert.strictEqual(target(ev(F.M, "email", "SelectDelete").now[0]), "email/EmailMessageDetail");
+  open("email", "SelectDelete", undefined, "email/EmailMessageDetail", "email/EmailDeleteConfirm"); back("email/EmailMessageDetail");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+
+  // contacts: Remove opens the confirmation; its Remove button closes it and removes nothing
+  enter([["system", "SelectContacts"], ["contacts", "BrowseContactName", { contactDetails: { contactName: "Tessa Quill", id: 3 } }]]); keep = JSON.stringify(F.st);
+  open("contacts", "RemoveContact", undefined, "contacts/ContactDetails", "contacts/RemoveContactConfirmation");
+  assert.strictEqual(target(ev(F.M, "contacts", "SelectRemove").now[0]), "contacts/ContactDetails");
+  open("contacts", "RemoveContact", undefined, "contacts/ContactDetails", "contacts/RemoveContactConfirmation"); back("contacts/ContactDetails");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+
+  // syssettings dialogs and lists: the dialog buttons are common Global.Yes and Global.No and close the dialog
+  enter([["system", "SelectSettings"]]); keep = JSON.stringify(F.st);
+  open("syssettings", "DisplaySettingsResetConf", undefined, "syssettings/DisplayTab", "syssettings/DisplaySettingsReset");
+  assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "syssettings/DisplayTab");
+  ev(F.M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: "System" } });
+  open("syssettings", "SelectFactoryReset", undefined, "syssettings/SystemTab", "syssettings/FactoryResetConfirm");
+  assert.strictEqual(target(ev(F.M, "common", "Global.No").now[0]), "syssettings/SystemTab");
+  open("syssettings", "SelectChangeLanguage", undefined, "syssettings/SystemTab", "syssettings/ChangeLanguage");
+  open("syssettings", "SelectLanguageConf", { languageID: "LANGS_NA_SPANISH" }, "syssettings/ChangeLanguage", "syssettings/LanguageConf");
+  assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "syssettings/ChangeLanguage");
+  back("syssettings/SystemTab");
+  assert.strictEqual(JSON.stringify(F.st), keep);   // nothing was reset or set
+  ev(F.M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: "Devices" } });
+  open("syssettings", "SelectAppleCarPlay", undefined, "syssettings/DevicesTab", "carplay/DeviceList"); back("syssettings/DevicesTab");
+
+  // vehsettings: the lone SCBS row sends SetSCBS_J36IPM with no payload and changes no value
+  enter([["system", "SelectSettings"]]); keep = JSON.stringify(F.st);
+  open("vehsettings", "SetSCBS_J36IPM", undefined, "syssettings/DisplayTab", "vehsettings/SBS_SCBS_J36IPM");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+
+  // btpairing: the device row opens ConnectionType only from the device list (the delete list sends the same event from its rows)
+  enter([["system", "SelectSettings"], ["syssettings", "SelectBluetooth"]]); keep = JSON.stringify(F.st);
+  assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
+  [undefined, {}, { deviceName: "" }, { deviceName: "Nobody" }, { deviceName: 5 }].forEach(function (p) { nofr(sendTo(F.M, "btpairing", "SelectDevice", p), JSON.stringify(p)); });
+  open("btpairing", "SelectDevice", { deviceName: "Pocket Phone" }, "btpairing/BTConnectionManager", "btpairing/ConnectionType"); back("btpairing/BTConnectionManager");
+  open("btpairing", "SelectBluetoothSettings", undefined, "btpairing/BTConnectionManager", "btpairing/BluetoothSettings");
+  open("btpairing", "SelectBluetoothInfo", undefined, "btpairing/BluetoothSettings", "btpairing/BluetoothInformation");
+  assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "btpairing/BluetoothSettings");   // its OK button
+  open("btpairing", "ChangePairCode", undefined, "btpairing/BluetoothSettings", "btpairing/ChangePairCode");
+  assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), "btpairing/BluetoothSettings");
+  open("btpairing", "ChangePairCode", undefined, "btpairing/BluetoothSettings", "btpairing/ChangePairCode");
+  assert.strictEqual(target(sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "0000" }).now[0]), "btpairing/BluetoothSettings");   // OK changes no code
+  open("btpairing", "RemoveDevice", undefined, "btpairing/BluetoothSettings", "btpairing/DeleteWhichDevice");
+  nofr(sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" }), "delete list row");
+  assert.strictEqual(F.M.top(), "btpairing/DeleteWhichDevice");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("dead_controls_group_a_routes");
+
+// dab Radio Text switch: the answer is RadioTextSettingStatus, a reconnecting page gets the new value, a bad flag changes nothing
+(function () {
+  var F = dabFresh(), r;
+  ev(F.M, "dab", "DisplayDABSettings");
+  r = sendTo(F.M, "dab", "UpdateRadioText", { OnOffFlag: true });
+  assert.deepStrictEqual(pl(r.now, "RadioTextSettingStatus"), { TextMode: "RADIO_TEXT_SETTING_ON" });
+  assert.strictEqual(F.st.dab.radioText, true);
+  assert.strictEqual(pl(F.M.connect().now, "RadioTextSettingStatus").TextMode, "RADIO_TEXT_SETTING_ON");
+  [undefined, null, {}, { OnOffFlag: 1 }, { OnOffFlag: "true" }, { OnOffFlag: null }].forEach(function (p) { nofr(sendTo(F.M, "dab", "UpdateRadioText", p), JSON.stringify(p)); });
+  assert.strictEqual(F.st.dab.radioText, true); assert.strictEqual(F.M.top(), "dab/DABSettings");
+  r = sendTo(F.M, "dab", "UpdateRadioText", { OnOffFlag: false });
+  assert.deepStrictEqual(pl(r.now, "RadioTextSettingStatus"), { TextMode: "RADIO_TEXT_SETTING_OFF" });
+  assert.strictEqual(pl(F.M.connect().now, "RadioTextSettingStatus").TextMode, "RADIO_TEXT_SETTING_OFF");
+})();
+console.log("dab_radio_text_switch");
 
 // preview/stub/preview/surfaces.js: which stock context entries get a stand-in box (entries mirror the stock shapes)
 (function () {

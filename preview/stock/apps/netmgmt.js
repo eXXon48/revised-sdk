@@ -25,7 +25,8 @@
 // The lists are sent after the screen is up: the app clears its caches when a network screen becomes ready.
 // Dialog buttons (ruling R29): both buttons of DeleteConfirmation close the dialog and nothing else. Cancel is common Global.Cancel and Delete
 // is SelectDelete (routes.json), so the remembered network stays in the list and the state does not change.
-// Not emulated: the keyboard, the connect and disconnect confirmations, and the error and info dialogs, which no control opens.
+// The Other network rows SelectNameSSID and SelectPassword open KeyboardInput (routes.json). Not emulated: the keyboard OK button
+// (SubmitKeyboardInput), the connect and disconnect confirmations, and the error and info dialogs, which no control opens.
 
 function msg(msgId, payload) {
   return { msgType: "msg", msgId: msgId, uiaId: "netmgmt", params: { payload: payload } };

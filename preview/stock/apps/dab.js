@@ -18,14 +18,15 @@
 //   events   ForcedSeekNextStart, ForcedSeekPreviousStart     seek buttons, hold (the Stop events need no answer)
 //   events   SelectScan, TAToggle                              toggles
 //   events   BandIIISelected, LBandSelected, BOTHSelected      band list rows
-//   events   Update_DAB_FM_Link, Update_DAB_DAB_Link           payload { OnOffFlag }
+//   events   Update_DAB_FM_Link, Update_DAB_DAB_Link, UpdateRadioText   payload { OnOffFlag }   settings switches; UpdateRadioText answers RadioTextSettingStatus
 //   events   SelectEnsembleID                                  payload { ensembleID }
 //   events   DisplayEnsembleList, DisplayDABSettings, DisplayBandSettings, SelectSource, SelectSettings, SelectFavorites   navigation (routes.json)
 // state.dab.services lists the services in tuning order; each names its ensemble by ensId.
 //
 // Variants. The band row is on (BandSelectConfigStatus true) and the DAB-FM link settings are both listed; the
-// regional variant without the band row is not shown. Radio text is off, so the GUI does not ask for the
-// DabNowPlayingMetadata lists (not emulated).
+// regional variant without the band row is not shown. Radio text starts off (state.dab.radioText). The Radio Text switch turns it on; the
+// GUI then asks for the DabNowPlayingMetadata and DabDLPlusNowPlayingMetadata lists when NowPlaying opens, and those requests are not
+// emulated, so NowPlaying shows no radio text.
 // EnsembleList: the stock screen draws its rows once from a cache that EnsembleListStatus fills (through the
 // DabEnsembleList request), so that message is sent on connect, before the screen can open. DisplayEnsembleList
 // is sent only from the station list menu, and DisplayStationList is not emulated (no route), so the ensemble
@@ -51,6 +52,7 @@ function channel(d) {
 }
 
 function link(type, on) { return msg("DabLinkSettingInfo", { LinkInfo: { setting_type: type, setting_mode: on ? "LINK_SETTING_ON" : "LINK_SETTING_OFF" } }); }
+function radioText(d) { return msg("RadioTextSettingStatus", { TextMode: d.radioText ? "RADIO_TEXT_SETTING_ON" : "RADIO_TEXT_SETTING_OFF" }); }
 function band(d) { return msg("BandSettingStatus", { Band: d.band }); }
 
 // move by n services, wrapping past either end of the list
@@ -71,6 +73,12 @@ function flag(key, msgId, field) {
   };
 }
 
+function setRadioText(s, p) {
+  if (!p || (p.OnOffFlag !== true && p.OnOffFlag !== false)) return {};
+  s.dab.radioText = p.OnOffFlag;
+  return { frames: [radioText(s.dab)] };
+}
+
 function setLink(key, type) {
   return function (s, p) {
     if (p.OnOffFlag !== true && p.OnOffFlag !== false) return {};
@@ -88,6 +96,7 @@ var events = {
   TAToggle: flag("ta", "DABTAStatus", "DABTASetting"),
   Update_DAB_FM_Link: setLink("fmLink", "FM_LINK_SETTING"),
   Update_DAB_DAB_Link: setLink("dabLink", "DAB_LINK_SETTING"),
+  UpdateRadioText: setRadioText,
   SelectEnsembleID: function (s, p) {
     var d = s.dab, e = ensemble(d, p.ensembleID), i;
     if (!e) return {};
@@ -123,7 +132,7 @@ module.exports = {
     connect: function (s) {
       var d = s.dab;
       return [
-        band(d), msg("RadioTextSettingStatus", { TextMode: "RADIO_TEXT_SETTING_OFF" }),
+        band(d), radioText(d),
         link("DAB_LINK_SETTING", d.dabLink), link("FM_LINK_SETTING", d.fmLink),
         msg("ScanStatus", { ScanOn: d.scan }), msg("DABTAStatus", { DABTASetting: d.ta }),
         msg("BandSelectConfigStatus", { ConfigStatus: true }),

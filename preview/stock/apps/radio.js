@@ -18,6 +18,8 @@
 // The auto memory list shows the station list of state. The AM screen has no list request of its own.
 // Control panel of the North America variant, which is the one shown (the sim never sends RegionInformation, so the apps keep
 // their default region). Every button of the stock FM and AM tables is mapped except:
+//   common/Global.AddToFavorites   sent by a long press of the Favorites button (NowPlaying) and of the centre of the Tune dial, in both
+//                         apps; it has no handler and no route, so the long press does nothing here
 //   SelectiTunesTagging   starts disabled and only a TaggingStates message enables it; none is sent, so it cannot be pressed
 //   SelectStationList     is in the EU and Japan tables only
 //   SelectTrafficAlert, SelectFMSettings   are in the EU table only

@@ -18,7 +18,9 @@
 // The pb call history calls belong to the phone module.
 //
 // Deep flows stop at their first screen. A number on the details screen starts a call at the dialing screen (phone module).
-// These controls are inert: ImportAll, ImportSingle, ImportCancel, RemoveContact and the other import and delete screens,
+// RemoveContact opens RemoveContactConfirmation (routes.json). Its Remove button (SelectRemove) closes the dialog and removes nothing
+// (ruling R29); its Back button is common Global.GoBack.
+// These controls are inert: ImportAll, ImportSingle, ImportCancel and the other import screens,
 // the favorites and read-aloud buttons, and the address screen. Not emulated: pb/FindContactsByNumber, contact photos
 // (ctoPath is always empty), the phonetic name and the ambiguous contact lists.
 //

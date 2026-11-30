@@ -12,7 +12,9 @@
 //   events   SelectCPDevice          device row of DeviceList, no payload; opens Device (routes.json)
 //   events   SelectONtoOFF, SelectOFFtoON   payload { serialId, btMacAddress }   Device enable switch
 //   events   DeleteThisDevice        payload { serialId, btMacAddress }          opens ConfirmRemove
-// Entry: system SelectCarPlay (Applications list) and SelectCarPlayWifi (Entertainment list), both in routes.json.
+// Entry: system SelectCarPlay (Applications list) and SelectCarPlayWifi (Entertainment list), both in routes.json, and syssettings
+// SelectAppleCarPlay (the wireless CarPlay row of Settings > Devices). The stock app names no screen for the last one; the simulator opens
+// DeviceList, the same screen the other two reach.
 // state.carplay: devices (the CarplayDeviceList rows), session, usb, speedExceeded.
 //
 // Cache. The stock app fills its device, session, usb and speed caches once per page and never clears them (only

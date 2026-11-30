@@ -20,9 +20,14 @@
 // Gate. The stock app enables the email settings and the Email menu item only after the MAP_CONNECTED notification, which connect
 // sends. The email item of the Communication menu also starts hidden: the system module shows it. No other gate was found.
 //
-// Deep flows stop at their first screen. The detail screen sets isFirst and isLast, so previous and next stay disabled (they would
-// otherwise seek the active audio source). These controls are inert: SelectReply,
-// SelectReplyAll, SelectCall, SelectDelete, SelectMessage, and the preset, reply, discard, delete, error and disambiguation screens.
+// Reply and delete. The detail screen sets isFirst and isLast, so previous and next stay disabled (they would otherwise seek the
+// active audio source); its Reply, Reply all and Delete buttons are enabled.
+//   events   SelectReply, SelectReplyAll   open EmailReply (routes.json; the stock app names no screen: the simulator opens the
+//                                          screen of that name). The compose payload is not sent, so the screen shows its empty rows.
+//   events   SelectDelete   opens EmailDeleteConfirm; the dialog sends the same event from its Delete button, which closes the
+//                           dialog (ruling R29), so no message is deleted. Its Back button is common Global.GoBack (routes.json).
+// Deep flows stop at their first screen. These controls are inert: SelectCall, SelectMessage, and the preset, discard, error
+// and disambiguation screens.
 // The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState msg or a playback error; the message audio is
 // not emulated, so it sends nothing here.
 // The recipient of every message is the made-up name "Driver". No mail is ever composed or sent.
@@ -61,6 +66,8 @@ module.exports = {
     }
   },
   events: {
+    // the control panel button opens the confirmation; the same event from its Delete button closes it
+    SelectDelete: function (s, p, top) { return { go: top === "email/EmailDeleteConfirm" ? "back" : "email/EmailDeleteConfirm" }; },
     // the update row: the list is already current, so the answer repeats the downloaded-messages message, which ends the Updating state
     SelectImportEmail: function () { return { frames: [downloaded()] }; },
     SelectEmailItem: function (s, p) {
