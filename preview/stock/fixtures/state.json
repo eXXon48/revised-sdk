@@ -197,7 +197,8 @@
     "WifiStatus": {"onOffState":1,"connectedState":3,"transmissionState":0,"signalStrength":82},
     "ScannedNetworksList": {"size":4,"list":[{"name":"Harbor-Guest","connectionState":1,"signalStrength":82,"securityType":8,"bssid":"02:00:5e:00:53:11","id":1,"stateFlags":0},{"name":"Lakeside-5G","connectionState":0,"signalStrength":64,"securityType":12,"bssid":"02:00:5e:00:53:12","id":2,"stateFlags":0},{"name":"Cafe-Open","connectionState":0,"signalStrength":40,"securityType":0,"bssid":"02:00:5e:00:53:13","id":3,"stateFlags":0},{"name":"Workshop-WEP","connectionState":0,"signalStrength":22,"securityType":2,"bssid":"02:00:5e:00:53:14","id":4,"stateFlags":0}]},
     "RememberedNetworksList": {"size":2,"list":[{"name":"Harbor-Guest","connectionState":1,"signalStrength":82,"securityType":8,"bssid":"02:00:5e:00:53:11","id":1,"stateFlags":0},{"name":"Old-Router","connectionState":0,"signalStrength":0,"securityType":4,"bssid":"02:00:5e:00:53:17","id":7,"stateFlags":0}]},
-    "HiddenNetworkInfo": {"networkName":"","password":"","securityType":8}
+    "HiddenNetworkInfo": {"networkName":"","password":"","securityType":8},
+    "keys": {"02:00:5e:00:53:12":"lakeside-pass","02:00:5e:00:53:14":"abcdef0123"}
   },
   "btaudio": {
     "connected": true, "deviceName": "Pocket Phone", "playing": 0, "state": "PLAYING", "shuffle": "Off", "repeat": "Off", "scan": "Off", "path": null,
@@ -293,7 +294,10 @@
     "passkey": "123456",
     "deviceName": "Harbor Head Unit",
     "deviceAddr": "00:00:5E:00:53:01",
-    "devices": [{ "name": "Pocket Phone", "battery": 4, "signal": 4 }]
+    "devices": [
+      { "name": "Pocket Phone", "battery": 4, "signal": 4, "connection": 3 },
+      { "name": "Spare Phone", "battery": 3, "signal": 2, "connection": 0 }
+    ]
   },
   "email": {
     "account": 65535,

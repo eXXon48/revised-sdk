@@ -1552,7 +1552,8 @@ console.log("sms_bad_input_keeps_state");
 (function () {
   var F = fresh(), c = F.M.connect().now;
   assert.deepStrictEqual(pl(c, "BTStatusAndList"), { pairedDeviceList: { status: 1, listItem: [
-    { itemLabel: "Pocket Phone", status: 1, connect_disconnect_Success: 3, isDeviceConnectedToCarPlay: false }] } });
+    { itemLabel: "Pocket Phone", status: 1, connect_disconnect_Success: 3, isDeviceConnectedToCarPlay: false },
+    { itemLabel: "Spare Phone", status: 0, connect_disconnect_Success: 0, isDeviceConnectedToCarPlay: false }] } });
   assert.deepStrictEqual(pl(c, "BatteryStatus"), { currValue: 4, PhoneBatteryStatusAvailable: true });
   assert.deepStrictEqual(pl(c, "SignalStrengthStatus"), { signalStrengthValue: 4 });
   assert.deepStrictEqual(c.filter(function (f) { return f.uiaId === "btpairing" && f.msgId === "DeviceInfo"; }).map(function (f) { return f.params.payload; }), [{ DeviceInfoMsg: { deviceName: "Harbor Head Unit", deviceAddr: "00:00:5E:00:53:01" } }]);   // the head unit name and address, once per page
@@ -1569,7 +1570,7 @@ console.log("sms_bad_input_keeps_state");
   ev(F.M, "common", "Global.GoBack");
   assert.strictEqual(target(ev(F.M, "btpairing", "AddNewDevice").now[0]), "btpairing/Discoverable");
   assert.deepStrictEqual(pl(F.M.show("btpairing/Discoverable").later, "Connect"), { code: "123456" });   // a made-up passkey
-  // selecting a paired device and the pairing, connect and delete steps stop here
+  // the connect and delete controls only act on the screen that has them
   var keep = JSON.stringify(F.st);
   ["SelectPhoneAndAudio", "SelectPhoneOnly", "SelectAudioOnly", "SelectDisconnect", "RemovePairedDevice", "SelectAllDevices"].forEach(function (id) { nofr(ev(F.M, "btpairing", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
@@ -1578,6 +1579,137 @@ console.log("sms_bad_input_keeps_state");
   assert.strictEqual(pl(F.M.connect().now, "BatteryStatus").PhoneBatteryStatusAvailable, false);   // no phone, no levels
 })();
 console.log("btpairing_connect_toggle_and_first_screens");
+
+// btpairing: the connection type of a device sticks, a disconnect and the removals change the lists, and the phone link follows
+(function () {
+  var F = fresh(), r;
+  function items(Fx) { return plu(Fx.M.connect().now, "btpairing", "BTStatusAndList").pairedDeviceList.listItem; }   // a reconnecting page: the list as the stock builder reads it
+  function pair(Fx) { return items(Fx).map(function (i) { return i.status + "/" + i.connect_disconnect_Success; }).join(" "); }
+  function open(Fx, name) { if (Fx.M.top() !== "btpairing/BTConnectionManager") ev(Fx.M, "syssettings", "SelectBluetooth"); return sendTo(Fx.M, "btpairing", "SelectDevice", { deviceName: name }); }
+  assert.strictEqual(pair(F), "1/3 0/0");
+  // the spare phone: ConnectionType gets its own rows
+  r = open(F, "Spare Phone");
+  assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
+  assert.deepStrictEqual(plu(r.now, "btpairing", "CurrentDisplayedDevice"), { CurrentDeviceId: 1 });
+  assert.deepStrictEqual(ef(r.now, "btpairing", "ConnectionType")[0], { audiophoneconnect: { connectionDeviceId: 1, connected: false, phoneSupported: true, audioSupported: true } });
+  assert.deepStrictEqual(ef(r.now, "btpairing", "ConnectedProfile")[0], { audiophone: { connectionDeviceId: 1, audio: false, phone: false } });
+  assert.strictEqual(F.st.btpairing.current, "Spare Phone");
+  nofr(ev(F.M, "btpairing", "SelectDisconnect"), "nothing to disconnect");
+  // phone only: the choice sticks, the other phone is disconnected, the levels and the phone link follow the spare phone
+  r = ev(F.M, "btpairing", "SelectPhoneOnly");
+  assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
+  assert.strictEqual(pair(F), "0/0 1/1");
+  assert.deepStrictEqual(ef(r.now, "btpairing", "ConnectedProfile")[1], { audiophone: { connectionDeviceId: 1, audio: false, phone: true } });
+  assert.deepStrictEqual(ef(r.now, "btpairing", "ConnectionType")[1].audiophoneconnect.connected, true);
+  assert.deepStrictEqual(ef(r.now, "btpairing", "ConnectedProfile")[0], { audiophone: { connectionDeviceId: 0, audio: false, phone: false } });
+  assert.deepStrictEqual(plu(r.now, "btpairing", "BatteryStatus"), { currValue: 3, PhoneBatteryStatusAvailable: true });
+  assert.deepStrictEqual(plu(F.M.connect().now, "btpairing", "SignalStrengthStatus"), { signalStrengthValue: 2 });
+  assert.deepStrictEqual(plu(F.M.connect().now, "favorites", "PhoneStatus"), { phoneStatus: "Connected", phoneDeviceID: 1 });
+  // audio only: no phone link any more
+  r = ev(F.M, "btpairing", "SelectAudioOnly");
+  assert.strictEqual(pair(F), "0/0 1/2"); assert.strictEqual(F.st.btpairing.devices[1].connection, 2);
+  assert.deepStrictEqual(plu(r.now, "btpairing", "BatteryStatus"), { currValue: -1, PhoneBatteryStatusAvailable: false });
+  assert.deepStrictEqual(plu(r.now, "favorites", "PhoneStatus"), { phoneStatus: "Disconnected", phoneDeviceID: 1 });
+  r = ev(F.M, "btpairing", "SelectPhoneAndAudio");
+  assert.strictEqual(pair(F), "0/0 1/3");
+  assert.deepStrictEqual(plu(r.now, "favorites", "PhoneStatus"), { phoneStatus: "Connected", phoneDeviceID: 1 });
+  // disconnect: stays on ConnectionType, which now builds a disabled Disconnect row (connected false)
+  r = ev(F.M, "btpairing", "SelectDisconnect");
+  assert.strictEqual(pair(F), "0/0 0/0"); assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
+  assert.strictEqual(ef(r.now, "btpairing", "ConnectionType")[1].audiophoneconnect.connected, false);
+  assert.deepStrictEqual(plu(r.now, "phone", "PbConnectStatus"), { connStatus: "noDevice", deviceId: 1 });
+  nofr(ev(F.M, "btpairing", "SelectDisconnect"), "already disconnected");
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "btpairing/BTConnectionManager");   // the screen is escapable
+  // the controls need the screen and a known device
+  nofr(ev(F.M, "btpairing", "SelectPhoneOnly"), "device list");
+  nofr(sendTo(F.M, "btpairing", "RemovePairedDevice", { deviceName: "Spare Phone" }), "device list");
+  assert.strictEqual(F.st.btpairing.devices.length, 2);
+  // remove the device ConnectionType shows: the list loses it and the device list is the screen
+  open(F, "Pocket Phone"); ev(F.M, "btpairing", "SelectPhoneAndAudio");
+  [undefined, {}, { deviceName: "" }, { deviceName: "Nobody" }, { deviceName: 5 }].forEach(function (p) { nofr(sendTo(F.M, "btpairing", "RemovePairedDevice", p), JSON.stringify(p)); });
+  assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
+  r = sendTo(F.M, "btpairing", "RemovePairedDevice", { deviceName: "Pocket Phone" });
+  assert.strictEqual(target(r.now.filter(function (f) { return f.ctxtId; })[0]), "btpairing/BTConnectionManager");
+  assert.deepStrictEqual(plu(r.now, "btpairing", "BTStatusAndList").pairedDeviceList.listItem.map(function (i) { return i.itemLabel; }), ["Spare Phone"]);
+  assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager"); assert.deepStrictEqual(items(F).map(function (i) { return i.itemLabel; }), ["Spare Phone"]);
+  assert.deepStrictEqual(plu(r.now, "favorites", "PhoneStatus"), { phoneStatus: "Disconnected", phoneDeviceID: 1 });
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);   // ConnectionType is off the Back stack
+})();
+console.log("btpairing_connection_choice_disconnect_and_remove_stick");
+
+(function () {
+  var F = fresh(), r;
+  function names(Fx) { return plu(Fx.M.connect().now, "btpairing", "BTStatusAndList").pairedDeviceList.listItem.map(function (i) { return i.itemLabel; }); }
+  function toDelete(Fx) { ev(Fx.M, "syssettings", "SelectBluetooth"); ev(Fx.M, "btpairing", "SelectBluetoothSettings"); return ev(Fx.M, "btpairing", "RemoveDevice"); }
+  r = toDelete(F);
+  assert.strictEqual(F.M.top(), "btpairing/DeleteWhichDevice");
+  // the list msg arrives once the screen is up: the rows of the delete list come from it
+  assert.deepStrictEqual(plu(F.M.show("btpairing/DeleteWhichDevice").later, "btpairing", "BTStatusAndList").pairedDeviceList.listItem.map(function (i) { return i.itemLabel; }), ["Pocket Phone", "Spare Phone"]);
+  nofr(sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Nobody" }), "unknown device");
+  assert.strictEqual(F.st.btpairing.devices.length, 2);
+  // one device: removed, the list stays and shows the rest
+  r = sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Spare Phone" });
+  assert.strictEqual(F.M.top(), "btpairing/DeleteWhichDevice");
+  assert.deepStrictEqual(plu(r.now, "btpairing", "BTStatusAndList").pairedDeviceList.listItem.map(function (i) { return i.itemLabel; }), ["Pocket Phone"]);
+  assert.deepStrictEqual(names(F), ["Pocket Phone"]);
+  assert.strictEqual(F.st.btpairing.devices.length, 1);
+  assert.strictEqual(plu(F.M.connect().now, "favorites", "PhoneStatus").phoneStatus, "Connected");   // the phone that stays is still connected
+  // all devices: the list is empty and the device list is the screen
+  r = ev(F.M, "btpairing", "SelectAllDevices");
+  assert.strictEqual(F.M.top(), "btpairing/BTConnectionManager");
+  assert.deepStrictEqual(names(F), []); assert.deepStrictEqual(F.st.btpairing.devices, []);
+  assert.deepStrictEqual(plu(r.now, "btpairing", "BatteryStatus"), { currValue: -1, PhoneBatteryStatusAvailable: false });
+  assert.strictEqual(plu(r.now, "phone", "DbGreyOut").CallHistoryDb, true);
+  nofr(ev(F.M, "btpairing", "SelectAllDevices"), "not on the delete list");
+  // with nothing left the delete list has only its disabled row, and Back leaves it
+  ev(F.M, "btpairing", "SelectBluetoothSettings"); ev(F.M, "btpairing", "RemoveDevice");
+  nofr(ev(F.M, "btpairing", "SelectAllDevices"), "nothing to remove");
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "btpairing/BluetoothSettings");
+  // the removal of the only phone of a page already open: the apps that need a phone are told
+  F = fresh(); toDelete(F);
+  r = sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" });
+  assert.deepStrictEqual(plu(r.now, "contacts", "PhoneConnectionStatus"), { phoneStatus: { phoneConnStatus: "DISCONNECTED", deviceId: 1 } });
+})();
+console.log("btpairing_delete_one_or_all_devices");
+
+// the pair code: a typed code of 4 to 6 digits is the new passkey, anything else leaves it; the dial pad is left either way
+(function () {
+  function enter(F) { ev(F.M, "syssettings", "SelectBluetooth"); ev(F.M, "btpairing", "SelectBluetoothSettings"); ev(F.M, "btpairing", "ChangePairCode"); assert.strictEqual(F.M.top(), "btpairing/ChangePairCode"); }
+  var F = fresh(), r;
+  enter(F);
+  r = sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "4321" });
+  assert.strictEqual(target(r.now[0]), "btpairing/BluetoothSettings"); assert.strictEqual(F.st.btpairing.passkey, "4321");
+  assert.deepStrictEqual(plu(F.M.show("btpairing/Discoverable").later, "btpairing", "Connect"), { code: "4321" });   // the next pairing shows it
+  ["1234567", "123", "12ab", "12 34", "", 1234, null, undefined].forEach(function (v) {
+    F = fresh(); enter(F);
+    sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: v });
+    assert.strictEqual(F.M.top(), "btpairing/BluetoothSettings", String(v)); assert.strictEqual(F.st.btpairing.passkey, "123456", String(v));
+  });
+  F = fresh(); enter(F); assert.strictEqual(target(ev(F.M, "btpairing", "ChangePairCodeYes").now[0]), "btpairing/BluetoothSettings");
+  nofr(sendTo(fresh().M, "btpairing", "ChangePairCodeYes", { input: "4321" }), "not on the dial pad");
+})();
+console.log("btpairing_pair_code_typed_or_kept");
+
+// M10: the phone link follows state.btpairing; the default is a paired phone
+(function () {
+  function link(F) {
+    var c = F.M.connect().now;
+    return [plu(c, "favorites", "PhoneStatus").phoneStatus, plu(c, "phone", "PbConnectStatus").connStatus, JSON.stringify(plu(c, "phone", "DbGreyOut")), plu(c, "contacts", "PhoneConnectionStatus").phoneStatus.phoneConnStatus].join(" ");
+  }
+  var PAIRED = "Connected connected " + JSON.stringify({ ContactsDb: false, CallHistoryDb: false }) + " CONNECTED";
+  var NONE = "Disconnected noDevice " + JSON.stringify({ ContactsDb: true, CallHistoryDb: true }) + " DISCONNECTED";
+  var F = fresh(); assert.strictEqual(link(F), PAIRED);
+  F.st.btpairing.devices[0].connection = 0; assert.strictEqual(link(F), NONE);   // paired, but not connected
+  F = fresh(); F.st.btpairing.devices[0].connection = 2; assert.strictEqual(link(F), NONE);   // audio only is no phone
+  F = fresh(); F.st.btpairing.enabled = false; assert.strictEqual(link(F), NONE);   // Bluetooth off
+  F = fresh(); F.st.btpairing.devices = []; assert.strictEqual(link(F), NONE);   // nothing paired
+  F = fresh(); F.st.btpairing.devices[1].connection = 1; F.st.btpairing.devices[0].connection = 0; assert.strictEqual(link(F), PAIRED);   // any device with the phone profile
+  // the switch of the device list tells the open page too
+  F = fresh(); ev(F.M, "syssettings", "SelectBluetooth");
+  assert.strictEqual(plu(ev(F.M, "btpairing", "ToggleBluetoothOff").now, "favorites", "PhoneStatus").phoneStatus, "Disconnected");
+  assert.strictEqual(plu(ev(F.M, "btpairing", "ToggleBluetoothOn").now, "favorites", "PhoneStatus").phoneStatus, "Connected");
+})();
+console.log("phone_link_follows_the_paired_devices");
 
 // email
 function mailList(F, id) { return sdk(F, "GetMessageList", { connection_in: 1, context_in: 0, filter: { instanceID: id, sender: { typeMask: 0, contactID: 0 } }, request_type: 1 }); }
@@ -2259,20 +2391,19 @@ console.log("control_panel_sweep");
   r = sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" });
   assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
   // the title of ConnectionType reads the cached DeviceName msg, which must come before the screen
-  assert.deepStrictEqual(r.now.map(function (f) { return f.msgId || f.ctxtId; }).slice(0, 2), ["DeviceName", "ConnectionType"]);   // name first, then the screen
+  assert.deepStrictEqual(r.now.map(function (f) { return f.msgId || f.ctxtId; }).slice(0, 5), ["DeviceName", "CurrentDisplayedDevice", "ConnectionType", "ConnectedProfile", "ConnectionType"]);   // msgs first, then the screen
   assert.deepStrictEqual(r.now[0].params.payload, { deviceName: "Pocket Phone" });
   assert.strictEqual(r.now[0].uiaId, "btpairing");
-  back("btpairing/BTConnectionManager");
+  back("btpairing/BTConnectionManager"); keep = JSON.stringify(F.st);   // opening ConnectionType remembers the device it shows
   open("btpairing", "SelectBluetoothSettings", undefined, "btpairing/BTConnectionManager", "btpairing/BluetoothSettings");
   open("btpairing", "SelectBluetoothInfo", undefined, "btpairing/BluetoothSettings", "btpairing/BluetoothInformation");
   assert.strictEqual(target(ev(F.M, "common", "Global.Yes").now[0]), "btpairing/BluetoothSettings");   // its OK button
   open("btpairing", "ChangePairCode", undefined, "btpairing/BluetoothSettings", "btpairing/ChangePairCode");
   assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), "btpairing/BluetoothSettings");
   open("btpairing", "ChangePairCode", undefined, "btpairing/BluetoothSettings", "btpairing/ChangePairCode");
-  assert.strictEqual(target(sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "0000" }).now[0]), "btpairing/BluetoothSettings");   // OK changes no code
+  assert.strictEqual(target(sendTo(F.M, "btpairing", "ChangePairCodeYes", { input: "" }).now[0]), "btpairing/BluetoothSettings");   // no typed code: the code stays
   open("btpairing", "RemoveDevice", undefined, "btpairing/BluetoothSettings", "btpairing/DeleteWhichDevice");
-  nofr(sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" }), "delete list row");
-  assert.strictEqual(F.M.top(), "btpairing/DeleteWhichDevice");
+  back("btpairing/BluetoothSettings");
   assert.strictEqual(JSON.stringify(F.st), keep);
 })();
 console.log("dead_controls_group_a_routes");

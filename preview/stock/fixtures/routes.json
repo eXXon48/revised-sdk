@@ -183,6 +183,5 @@
   { "on": "vehsettings/SetSCBS_J36IPM", "go": "vehsettings/SBS_SCBS_J36IPM" },
   { "on": "btpairing/SelectBluetoothInfo", "go": "btpairing/BluetoothInformation" },
   { "on": "btpairing/ChangePairCode", "go": "btpairing/ChangePairCode" },
-  { "on": "btpairing/ChangePairCodeYes", "go": "back" },
   { "on": "btpairing/RemoveDevice", "go": "btpairing/DeleteWhichDevice" }
 ]

@@ -1,7 +1,8 @@
 // Contacts app module: the contact list with its letter index, the contact details screen, and the pb contact database calls.
 //
 // Contract ids (names only), read from the stock contacts app:
-//   contacts PhoneConnectionStatus  payload.phoneStatus { phoneConnStatus: "CONNECTED", deviceId }   once per GUI page (connect); without it the list shows one item
+//   contacts PhoneConnectionStatus  payload.phoneStatus { phoneConnStatus: "CONNECTED" | "DISCONNECTED", deviceId }   once per GUI page (connect); without it the list shows one item.
+//                                   The value follows the phone link (phonelink.js): DISCONNECTED when no phone is connected over Bluetooth.
 //   contacts SendContactId          payload { contactId }                                        names the contact the details screen loads
 //   screens  Contacts, ContactDetails, EditContacts
 //   events   BrowseContactName      payload.contactDetails { contactName, id, ... }              a list row; id is the contactId
@@ -36,6 +37,7 @@
 //
 // Variants. The address block shows for a contact that has one. The Japan layout of the details screen is not shown.
 
+var link = require("../phonelink");
 var startCall = require("./phone").startCall;
 
 var BAD = { eCode: 1 };
@@ -140,6 +142,6 @@ module.exports = {
     "pb/GetContactByMatchedNumber": matched
   },
   after: {
-    connect: function (s) { return [msg("PhoneConnectionStatus", { phoneStatus: { phoneConnStatus: "CONNECTED", deviceId: s.phone.deviceId } })]; }
+    connect: function (s) { return link.contacts(s); }
   }
 };

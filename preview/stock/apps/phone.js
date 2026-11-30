@@ -1,8 +1,9 @@
 // Phone app module: dial pad, recent calls list, and the screens of a call that is answered at once.
 //
 // Contract ids (names only), read from the stock phone app:
-//   phone  PbConnectStatus   payload { connStatus: "connected", deviceId }       once per GUI page (connect); the lists need it
+//   phone  PbConnectStatus   payload { connStatus: "connected" | "noDevice", deviceId }   once per GUI page (connect); the lists need it
 //   phone  DbGreyOut         payload { ContactsDb, CallHistoryDb }               false lets the list fetch; the default is greyed out
+//                            Both follow the phone link (phonelink.js): noDevice and greyed out when no phone is connected over Bluetooth.
 //   phone  ActiveCallInfo    payload.activeCallInfoMsg { type: "ActiveCall", callId, cmuorphone, mute: "on" | "off", phoneNumber, isActive }
 //   system StatusPhoneCall   payload { phoneCallStatus }                         "ActiveCall" adds the Active Call menu item
 //   screens  DialPad, RecentCalls (payload { recentTab: 1 | 2 }), AddCall, ActiveCall and the others below
@@ -46,6 +47,7 @@
 //
 // Variants. The call screen has one layout per call state: ActiveCall, ActiveCall1, ActiveCall2, ActiveCallMerged and the DTMF variants
 // are shown; the Connecting layout is not.
+var link = require("../phonelink");
 
 var NUMBER = /^[0-9*#+-]{1,30}$/;
 var CATEGORY = { LastAll: null, Missed: "Missed", Dialled: "Dialled" };
@@ -184,7 +186,7 @@ var phone = {
   },
   after: {
     connect: function (s) {
-      return [msg("PbConnectStatus", { connStatus: "connected", deviceId: s.phone.deviceId }), msg("DbGreyOut", { ContactsDb: false, CallHistoryDb: false })];
+      return link.dialer(s);
     }
   }
 };

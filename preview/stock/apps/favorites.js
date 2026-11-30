@@ -70,6 +70,7 @@
 // edit screens do. A jump shows it with the payload { favoritesTab, favId } of the preset last opened for editing, and its Back button is
 // common Global.GoBack. Not emulated: satellite presets and the Japan list layout.
 
+var link = require("../phonelink");
 var radio = require("./radio");
 
 var BANDS = { fmradio: { type: 1, source: "FMRadio", unit: 1000 }, amradio: { type: 0, source: "AMRadio", unit: 1 }, dab: { type: 3, source: "DAB" } };
@@ -330,7 +331,7 @@ var favorites = {
   },
   after: {
     // the app caches the tuned station whatever screen shows; the communication tab is enabled once the phone is connected
-    connect: function (s) { return [radioPlay(s), msg("PhoneStatus", { phoneStatus: "Connected", phoneDeviceID: s.phone.deviceId })]; }
+    connect: function (s) { return [radioPlay(s)].concat(link.favorites(s)); }
   }
 };
 
