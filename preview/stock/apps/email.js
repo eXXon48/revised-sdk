@@ -41,8 +41,15 @@
 //                           which re-enables it and raises the stock "email sent" notice, and then Back. The text goes nowhere: the inbox lists
 //                           only what the mail account holds and the stock app has no sent list, so no message is added and no account is
 //                           reached. The draft is dropped.
-// Deep flows stop at their first screen. These controls are inert: SelectCall, and the discard, error and disambiguation screens.
-// SelectMessage is answered only from EmailReply. The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState
+// Call. A message carries no number: the sender is a name. The stock detail screen enables its Call button when message_display.sender
+// has an addressList whose count is not 1, so the simulator sends one for a sender that is a contact with phone numbers, counting the
+// mail address plus each number (the stock source does not say what the count counts: this reading is the simulator's), and none otherwise.
+//   events   SelectCall   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact
+//                         and lands on phone/ActiveCall. The stock app names no choice for a sender with several numbers: the simulator
+//                         picks the first. With a call already up, or no number, the button does nothing.
+// Deep flows stop at their first screen. These controls are inert: the discard, error and disambiguation screens.
+// SelectMessage (the read-aloud button of the detail screen) is speech with no visible state, and the simulator has no speech: on the
+// detail screen it does nothing; from EmailReply it opens the preset list. The Play/Pause button sends Global.Resume or Global.Pause only after a PlayBackState
 // msg or a playback error; the message audio is not emulated, so it sends nothing here.
 // The recipient of every message is the made-up name "Driver".
 //
@@ -51,9 +58,17 @@
 var ALL = 65535, ALL_NAME = "All Inboxes";
 var TO = "MSG_CONTACT_RECIPIENT_TO";
 
+var phoneApp = require("./phone");
+
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "email", params: { payload: payload } }; }
 function whole(v) { return typeof v === "number" && v % 1 === 0 && v > 0; }
 function find(s, id) { return s.email.messages.filter(function (m) { return m.id === id; })[0]; }
+// the sender of a message; with phone numbers for it the stock Call button turns on (see Call above)
+function sender(s, m) {
+  var n = phoneApp.numbersOf(s, m.sender).length, r = { name: m.sender };
+  if (n) r.addressList = { count: 1 + n };
+  return r;
+}
 function account(s, id) { return s.email.accounts.filter(function (a) { return a.id === id; })[0]; }
 
 // the compose payload of the open reply, or null while no message is open
@@ -103,13 +118,17 @@ module.exports = {
       var m = s.email.selected && find(s, s.email.selected);
       if (!m) return [];
       return [msg("SelectEmailItemPayload", { message_display: {
-        instance: { id: m.id }, datetime: m.datetime, sender: { name: m.sender }, recipients: { contacts: [{ name: "Driver", type: TO }] },
+        instance: { id: m.id }, datetime: m.datetime, sender: sender(s, m), recipients: { contacts: [{ name: "Driver", type: TO }] },
         subject: m.subject, hasAttachments: false, body: m.body, isFirst: true, isLast: true } })];
     }
   },
   events: {
     SelectReply: reply("SelectReplyPayload"),
     SelectReplyAll: reply("SelectReplyAllPayload"),
+    SelectCall: function (s) {
+      var m = s.email.selected && find(s, s.email.selected), n = m && phoneApp.numbersOf(s, m.sender)[0];
+      return n ? phoneApp.startCall(s, n) : {};
+    },
     SelectMessage: function (s, p, top) { return top === "email/EmailReply" ? { go: "email/PresetMessages" } : {}; },
     SelectPreset: function (s, p) {
       var c = composed(s);

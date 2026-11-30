@@ -1347,7 +1347,7 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
   assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.sms.messages[0].status, 0);
   assert.deepStrictEqual(pl(F.M.show("sms/SMSMessageDetail").later, "SelectConversationPayload"), { messageDisplay: {
     instance: { instanceID: 10 }, datetime: 1767265800, sender: { name: "Rowan Pike", senderPhotoPath: "" }, hasAttachments: false,
-    body: F.st.sms.messages[0].body, OPTION_Play: false, OPTION_Reply: true, OPTION_Delete: true, OPTION_Call: false, isFirst: true, isLast: true } });
+    body: F.st.sms.messages[0].body, OPTION_Play: false, OPTION_Reply: true, OPTION_Delete: true, OPTION_Call: true, isFirst: true, isLast: true } });
   assert.strictEqual(smsList(F).params.message_list.messages[0].status, 0);
   assert.strictEqual(pl(F.M.show("system/Communication").later, "StatusUpdateNotifications").messageCounts.countSMS, 0);
   sendTo(F.M, "sms", "SelectConversation", { conversation: 3 });   // the last id of the list
@@ -1355,8 +1355,8 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
   // the update row ends its Updating state by repeating the downloaded-messages message and changes nothing
   var keep = JSON.stringify(F.st);
   assert.deepStrictEqual(pl(ev(F.M, "sms", "ImportMessages").now, "DownloadedMessagesPayload"), { messageList: { instanceID: 10, sender: { typeMask: 0, contactID: 0 } } });
-  // the call and continue-message controls are not emulated
-  ["CallPhoneNumber", "SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
+  // the continue-message control is not emulated
+  ["SelectContinueTextMessage"].forEach(function (id) { nofr(ev(F.M, "sms", id), id); });
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.sms.messages = []; assert.deepStrictEqual(smsList(F).params.message_list, { messages: [], totalMessagesCount: 0, newMessagesAvailable: false });
 })();
@@ -1399,6 +1399,37 @@ console.log("sms_connect_list_and_detail");
   assert.strictEqual(sdk(F, "Disconnect", null).msgType, "methodErrorResponse");
 })();
 console.log("notification_list_rows_open_and_leave_the_list");
+
+// calling the sender from a message detail screen
+(function () {
+  var F = fresh();
+  ev(F.M, "system", "SelectSms"); sendTo(F.M, "sms", "SelectConversation", { conversation: 2 });   // Tessa Quill, one number
+  assert.strictEqual(F.st.phone.call, null);
+  var r = ev(F.M, "sms", "CallPhoneNumber");
+  assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(target(r.now.filter(function (f) { return f.msgType === "ctxtChg"; })[0]), "phone/ActiveCall");
+  assert.strictEqual(plu(r.now, "system", "StatusPhoneCall").phoneCallStatus, "Connecting");
+  assert.strictEqual(F.st.phone.call.number, "555-0123"); assert.strictEqual(F.st.phone.call.type, "Connecting");
+  assert.deepStrictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg, { type: "Connecting", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "555-0123", isActive: true });
+  // a second press with the call up changes nothing; ending the call returns to the message
+  var keep = JSON.stringify(F.st); nofr(ev(F.M, "sms", "CallPhoneNumber"), "call already up");
+  assert.strictEqual(JSON.stringify(F.st), keep);
+  ev(F.M, "phone", "SelectEndCall"); assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.phone.call, null);
+  // a sender that is not a contact: no call, and the button is off
+  F.st.sms.messages[1].sender = "Nobody Known"; keep = JSON.stringify(F.st);
+  nofr(ev(F.M, "sms", "CallPhoneNumber"), "unknown sender"); assert.strictEqual(JSON.stringify(F.st), keep);
+  assert.strictEqual(plu(F.M.show("sms/SMSMessageDetail").later, "sms", "SelectConversationPayload").messageDisplay.OPTION_Call, false);
+  // email: the sender Wren Ashby (message 2) is a contact, Harbor Library (message 1) is not
+  var G = fresh();
+  function sendr(id) { sendTo(G.M, "email", "SelectEmailItem", { emailItem: id }); return plu(G.M.show("email/EmailMessageDetail").later, "email", "SelectEmailItemPayload").message_display.sender; }
+  assert.deepStrictEqual(sendr(1), { name: "Harbor Library" });
+  nofr(ev(G.M, "email", "SelectCall"), "no number"); assert.strictEqual(G.st.phone.call, null);
+  assert.deepStrictEqual(sendr(2), { name: "Wren Ashby", addressList: { count: 2 } });
+  r = ev(G.M, "email", "SelectCall");
+  assert.strictEqual(G.M.top(), "phone/ActiveCall"); assert.strictEqual(G.st.phone.call.number, "555-0166");
+  assert.strictEqual(plu(G.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg.phoneNumber, "555-0166");
+  ev(G.M, "common", "Global.GoBack"); assert.strictEqual(G.M.top(), "email/EmailMessageDetail");
+})();
+console.log("message_call_starts_outgoing_call");
 
 (function () {
   var F = fresh(); ev(F.M, "system", "SelectSms"); var keep = JSON.stringify(F.st), top = F.M.top();
@@ -1482,7 +1513,7 @@ function mailList(F, id) { return sdk(F, "GetMessageList", { connection_in: 1, c
   assert.strictEqual(pl(F.M.show("email/EmailMessageDetail").later, "SelectEmailItemPayload").message_display.sender.name, "Quay Cinema");
   var keep = JSON.stringify(F.st);
   assert.deepStrictEqual(pl(ev(F.M, "email", "SelectImportEmail").now, "AppDownloadedMessagesPayload"), { messageList: { instanceID: 65535, sender: { typeMask: 0, contactID: 0 } } });
-  ["SelectCall", "SelectMessage"].forEach(function (id) { nofr(ev(F.M, "email", id), id); });
+  nofr(ev(F.M, "email", "SelectMessage"), "SelectMessage");   // speech: nothing to show
   assert.strictEqual(JSON.stringify(F.st), keep);
   F.st.email.messages = []; assert.strictEqual(mailList(F, 65535).params.message_list.totalMessagesCount, 0);
 })();

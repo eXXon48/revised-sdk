@@ -14,7 +14,7 @@
 // state.sms: instanceId, messages (id, sender, datetime, status 1 = unread, body). The detail screen shows the message last selected.
 // Opening a message marks it read: the list, the inbox styling and the unread counter on the Communication menu follow.
 //
-// Reply, text and send. The detail screen shows its Reply and Delete options on, so those two buttons can be pressed; Play and Call stay
+// Reply, text and send. The detail screen shows its Reply and Delete options on, so those two buttons can be pressed; Play stays
 // off, and isFirst and isLast are on, so the previous and next buttons stay disabled (they would otherwise seek the active audio source).
 //   events   Reply     opens SMSReply (the stock app names no screen: the simulator opens the screen of that name). The compose msg goes
 //                      first, so the screen's ready function finds its rows: ReplyOrSavePayload payload.composePayload { instance { instanceID },
@@ -33,11 +33,17 @@
 //                      true }, which clears both and raises the stock "text message sent" notice, and then Back. The text goes nowhere: the
 //                      inbox lists only what the phone holds and the stock app has no sent list, so no message is added and no phone is
 //                      reached. The draft is dropped.
-// Deep flows stop at their first screen. These controls are inert: CallPhoneNumber (the control panel button),
-// SelectContinueTextMessage, and the error and contact disambiguation screens.
+// Call. A message carries no number: the sender is a name, so the Call button is on (OPTION_Call) when a contact of that name holds a
+// number, and
+//   events   CallPhoneNumber   starts an outgoing call at the dialing screen (phone module, startCall) to the first number of that contact.
+//                      The stock app names no screen or number choice for a sender with several numbers: the simulator picks the first and
+//                      lands on phone/ActiveCall. With a call already up, or no number, the button does nothing.
+// Deep flows stop at their first screen. These controls are inert: SelectContinueTextMessage, and the error and contact disambiguation screens.
 // The Play/Pause button sends Global.Resume or Global.Pause only after a playback msg or error; the message audio is not emulated.
 //
 // Variants. The detail screen has one layout. The unread style (status 1) is shown; the hint style (status 2) is not.
+
+var phoneApp = require("./phone");
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "sms", params: { payload: payload } }; }
 function whole(v) { return typeof v === "number" && v % 1 === 0 && v > 0; }
@@ -68,13 +74,17 @@ module.exports = {
       if (!m) return [];
       return [msg("SelectConversationPayload", { messageDisplay: {
         instance: { instanceID: s.sms.instanceId }, datetime: m.datetime, sender: { name: m.sender, senderPhotoPath: "" }, hasAttachments: false,
-        body: m.body, OPTION_Play: false, OPTION_Reply: true, OPTION_Delete: true, OPTION_Call: false, isFirst: true, isLast: true } })];
+        body: m.body, OPTION_Play: false, OPTION_Reply: true, OPTION_Delete: true, OPTION_Call: phoneApp.numbersOf(s, m.sender).length > 0, isFirst: true, isLast: true } })];
     }
   },
   events: {
     Reply: function (s) {
       delete s.sms.draft;
       return { frames: compose(s), go: "sms/SMSReply" };
+    },
+    CallPhoneNumber: function (s) {
+      var m = s.sms.selected && find(s, s.sms.selected), n = m && phoneApp.numbersOf(s, m.sender)[0];
+      return n ? phoneApp.startCall(s, n) : {};
     },
     SelectBody: function () { return { go: "sms/PresetMessages" }; },
     SelectPresetBody: function (s, p) {

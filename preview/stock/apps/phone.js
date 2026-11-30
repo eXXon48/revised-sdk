@@ -50,6 +50,12 @@ function startCall(s, number) {
   return { frames: [status("Connecting")], go: "phone/ActiveCall" };
 }
 
+// the phone numbers the contact of that name holds (the sender of a message), or none
+function numbersOf(s, name) {
+  var c = s.contacts.contacts.filter(function (x) { return x.displayName === name; })[0];
+  return c ? c.numbers.map(function (n) { return n.number; }) : [];
+}
+
 function history(s, p) {
   if (!known(s, p) || !whole(p.limit) || !whole(p.offset) || !CATEGORY.hasOwnProperty(p.category)) return BAD;
   var want = CATEGORY[p.category], list = s.phone.calls.filter(function (c) { return want === null || c.category === want; })
@@ -107,4 +113,4 @@ var phone = {
   }
 };
 
-module.exports = { apps: { phone: phone }, startCall: startCall };
+module.exports = { apps: { phone: phone }, startCall: startCall, numbersOf: numbersOf };
