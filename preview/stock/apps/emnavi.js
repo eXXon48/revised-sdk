@@ -1,17 +1,18 @@
-// Navigation entry app module: the compass screen shown instead of a map.
+// Navigation entry app module: the map screen (a native surface) and the compass.
 //
 // Contract ids (names only), read from the stock emnavi app (its _contextTable and _messageTable):
 //   emnavi  CurrentLocationInfo   payload { isValidInfo, showNeedle, heading, latitude, longitude, altitude, altitudeUnit }
 //                                 heading is a compass point: N, NE, E, SE, S, SW, W, NW (a point the compass does not know keeps the last one)
 //                                 isValidInfo 0 shows dashes; altitudeUnit KM shows kilometers and any other value shows feet
 //   screens  Compass (the no-navigation compass), Active (native map surface), AddressNotFound, NaviPreparing, NaviLoading
-// Entry: system SelectNavigation, in routes.json, opens Compass. No map is rendered. state.emnavi.location.
+// Entry: system SelectNavigation, in routes.json, opens Active. Its stock context declares the native navigation surfaces, so no map
+// is rendered: the page paints a labelled stand-in behind the GUI (preview/stub/preview/surfaces.js). state.emnavi.location.
 //
 // after.connect: the stock handler keeps the location in a page-wide cache and the compass reads it when drawn, so the msg goes
 // once per page on connect. A location that is not valid is not sent.
-// Variants. The one entry opens either Active (the native map surface) or Compass; Compass is shown. Active has no controls and
-// nothing to draw without the native surface, so it is not reachable. AddressNotFound, NaviPreparing and NaviLoading are
-// not reached from any control.
+// Variants. The one entry opens either Active (the native map surface) or Compass; Active is shown. Compass stays reachable with
+// `preview ctx emnavi Compass`. Active has one control, NowPlayingInfoCtrl. AddressNotFound,
+// NaviPreparing and NaviLoading are not reached from any control.
 // Inert: the compass has no controls. No GUI-driven change, so the state never changes.
 
 var POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];

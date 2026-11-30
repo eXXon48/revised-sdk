@@ -1500,9 +1500,11 @@ function rejects(F, uia, id, list) {
   [["SelectWarnGuide", "warnguide/WarningList"], ["SelectSchedMaint", "schedmaint/MaintenanceList"], ["SelectEcoEnergy", "ecoenergy/FuelConsumption"],
    ["SelectIntelligentDriveMaster", "idm/Simple"], ["SelectDriverIdentification", "driverid/DriverMenu"], ["SelectEngineOilLevel", "vsm/EngineOilLevel"],
    ["SelectDriveRecord", "vdt/DriveChartDetails"], ["SelectVehicleTelemetryTransfer", "vdt/PhoneTransferSettings"],
-   ["SelectHDTrafficImage", "hdtrafficimage/HDTrafficImage"], ["SelectNavigation", "emnavi/Compass"]].forEach(function (e) {
+   ["SelectHDTrafficImage", "hdtrafficimage/HDTrafficImage"], ["SelectNavigation", "emnavi/Active"]].forEach(function (e) {
     var G = fresh(); assert.strictEqual(target(ev(G.M, "system", e[0]).now[0]), e[1], e[0]);
   });
+  // the compass stays reachable by ctx jump
+  G = fresh(); assert.strictEqual(target(G.M.jump("emnavi/Compass").now[0]), "emnavi/Compass"); assert.strictEqual(G.M.top(), "emnavi/Compass");
   // the Vehicle Status Monitor item opens the sub-list that holds the engine oil level item
   G = fresh(); assert.strictEqual(target(ev(G.M, "system", "SelectVehicleStatusMonitor").now[0]), "system/VehicleStatusMonitor");
   assert.ok(ids(G.M.show("system/VehicleStatusMonitor").later).indexOf('StatusMenu:{"statusMenu":{"appName":"vsm"') >= 0);

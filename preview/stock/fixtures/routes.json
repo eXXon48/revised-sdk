@@ -14,7 +14,7 @@
   { "on": "system/SelectPhone", "go": "phone/DialPad" },
   { "on": "system/SelectSms", "go": "sms/SMSInbox" },
   { "on": "system/SelectEmail", "go": "email/EmailInbox" },
-  { "on": "system/SelectNavigation", "go": "emnavi/Compass" },
+  { "on": "system/SelectNavigation", "go": "emnavi/Active" },
   { "on": "system/SelectSettings", "go": "syssettings/DisplayTab" },
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Display" }, "go": "syssettings/DisplayTab", "replace": true },
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Clock" }, "go": "syssettings/ClockTab", "replace": true },
