@@ -15,9 +15,8 @@
 // `preview ctx emnavi Compass`. Active has one control, NowPlayingInfoCtrl, a now-playing
 // strip that the stock context shows only when the context change carries params.payload.ScreenType "Split"; the Navigation entry
 // sends no payload, so the strip stays hidden and cannot be pressed. If it were shown, its select callback would send emnavi
-// IntentNowPlayingScreen to MMUI, which the car answers with the now-playing screen of the playing source. The stock source names
-// no target context for that event (the choice is made natively) and no route is known, so the event is not answered and the strip
-// is not shown. AddressNotFound, NaviPreparing and NaviLoading are not reached from any control.
+// IntentNowPlayingScreen to MMUI. The stock GUI source does not say what MMUI does with that event (it names no target context), so no
+// route is invented: the event is not answered and the strip is not shown. AddressNotFound, NaviPreparing and NaviLoading are not reached from any control.
 // Inert: the compass has no controls. No GUI-driven change, so the state never changes.
 
 var POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];

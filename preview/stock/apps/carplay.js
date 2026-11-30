@@ -1,5 +1,5 @@
 // CarPlay app module: the device list and the per-device screen, with no phone projecting. The projection surface is native
-// and is not rendered; the stock not-connected state is the device list with its "show" row disabled.
+// and is not rendered (the preview paints a labelled "Projection" placeholder for CarPlayUI, preview/stub/preview/surfaces.js); the stock not-connected state is the device list with its "show" row disabled.
 //
 // Contract ids (names only), read from the stock carplay app (its _contextTable, _messageTable and list callbacks):
 //   carplay  SendDeviceListInfo      payload { devicelistInfo { CarplayDeviceList: [{ clientId, friendlyName, connectMode,
@@ -20,7 +20,7 @@
 // R3: the DeviceList template (carplayList2) loads from its parent screen, state.system.parents.carplay (Applications).
 //
 // Variants. One entry event opens either CarPlayUI (a session is running) or DeviceList; DeviceList is shown. CarPlayUI is
-// the native projection surface and is not reachable. Connect modes 3 and 4 are not used.
+// the native projection surface; no control opens it, only `preview ctx` does. Connect modes 3 and 4 are not used.
 // Dialog buttons (ruling R29): both buttons of ConfirmRemove close the dialog and nothing else. Cancel is carplay CancelDialog and OK is
 // common Global.Yes (routes.json), so the device is never removed and the state does not change.
 // Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), AddNewDevice, PrecheckSelectDevice (Connect), and every
