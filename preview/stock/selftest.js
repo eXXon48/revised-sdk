@@ -1690,6 +1690,30 @@ console.log("btpairing_delete_one_or_all_devices");
 })();
 console.log("btpairing_pair_code_typed_or_kept");
 
+// the stock page drops a CurrentDisplayedDevice of 0, so it is never sent: the first device is filed under the id the page holds
+(function () {
+  var F = fresh(), r;
+  function open(name) { if (F.M.top() !== "btpairing/BTConnectionManager") ev(F.M, "syssettings", "SelectBluetooth"); return sendTo(F.M, "btpairing", "SelectDevice", { deviceName: name }); }
+  function ids(fr, id) { return fr.filter(function (f) { return f.msgId === id; }).map(function (f) { return f.params.payload; }); }
+  r = open("Pocket Phone");   // position 0 on a fresh page: the page holds 0 already
+  assert.deepStrictEqual(ids(r.now, "CurrentDisplayedDevice"), []);
+  assert.strictEqual(ids(r.now, "ConnectionType")[0].audiophoneconnect.connectionDeviceId, 0);
+  ev(F.M, "common", "Global.GoBack");
+  r = open("Spare Phone");
+  assert.deepStrictEqual(ids(r.now, "CurrentDisplayedDevice"), [{ CurrentDeviceId: 1 }]);
+  ev(F.M, "common", "Global.GoBack");
+  r = open("Pocket Phone");   // the page still holds 1: no 0 goes out, the rows of position 0 come under id 1
+  assert.deepStrictEqual(ids(r.now, "CurrentDisplayedDevice"), []);
+  assert.deepStrictEqual(ids(r.now, "ConnectionType")[0], { audiophoneconnect: { connectionDeviceId: 1, connected: true, phoneSupported: true, audioSupported: true } });
+  assert.deepStrictEqual(ids(r.now, "ConnectedProfile")[0], { audiophone: { connectionDeviceId: 1, audio: true, phone: true } });
+  r = ev(F.M, "btpairing", "SelectAudioOnly");   // a change refreshes the open device under the held id as well
+  assert.deepStrictEqual(ids(r.now, "ConnectedProfile").pop(), { audiophone: { connectionDeviceId: 1, audio: true, phone: false } });
+  r.now.forEach(function (f) { if (f.msgId === "CurrentDisplayedDevice") assert.notStrictEqual(f.params.payload.CurrentDeviceId, 0); });
+  F.M.connect();   // a new page caches 0 again
+  assert.strictEqual(F.st.btpairing.held, 0);
+})();
+console.log("btpairing_first_device_is_filed_under_the_id_the_page_holds");
+
 // M10: the phone link follows state.btpairing; the default is a paired phone
 (function () {
   function link(F) {
@@ -2423,7 +2447,7 @@ console.log("control_panel_sweep");
   r = sendTo(F.M, "btpairing", "SelectDevice", { deviceName: "Pocket Phone" });
   assert.strictEqual(F.M.top(), "btpairing/ConnectionType");
   // the title of ConnectionType reads the cached DeviceName msg, which must come before the screen
-  assert.deepStrictEqual(r.now.map(function (f) { return f.msgId || f.ctxtId; }).slice(0, 5), ["DeviceName", "CurrentDisplayedDevice", "ConnectionType", "ConnectedProfile", "ConnectionType"]);   // msgs first, then the screen
+  assert.deepStrictEqual(r.now.map(function (f) { return f.msgId || f.ctxtId; }).slice(0, 4), ["DeviceName", "ConnectionType", "ConnectedProfile", "ConnectionType"]);   // msgs first, then the screen
   assert.deepStrictEqual(r.now[0].params.payload, { deviceName: "Pocket Phone" });
   assert.strictEqual(r.now[0].uiaId, "btpairing");
   back("btpairing/BTConnectionManager"); keep = JSON.stringify(F.st);   // opening ConnectionType remembers the device it shows

@@ -9,8 +9,10 @@
 //   btpairing  DeviceInfo             payload.DeviceInfoMsg { deviceName, deviceAddr }                    head unit name and address; once per GUI page (connect)
 //   btpairing  Connect                payload { code }                                                    the passkey, sent on entering Discoverable
 //   btpairing  DeviceName             payload { deviceName }                                              the device a row selected; titles ConnectionType
-//   btpairing  CurrentDisplayedDevice payload { CurrentDeviceId }                                         the list position of that device. The stock handler ignores 0, so it
-//                                                                                                         keeps the last non-zero position (the first device is the default)
+//   btpairing  CurrentDisplayedDevice payload { CurrentDeviceId }                                         the list position of that device, sent only for a position above 0. The
+//                                                                                                         stock handler tests the id for truth, so a 0 is dropped and the page keeps
+//                                                                                                         the id it cached before (0 on a fresh page). The simulator therefore never
+//                                                                                                         sends 0 and files the ConnectionType msgs under the id the page holds
 //   btpairing  ConnectionType         payload.audiophoneconnect { connectionDeviceId, connected, phoneSupported, audioSupported }   what ConnectionType builds its rows from
 //   btpairing  ConnectedProfile       payload.audiophone { connectionDeviceId, audio, phone }             which radio row is on (both = row 1, phone = row 2, audio = row 3)
 //   screens  BTConnectionManager, BluetoothSettings, Discoverable, ConnectionType, DeleteWhichDevice, BluetoothInformation, ChangePairCode
@@ -23,7 +25,7 @@
 //   events   RemovePairedDevice    payload { deviceName }   row of ConnectionType
 //   events   SelectAllDevices      the "remove all" row of DeleteWhichDevice
 //   events   ChangePairCodeYes     payload { input }        OK of the dial pad
-// state.btpairing: enabled, passkey, deviceName, deviceAddr, devices (name, battery, signal, connection), current (the device ConnectionType shows).
+// state.btpairing: enabled, passkey, deviceName, deviceAddr, devices (name, battery, signal, connection), current (the device ConnectionType shows), held (the id the page caches, see CurrentDisplayedDevice).
 // device.connection is what the device is connected with: 0 not connected, 1 phone only, 2 audio only, 3 phone and audio. It is also the value of
 // connect_disconnect_Success in the list, and status is 1 for every connected device. The connected phone (a device with bit 1) is the one the battery and
 // signal levels belong to, and the one phonelink.js reports to the phone, contacts and favorites apps.
@@ -66,17 +68,23 @@ function levels(s) {
     msg("SignalStrengthStatus", { signalStrengthValue: d ? d.signal : -1 })];
 }
 
-// what ConnectionType builds its rows from, for the device at list position i
-function detail(s, i) {
+// the id the page holds for the device ConnectionType shows: the last position above 0 that was sent, 0 on a fresh page
+function held(s) { return s.btpairing.held | 0; }
+
+// what ConnectionType builds its rows from, for the device at list position i, filed under the id the page reads it by
+function detail(s, i, id) {
   var c = s.btpairing.devices[i].connection | 0;
-  return [msg("ConnectionType", { audiophoneconnect: { connectionDeviceId: i, connected: c > 0, phoneSupported: true, audioSupported: true } }),
-    msg("ConnectedProfile", { audiophone: { connectionDeviceId: i, audio: (c & 2) > 0, phone: (c & 1) > 0 } })];
+  if (id === undefined) id = i;
+  return [msg("ConnectionType", { audiophoneconnect: { connectionDeviceId: id, connected: c > 0, phoneSupported: true, audioSupported: true } }),
+    msg("ConnectedProfile", { audiophone: { connectionDeviceId: id, audio: (c & 2) > 0, phone: (c & 1) > 0 } })];
 }
 
 // everything a change of the devices has to tell the open page
 function changed(s) {
   var out = [list(s)].concat(levels(s));
   s.btpairing.devices.forEach(function (d, i) { out = out.concat(detail(s, i)); });
+  var c = indexOf(s, s.btpairing.current);   // the open device last, so the id the page holds shows it
+  if (c >= 0 && held(s) !== c) out = out.concat(detail(s, c, held(s)));
   return out.concat(link.all(s));
 }
 
@@ -125,7 +133,9 @@ module.exports = {
       }
       if (top !== "btpairing/BTConnectionManager") return {};
       s.btpairing.current = name;
-      return { frames: [msg("DeviceName", { deviceName: name }), msg("CurrentDisplayedDevice", { CurrentDeviceId: i })].concat(detail(s, i)), go: "btpairing/ConnectionType" };
+      var shown = [msg("DeviceName", { deviceName: name })];
+      if (i > 0) { s.btpairing.held = i; shown.push(msg("CurrentDisplayedDevice", { CurrentDeviceId: i })); }
+      return { frames: shown.concat(detail(s, i, held(s))), go: "btpairing/ConnectionType" };
     },
     SelectPhoneAndAudio: connect(3),
     SelectPhoneOnly: connect(1),
@@ -155,6 +165,7 @@ module.exports = {
   },
   after: {
     connect: function (s) {
+      s.btpairing.held = 0;   // a new page caches 0
       return [list(s)].concat(levels(s), [msg("DeviceInfo", { DeviceInfoMsg: { deviceName: s.btpairing.deviceName, deviceAddr: s.btpairing.deviceAddr } })]);
     }
   }
