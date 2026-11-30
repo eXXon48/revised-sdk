@@ -15,6 +15,12 @@
 //                                       reply { status: 100, list { presetMessagesCount, presetMessages } }   state.presetMessages, the car-wide list
 //                                       the settings screen edits (syssettings.js)
 //
+//   appsdk   msg/GetNewMessagesList    params { connection_in, context_in, request_type }          request_type 3 = new data; the Notifications list
+//                                       reply { status: 100, message_list { messages } } with the unread sms and email messages, newest first, or
+//                                       { status: 107 } when nothing is unread. A message is { id, sender, datetime, clientType, instance? }:
+//                                       clientType 1 = email (instance is the account name), 2 = sms.
+//   appsdk   msg/Disconnect            params { connection_in, context_in }                        the list screen closes its connection; no reply is read
+//
 // Not emulated: the other message service calls (send, delete, reply).
 
 var ALL_ACCOUNTS = 65535;
@@ -34,8 +40,28 @@ function messages(s, id) {
   return newestFirst(s.email.messages.filter(function (m) { return id === ALL_ACCOUNTS || m.account === id; })).map(function (m) { return item(m, m.account); });
 }
 
+// the unread sms and email messages as the Notifications list reads them, newest first
+function unreadList(s) {
+  var out = [];
+  s.sms.messages.forEach(function (m) { if (m.status === 1) out.push({ id: m.id, sender: m.sender, datetime: m.datetime, clientType: 2 }); });
+  s.email.messages.forEach(function (m) {
+    var a = s.email.accounts.filter(function (x) { return x.id === m.account; })[0];
+    if (m.status === 1) out.push({ id: m.id, sender: m.sender, datetime: m.datetime, clientType: 1, instance: a ? a.name : "" });
+  });
+  return out.sort(function (a, b) { return b.datetime - a.datetime; });
+}
+
 module.exports = {
   appsdk: {
+    "msg/Disconnect": function (s, p) {
+      if (!p || !whole(p.connection_in)) throw new Error("bad disconnect request");
+      return { status: 100 };
+    },
+    "msg/GetNewMessagesList": function (s, p) {
+      if (!p || !whole(p.connection_in) || p.request_type !== 3) throw new Error("bad new messages request");
+      var list = unreadList(s);
+      return list.length ? { status: 100, message_list: { messages: list } } : { status: 107 };
+    },
     "msg/Connect": function (s, p) {
       if (!p || typeof p !== "object") throw new Error("bad connect request");
       return { status: 100, connection: 1 };

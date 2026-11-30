@@ -6,7 +6,7 @@
   { "on": "system/SelectRadioAM", "go": "amradio/NowPlaying" },
   { "on": "system/SelectUSBA", "go": "usbaudio/NowPlaying" },
   { "on": "system/SelectActiveCall", "go": "phone/ActiveCall" },
-  { "on": "system/SelectNotifications", "go": null },
+  { "on": "system/SelectNotifications", "go": "system/NotificationList" },
   { "on": "fmradio/StationFrequencyShortPress", "go": null },
   { "on": "amradio/StationFrequencyShortPress", "go": null },
   { "on": "system/SelectContacts", "go": "contacts/Contacts" },

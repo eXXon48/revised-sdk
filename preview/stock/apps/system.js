@@ -13,7 +13,14 @@
 //   system   StatusUpdateMissedCallCount payload { missedCallCount }
 //   system   StatusPhoneCall         payload { phoneCallStatus }      "Connecting" or "ActiveCall" shows the Active Call item
 // The Vehicle Status Monitor item opens a sub-list with the engine oil level item (routes.json); it takes the Applications messages.
-// The Communication menu enables contacts, phone, sms and email and shows sms and email. The Notifications item shows the sum of both counters; its screen is not emulated.
+// The Communication menu enables contacts, phone, sms and email and shows sms and email. The Notifications item shows the sum of both counters and opens NotificationList.
+// NotificationList (routes.json) lists the unread messages: its ready function asks the msg service (msg.js, GetNewMessagesList) and reads the rows
+// from the reply, so the list is always current. A row sends
+//   events   SelectMessageEmail, SelectMessageSMS   payload { messageId }   the id of the message in the email or sms list. The message is
+//            marked read and opened on its detail screen (email/EmailMessageDetail, sms/SMSMessageDetail), as an inbox row does, so Back
+//            returns to the list without it and the Communication menu shows the lower counter. An id that is not a message is ignored.
+// Not emulated: the retry dialog (NotificationListRetry), which only a failed list request opens, and the missed call row
+// (SelectMissedCall), which the msg service never lists.
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
@@ -38,7 +45,20 @@ function audioSource(s) {
 function unread(list) { return list.filter(function (m) { return m.status === 1; }).length; }
 function select(source) { return function (s) { s.system.activeSource = source; }; }
 
+// open one unread-list row: mark the message read and show it where the app's own inbox row would
+function open(key, screen) {
+  return function (s, p) {
+    var id = p && p.messageId, m = typeof id === "number" && s[key].messages.filter(function (x) { return x.id === id; })[0];
+    if (!m) return {};
+    m.status = 0;
+    s[key].selected = m.id;
+    return { go: screen };
+  };
+}
+
 var events = {
+  SelectMessageEmail: open("email", "email/EmailMessageDetail"),
+  SelectMessageSMS: open("sms", "sms/SMSMessageDetail"),
   SelectEntertainment: function (s) { return { go: SOURCE_CTX[s.system.activeSource] || "system/Entertainment" }; },
   SelectRadioFM: select("FMRadio"),
   SelectRadioAM: select("AMRadio"),

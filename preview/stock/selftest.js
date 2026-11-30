@@ -1362,6 +1362,44 @@ function smsList(F) { return sdk(F, "GetMessageList", { connection_in: 1, contex
 })();
 console.log("sms_connect_list_and_detail");
 
+// the Notifications list: the unread sms and email messages, each opening its detail screen and leaving the list
+(function () {
+  var F = fresh();
+  function newList() { return sdk(F, "GetNewMessagesList", { connection_in: 1, context_in: 0, request_type: 3 }); }
+  function counts() { var c = pl(F.M.show("system/Communication").later, "StatusUpdateNotifications").messageCounts; F.M.show(F.M.top()); return c; }
+  ev(F.M, "system", "SelectCommunication");
+  var r = ev(F.M, "system", "SelectNotifications");
+  assert.strictEqual(target(r.now[0]), "system/NotificationList"); assert.strictEqual(F.M.top(), "system/NotificationList");
+  assert.deepStrictEqual(newList().params, { status: 100, message_list: { messages: [
+    { id: 1, sender: "Rowan Pike", datetime: 1767265800, clientType: 2 },
+    { id: 1, sender: "Harbor Library", datetime: 1767262200, clientType: 1, instance: "Harbor Mail" }] } });
+  assert.strictEqual(sdk(F, "Disconnect", { connection_in: 1, context_in: 0 }).msgType, "methodResponse");
+  // an email row: read, shown on the email detail screen; the list is read again and holds one row less
+  r = sendTo(F.M, "system", "SelectMessageEmail", { messageId: 1 });
+  assert.strictEqual(target(r.now[0]), "email/EmailMessageDetail"); assert.strictEqual(F.M.top(), "email/EmailMessageDetail");
+  assert.strictEqual(F.st.email.messages[0].status, 0); assert.strictEqual(F.st.email.selected, 1);
+  assert.strictEqual(pl(F.M.show("email/EmailMessageDetail").later, "SelectEmailItemPayload").message_display.sender.name, "Harbor Library");
+  assert.deepStrictEqual(newList().params.message_list.messages.map(function (m) { return m.sender; }), ["Rowan Pike"]);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "system/NotificationList");
+  // an sms row
+  r = sendTo(F.M, "system", "SelectMessageSMS", { messageId: 1 });
+  assert.strictEqual(F.M.top(), "sms/SMSMessageDetail"); assert.strictEqual(F.st.sms.messages[0].status, 0);
+  assert.strictEqual(pl(F.M.show("sms/SMSMessageDetail").later, "SelectConversationPayload").messageDisplay.sender.name, "Rowan Pike");
+  assert.deepStrictEqual(newList(), { msgType: "methodResponse", params: { status: 107 } });
+  assert.deepStrictEqual(counts(), { countEmail: 0, countSMS: 0 });
+  // an id that is not a message, and bad requests, change nothing
+  var keep = JSON.stringify(F.st), top = F.M.top();
+  [undefined, null, {}, { messageId: 0 }, { messageId: 9 }, { messageId: "1" }].forEach(function (p) {
+    nofr(sendTo(F.M, "system", "SelectMessageSMS", p), "sms " + JSON.stringify(p)); nofr(sendTo(F.M, "system", "SelectMessageEmail", p), "email " + JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
+  [undefined, null, {}, { connection_in: 1, request_type: 1 }, { request_type: 3 }].forEach(function (p) {
+    assert.strictEqual(sdk(F, "GetNewMessagesList", p).msgType, "methodErrorResponse", JSON.stringify(p));
+  });
+  assert.strictEqual(sdk(F, "Disconnect", null).msgType, "methodErrorResponse");
+})();
+console.log("notification_list_rows_open_and_leave_the_list");
+
 (function () {
   var F = fresh(); ev(F.M, "system", "SelectSms"); var keep = JSON.stringify(F.st), top = F.M.top();
   [undefined, null, {}, { conversation: 0 }, { conversation: 4 }, { conversation: -1 }, { conversation: "1" }, { conversation: 1.5 }, { conversation: null }].forEach(function (p) {
