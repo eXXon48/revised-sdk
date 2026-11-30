@@ -290,7 +290,7 @@ r = ev(real(), "system", "SelectSettings").now;
 });
 assert.strictEqual(payloadOfMsg(r, "TSRMode").evData, "TSR_New");
 assert.strictEqual(payloadOfMsg(r, "TSRStatus").evData, "TSR_Enabled");   // without it the speed limit row is disabled
-assert.strictEqual(payloadOfMsg(r, "SCBS_Installed").evData, 2);
+assert.strictEqual(payloadOfMsg(r, "SCBS_Installed").evData, 4);
 assert.strictEqual(payloadOfMsg(r, "AutoDoorLockAT_Installed").evData, 0);
 assert.strictEqual(payloadOfMsg(r, "BoseAvailable").status, 1);
 console.log("all_tabs_and_gated_items_present");
@@ -489,14 +489,19 @@ assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetLASSoundVol", { evD
 [null, undefined, "x", 7, []].forEach(function (p) { assert.deepStrictEqual(VEH.events.SetDA(STV, p), {}); });
 console.log("vehsettings_changes_echo_and_reject_bad_values");
 
-// SetSCBS_J36IPM carries no payload: it flips the city brake support state and echoes it
+// The snapshot shows the combined J36IPM row: with SBS installed, SCBS_Installed 4 draws the Safety tab's SBS_SCBS_J36IPM row
+// (the stock handlers hide the SBS and plain SCBS rows then). The row opens the screen and its two controls change state.
 f = fresh(); M = f.M;
-assert.strictEqual(f.st.vehsettings.GetSCBS.evData, "SCBS_Off");
-assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetSCBS_J36IPM", undefined).now, "GetSCBS").evData, "SCBS_On");
-assert.strictEqual(f.st.vehsettings.GetSCBS.evData, "SCBS_On");
-assert.strictEqual(payloadOfMsg(sendTo(M, "vehsettings", "SetSCBS_J36IPM", {}).now, "GetSCBS").evData, "SCBS_Off");
-assert.strictEqual(payloadOfMsg(M.show("vehsettings/SafetyTab").later, "GetSCBS").evData, "SCBS_Off");
-console.log("scbs_j36ipm_toggle_flips_and_echoes");
+r = ev(M, "system", "SelectSettings").now.concat(M.connect().now);
+assert.strictEqual(plu(r, "vehsettings", "SBS_Installed").evData, 1);
+assert.strictEqual(plu(r, "vehsettings", "SCBS_Installed").evData, 4);
+M.show("vehsettings/SafetyTab");
+r = ev(M, "vehsettings", "GoSBS_SCBS_J36IPM");
+assert.strictEqual(target(r.now[0]), "vehsettings/SBS_SCBS_J36IPM");
+assert.ok(fids(r.later).indexOf("GetSBS_SCBS_J36IPM") >= 0);
+assert.strictEqual(plu(sendTo(M, "vehsettings", "SetSCBSMode_J36IPM", { evData: "SCBS_On" }).now, "vehsettings", "GetSBS_SCBS_J36IPM").evData, "SCBS_On");
+assert.strictEqual(plu(sendTo(M, "vehsettings", "SetSCBSDistance_J36IPM", { evData: "SCBSDistance_Short" }).now, "vehsettings", "GetSBS_SCBS_DistanceJ36IPM").evData, "SCBSDistance_Short");
+console.log("scbs_j36ipm_screen_reached_through_its_row");
 
 // speed alarm: range edges, off keeps the last speed, on restores it, the slider is dead while off
 var f = fresh(); M = f.M;

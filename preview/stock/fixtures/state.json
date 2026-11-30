@@ -83,7 +83,7 @@
     "ParkingSensor_Installed": {"parkingSensorConfig":"Installed"},
     "TVM_Installed": {"evData":1},
     "SBS_Installed": {"evData":1},
-    "SCBS_Installed": {"evData":2},
+    "SCBS_Installed": {"evData":4},
     "LDWSSound_Installed": {"evData":1},
     "LAS_No_Rumble": {"evData":1},
     "LAS_R79_Alert_Set": {"evData":1},
