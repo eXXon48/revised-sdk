@@ -9,7 +9,8 @@
 // the transparent native projection surface: it has no controls and no not-connected state of its own, so it would be blank
 // and is not reachable. The other dialogs (NoteOnUseAudio, ErrorCondition_DNR, ErrorCondition_DSU, ErrorCondition_NVSSU,
 // TerminateCPAndLaunchAA, TerminateCPForLaunchAA) are not reached.
-// Inert (deep flows, ruling R15): both buttons of NoteOnUseData (ChangeDialogNoteOnUseAudio, SelectAndroidAuto).
+// Dialog buttons (ruling R29): both buttons of NoteOnUseData, Disagree (ChangeDialogNoteOnUseAudio) and Agree (SelectAndroidAuto), close the
+// dialog and nothing else (routes.json). Agreeing starts no projection and stores no consent, so the state never changes.
 
 module.exports = {
   after: {

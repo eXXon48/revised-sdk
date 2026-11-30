@@ -15,7 +15,8 @@
 // when drawn, so the msgs go once per page on connect. A stored value outside its set is not sent.
 // R3: the DriverMenu template loads from its parent screen, state.system.parents.driverid (Applications).
 //
-// Variants. The Nickname dialog appears only for a duplicate name and is not reachable. Driver 0 (no driver identified) is not shown.
+// Variants. The Nickname dialog appears only for a duplicate name and is not reachable; its OK button is common Global.Yes, which closes any
+// dialog (routes.json, ruling R29). Driver 0 (no driver identified) is not shown.
 // Inert (deep flows, ruling R15): NickNameData and the Keyboard screen beyond its first view, so a nickname is never stored.
 // Rejected: a driver outside 1..5 and a switch value other than ON or OFF leave the state as it was.
 

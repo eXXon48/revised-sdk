@@ -15,7 +15,9 @@
 // non-string version is not sent.
 // Variants. The package lists and the dialogs after a search need a search result; with no package found the first screens are
 // the whole app, so the lists and dialogs are not reachable.
-// Inert (deep flows, ruling R15): SearchForUpdates, SelectPackage, ConfirmInstall. A search never starts and nothing is installed.
+// Dialog buttons (ruling R29): the buttons of SearchMusicDBUpdates and SoftwareInfo close the dialog and nothing else (routes.json). Cancel is
+// common Global.Cancel, Search is SearchForUpdates and OK is common Global.Yes. A search never starts.
+// Inert (deep flows, ruling R15): SelectPackage, ConfirmInstall. Nothing is installed.
 // No GUI-driven change, so the state never changes.
 
 var MSGS = [["OSVersion", "os"], ["GraceNoteVersion", "gracenote"], ["FailSafeVersion", "failsafe"]];

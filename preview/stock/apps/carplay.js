@@ -21,9 +21,11 @@
 //
 // Variants. One entry event opens either CarPlayUI (a session is running) or DeviceList; DeviceList is shown. CarPlayUI is
 // the native projection surface and is not reachable. Connect modes 3 and 4 are not used.
-// Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), AddNewDevice, PrecheckSelectDevice (Connect),
-// the buttons of ConfirmRemove and every other dialog (NoteOnUseData, StartUSBCP, ConnectingDevice, ErrorCondition, the
-// Wi-Fi and Bluetooth notices, the terminate dialogs). These screens are not reached from any control: only ConfirmRemove is.
+// Dialog buttons (ruling R29): both buttons of ConfirmRemove close the dialog and nothing else. Cancel is carplay CancelDialog and OK is
+// common Global.Yes (routes.json), so the device is never removed and the state does not change.
+// Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), AddNewDevice, PrecheckSelectDevice (Connect), and every
+// other dialog (NoteOnUseData, StartUSBCP, ConnectingDevice, ErrorCondition, the Wi-Fi and Bluetooth notices, the terminate dialogs).
+// These screens are not reached from any control, so their buttons are not mapped: only ConfirmRemove is reached.
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "carplay", params: { payload: payload } }; }
 function str(v) { return typeof v === "string" && v.length > 0; }

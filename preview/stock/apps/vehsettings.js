@@ -17,7 +17,9 @@
 //   the field is evData, except SetParkingSensor / GetParkingSensor (parkingSensorSetting).
 //   Speed alarm: SetSpeedAlarmOnOff (evData SpeedAlarm_On | SpeedAlarm_Off) and SetSpeedAlarm (evData, a speed)
 //   write GetSpeedAlarm (evData 1 = off) and GetPrevSpeedAlarm (evData).
-// Not emulated: the reset dialogs' Yes / No, and the HUD tab (belongs to the display work).
+// Dialog buttons (ruling R29): No and Yes of each reset dialog (common Global.No and Global.Yes, routes.json) close the dialog and nothing
+// else, so Yes resets no value. The Progress and Error variants are not reached.
+// Not emulated: the HUD tab (belongs to the display work).
 //
 // Variants. The simulator shows the richer side of each gate. Rows that the stock code builds only for one
 // side of a mutually exclusive pair are shown for the side named here: BSMSystem (not the BSM buzzer volume list),

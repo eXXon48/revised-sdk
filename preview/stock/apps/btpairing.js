@@ -12,6 +12,7 @@
 //   events   SelectBluetoothSettings, AddNewDevice                                                        open BluetoothSettings and Discoverable (routes.json)
 // state.btpairing: enabled, passkey, deviceName, deviceAddr, devices (name, battery, signal). Only the first device is the connected phone.
 //
+// Dialog button (ruling R29): Cancel of Discoverable (common Global.Cancel, routes.json) closes the dialog and nothing else.
 // Deep flows stop at their first screen. Pairing ends at Discoverable, which is sent a made-up passkey and never completes.
 // These controls are inert: SelectDevice (the paired device row and its connection type screen), SelectPhoneAndAudio, SelectPhoneOnly,
 // SelectAudioOnly, SelectDisconnect, RemoveDevice, SelectAllDevices, ChangePairCode, ChangePairCodeYes, SelectBluetoothInfo, and the

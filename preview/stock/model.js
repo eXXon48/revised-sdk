@@ -6,7 +6,7 @@
 //
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
-//   events: { <eventId>: function (state, payload) -> { frames?, go? } }   go is a screen "<uiaId>/<ctxtId>", "back" or "home"; return {} on invalid input (the route table then applies)
+//   events: { <eventId>: function (state, payload, top) -> { frames?, go? } }   top is the open screen "<uiaId>/<ctxtId>"; go is a screen "<uiaId>/<ctxtId>", "back" or "home"; return {} on invalid input (the route table then applies)
 //   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
 //   payload: { <ctxtId>: object | function (state) -> object }     params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
@@ -115,7 +115,7 @@ function create(state, rules, apps) {
     o = Object.assign({}, o, { uiaId: String(o.uiaId).toLowerCase() });
     var out = { now: [], later: [] }, app = apps[o.uiaId], h = app && app.events && app.events[o.eventId], res = null;
     if (h) {
-      try { res = h(state, payloadOf(o)) || {}; }
+      try { res = h(state, payloadOf(o), cur) || {}; }
       catch (e) { console.log("[preview] event handler failed: " + o.uiaId + "/" + o.eventId + ": " + String(e.message || e)); res = null; }
       if (res) out.now = out.now.concat(res.frames || []);
     }

@@ -19,6 +19,7 @@
 //            ConfirmReset, ConfirmOff (dialogs)
 //   events   SelectScheduledMaintenance, SelectTireRotation, SelectOilChange, SelectReset      list rows and the reset button (routes.json)
 //            SetSchedMaintOnOff { schedMaint }, SetTireRotationOnOff { tireRotation }          On opens nothing; Off opens ConfirmOff
+//   common   Global.GoBack is the Back button of both dialogs; Global.Yes is the Reset button of ConfirmReset and the Turn Off button of ConfirmOff
 //            SetDistanceValue { DistanceValue }        the same id in the three details; the open detail says which distance
 //            SelectSettingInterval { settingValue }    Setting opens SettingInterval
 //            SetOilChange { oilChange }                the interval list rows
@@ -35,9 +36,14 @@
 // Variants. The list rows depend on the market (Disp_distance, Oil_setting_disp) and on the model type; the rich side is shown
 // (distance, time and oil rows, flexible oil change). The other markets and models are not shown. The Manual mode of the
 // scheduled maintenance is not shown.
-// Inert (deep flows, ruling R15): SetTimeValue, SelectRetry, the buttons of ConfirmReset and ConfirmOff, and the retry,
-// flexible and fixed oil dialogs (ResetRetry, OffRetry, OilChangeFlexible, FlexibleRetry, ConfirmFixed, FixedRetry). Resetting
-// and switching off are not carried out: ConfirmOff only opens. SchMntSettingStatus, SchedMaintDue and SettingMessage are not sent.
+// Dialog buttons (ruling R29): every button of ConfirmReset and ConfirmOff closes the dialog. Back (Global.GoBack) and Reset
+// (Global.Yes) of ConfirmReset only dismiss: nothing is reset. Back of ConfirmOff only dismisses. Turn Off (Global.Yes of ConfirmOff)
+// also changes state: it writes Off to the setting whose switch opened the dialog, as SetSchedMaintOnOff, SetTireRotationOnOff and
+// SetOilChange write it elsewhere, and echoes it. The dialog does not know which switch opened it, so the open detail (state.schedmaint.view)
+// says which setting it is. Global.Yes is shared by all apps; it acts only while ConfirmOff is open.
+// Inert (deep flows, ruling R15): SetTimeValue, SelectRetry, and the retry, flexible and fixed oil dialogs (ResetRetry, OffRetry,
+// OilChangeFlexible, FlexibleRetry, ConfirmFixed, FixedRetry), which no control opens. SchMntSettingStatus, SchedMaintDue and
+// SettingMessage are not sent.
 // Rejected: a distance outside the step and range of the unit or without an open detail, and any mode outside its set, leave the
 // state as it was.
 
@@ -69,6 +75,13 @@ function onOff(key, field) {
     return { frames: [setting(s.schedmaint, key)] };
   };
 }
+// Global.Yes while ConfirmOff is open: switch off the setting that the open detail stands for. {} anywhere else, so the route table closes the dialog.
+function confirmOff(s, p, top) {
+  var c = s.schedmaint, key = c && DETAIL[c.view];
+  if (top !== "schedmaint/ConfirmOff" || !key) return {};
+  c[key].setting = "Off";
+  return { frames: [setting(c, key)], go: "back" };
+}
 function screen(name) { return function (s) { s.schedmaint.view = name; return []; }; }
 
 function valid(c) {
@@ -79,7 +92,7 @@ function valid(c) {
     num(c.scheduled.duration) && num(c.oil.life) && num(c.oil.lifeCountdown);
 }
 
-module.exports = {
+var app = {
   ctx: {
     MaintenanceList: screen(null),
     ScheduledMaintenanceDetail: screen("ScheduledMaintenanceDetail"),
@@ -123,3 +136,5 @@ module.exports = {
     }
   }
 };
+
+module.exports = { apps: { schedmaint: app, common: { events: { "Global.Yes": confirmOff } } } };

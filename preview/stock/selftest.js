@@ -1406,8 +1406,8 @@ var CP_DEV = [
       nofr(sendTo(F.M, "carplay", e, p), e + " " + JSON.stringify(p));
     });
   });
-  // controls whose flow starts a dialog or pairing are inert
-  ["SelectActiveDevice", "AddNewDevice", "PrecheckSelectDevice", "SelectAgree", "SelectDisagree", "CancelDialog"].forEach(function (e) { nofr(ev(F.M, "carplay", e), e); });
+  // controls whose flow starts a dialog or pairing are inert; the buttons of ConfirmRemove are covered by dialogs_are_dismissible
+  ["SelectActiveDevice", "AddNewDevice", "PrecheckSelectDevice", "SelectAgree", "SelectDisagree"].forEach(function (e) { nofr(ev(F.M, "carplay", e), e); });
   assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
 })();
 console.log("carplay_devices_toggle_and_bad_input");
@@ -1416,7 +1416,7 @@ console.log("carplay_devices_toggle_and_bad_input");
   var F = fresh(), c = F.M.connect().now;
   assert.deepStrictEqual(c.filter(function (f) { return f.uiaId === "androidauto" && f.msgId === "DeviceName"; }).map(function (f) { return f.params.payload; }), [{ deviceName: "Pocket Phone" }]);
   assert.strictEqual(target(ev(F.M, "system", "SelectAndroidAuto").now[0]), "androidauto/NoteOnUseData");
-  ["ChangeDialogNoteOnUseAudio", "SelectAndroidAuto", "SelectMTP"].forEach(function (e) { nofr(ev(F.M, "androidauto", e), e); });
+  nofr(ev(F.M, "androidauto", "SelectMTP"), "SelectMTP");   // the button of NoteOnUseAudio, which no control opens
   [undefined, null, "", 5, {}].forEach(function (v) {
     F.st.androidauto.deviceName = v;
     assert.strictEqual(F.M.connect().now.filter(function (f) { return f.uiaId === "androidauto"; }).length, 0, String(v));
@@ -1564,7 +1564,7 @@ function smFresh() { var F = fresh(); ev(F.M, "system", "SelectSchedMaint"); ret
   rejects(F, "schedmaint", "SetSchedMaintOnOff", [undefined, null, {}, { schedMaint: "Manual" }, { schedMaint: 1 }, { schedMaint: "on" }]);
   rejects(F, "schedmaint", "SetTireRotationOnOff", [undefined, null, {}, { tireRotation: "x" }, { tireRotation: true }]);
   rejects(F, "schedmaint", "SelectSettingInterval", [undefined, null, {}, { settingValue: "x" }, { settingValue: 3 }]);
-  // time edit and the dialog buttons are inert (deep flows)
+  // time edit and the retry button are inert (deep flows)
   ["SetTimeValue", "SelectRetry"].forEach(function (e) { nofr(sendTo(F.M, "schedmaint", e, { TimeValue: 3 }), e); });
   // a stored value outside its set is not sent
   F = fresh(); F.st.schedmaint.unit = "FURLONG"; eNone(F.M.connect().now, "schedmaint");
@@ -1613,8 +1613,8 @@ function ecoFresh() { var F = fresh(); ev(F.M, "system", "SelectEcoEnergy"); ret
   assert.deepStrictEqual(F.M.show("ecoenergy/Settings").now[0].params.payload, { settingsEnableDisable: "ENABLED", endingScreen: "OFF", sync: 2 });
   rejects(F, "ecoenergy", "SetEndingScreenOnOff", [undefined, null, {}, { endingScreen: "on" }, { endingScreen: 1 }, { endingScreen: "" }, { endingScreen: null }]);
   rejects(F, "ecoenergy", "SetSyncOnOff", [undefined, null, {}, { syncOnOff: 0 }, { syncOnOff: 3 }, { syncOnOff: "1" }, { syncOnOff: 1.5 }, { syncOnOff: null }]);
-  // the reset confirmation buttons are inert (deep flow)
-  ["SelectReset", "SelectRetry"].forEach(function (e) { nofr(ev(F.M, "ecoenergy", e), e); });
+  // the retry button of the settings dialog is inert (deep flow); the reset confirmation is covered by dialogs_are_dismissible
+  ["SelectRetry"].forEach(function (e) { nofr(ev(F.M, "ecoenergy", e), e); });
   // a stored feature outside its set is not sent
   F = fresh(); F.st.ecoenergy.feature = "BOGUS"; assert.strictEqual(ef(F.M.connect().now, "ecoenergy", "CurrEquippedFeature").length, 0);
 })();
@@ -1719,7 +1719,7 @@ function vFresh() { var F = fresh(); ev(F.M, "system", "SelectDriveRecord"); ret
   rejects(F, "vdt", "SelectClearLogData", [undefined, null, {}, { driverID_logNumber: 2 }, { deleteRequest: "CMU_FILE_DELETE_REQUEST" }, { driverID_logNumber: 9, deleteRequest: "CMU_FILE_DELETE_REQUEST" },
     { driverID_logNumber: 2, deleteRequest: "x" }, { driverID_logNumber: "2", deleteRequest: "CMU_FILE_DELETE_REQUEST" }]);
   rejects(F, "vdt", "SelectCDCSetting", [undefined, null, {}, { onOffValue: "on" }, { onOffValue: "DriveChartDataMD_Maybe" }, { onOffValue: 1 }]);
-  // recording and the dialog buttons are inert (deep flows)
+  // recording and the retry button are inert (deep flows)
   ["SelectStartRecording", "SelectStopRecording", "SelectRetry"].forEach(function (e) { nofr(ev(F.M, "vdt", e), e); });
   // unusable stored values are not sent
   F = fresh(); F.st.vdt.files = "bad"; assert.strictEqual(ef(F.M.connect().now, "vdt", "DriveFileList").length, 0);
@@ -1741,7 +1741,7 @@ console.log("vdt_files_transfer_and_bad_input");
   F.st.sysupdate.os = ""; assert.strictEqual(ef(F.M.connect().now, "sysupdate", "OSVersion").length, 0);
   // the search and install buttons start nothing
   var G = fresh(); ev(G.M, "syssettings", "SelectMusicDatabaseUpdate");
-  ["SearchForUpdates", "SelectPackage", "ConfirmInstall", "SelectRetry"].forEach(function (e) { nofr(sendTo(G.M, "sysupdate", e, { package: "x" }), e); });
+  ["SelectPackage", "ConfirmInstall", "SelectRetry"].forEach(function (e) { nofr(sendTo(G.M, "sysupdate", e, { package: "x" }), e); });
 })();
 console.log("hdtraffic_emnavi_sysupdate_static");
 
@@ -1753,7 +1753,7 @@ console.log("hdtraffic_emnavi_sysupdate_static");
   });
   var c = F.M.connect().now;
   ["backupparking", "diag", "tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
-  [["backupparking", "SelectVideoSettings"], ["backupparking", "AdjustAvailable"], ["backupparking", "MiniViewOn"], ["diag", "DiagLoaded"], ["diag", "ReadDTC"], ["mobile911", "HangUp"], ["mobile911", "TransferToHandset"]].forEach(function (e) {
+  [["backupparking", "SelectVideoSettings"], ["backupparking", "AdjustAvailable"], ["backupparking", "MiniViewOn"], ["diag", "DiagLoaded"], ["diag", "ReadDTC"], ["mobile911", "TransferToHandset"]].forEach(function (e) {
     nofr(ev(F.M, e[0], e[1]), e[0] + "/" + e[1]);
   });
 })();
@@ -1767,5 +1767,87 @@ console.log("wave_e_apps_without_data");
   G = fresh(); assert.strictEqual(target(ev(G.M, "syssettings", "SelectVersion").now[0]), "sysupdate/SoftwareInfo");
 })();
 console.log("about_rows_open");
+
+// Ruling R29: every dialog the simulator opens can be closed with each of its buttons. A button only dismisses (the screen before the
+// dialog comes back and the state is as it was), except where the module already has a setter for the value the button would change.
+(function () {
+  // open() puts the dialog on screen; each button is [uiaId, eventId, payload] and must return to the screen that was open before
+  function dismissals(name, make, open, buttons) {
+    buttons.forEach(function (b) {
+      var F = make(), prior = F.M.top(), keep, r;
+      open(F);
+      assert.notStrictEqual(F.M.top(), prior, name + " opened");
+      keep = JSON.stringify(F.st);
+      r = sendTo(F.M, b[0], b[1], b[2]);
+      assert.strictEqual(target(r.now[0]), prior, name + " " + b[0] + "/" + b[1]);
+      assert.strictEqual(F.M.top(), prior, name + " " + b[0] + "/" + b[1] + " top");
+      assert.strictEqual(JSON.stringify(F.st), keep, name + " " + b[0] + "/" + b[1] + " state");
+    });
+  }
+  var CANCEL = ["common", "Global.Cancel"], YES = ["common", "Global.Yes"], NO = ["common", "Global.No"], BACK = ["common", "Global.GoBack"];
+
+  function vTransfer() { var F = vFresh(); ev(F.M, "system", "SelectVehicleTelemetryTransfer"); return F; }
+  dismissals("androidauto note", fresh, function (F) { ev(F.M, "system", "SelectAndroidAuto"); },
+    [["androidauto", "ChangeDialogNoteOnUseAudio"], ["androidauto", "SelectAndroidAuto"]]);
+  dismissals("carplay remove", cpFresh, function (F) { sendTo(F.M, "carplay", "DeleteThisDevice", { serialId: CP_DEV[0].serialId, btMacAddress: CP_DEV[0].btMacAddress }); },
+    [["carplay", "CancelDialog"], YES]);
+  dismissals("ecoenergy reset", ecoFresh, function (F) { ev(F.M, "ecoenergy", "ResetConfirm"); }, [CANCEL, ["ecoenergy", "SelectReset"]]);
+  dismissals("schedmaint reset", function () { var F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance"); return F; },
+    function (F) { ev(F.M, "schedmaint", "SelectReset"); }, [BACK, YES]);
+  dismissals("vdt clear", vFresh, function (F) { sendTo(F.M, "vdt", "SelectClearLogData", { driverID_logNumber: 2, deleteRequest: "CMU_FILE_DELETE_REQUEST" }); },
+    [CANCEL, ["vdt", "SelectClearDriveData", { driverID_logNumber: 2, deleteRequest: "CMU_FILE_DELETE_REQUEST" }]]);
+  dismissals("vdt transfer back", vTransfer, function (F) { sendTo(F.M, "vdt", "SelectCDCSetting", { onOffValue: "DriveChartDataMD_ON" }); }, [BACK]);
+  dismissals("netmgmt delete", function () { var F = fresh(); ev(F.M, "syssettings", "SelectNetworkManagement"); return F; }, function (F) {
+    var n = F.st.netmgmt.RememberedNetworksList.list[0]; sendTo(F.M, "netmgmt", "SelectRememberedNetwork", { netId: n.id, name: n.name });
+  }, [CANCEL, ["netmgmt", "SelectDelete"]]);
+  dismissals("music search", function () { var F = fresh(); return F; }, function (F) { ev(F.M, "syssettings", "SelectMusicDatabaseUpdate"); },
+    [CANCEL, ["sysupdate", "SearchForUpdates"]]);
+  dismissals("software info", fresh, function (F) { ev(F.M, "syssettings", "SelectVersion"); }, [YES]);
+  dismissals("bluetooth discoverable", fresh, function (F) { ev(F.M, "btpairing", "AddNewDevice"); }, [CANCEL]);
+  dismissals("collision notice", fresh, function (F) { F.M.jump("mobile911/CollisionDetectedDialog"); }, [["mobile911", "HangUp"]]);
+  [["GoLASReset", "LASReset"], ["GoLDWSReset", "LDWSReset"], ["GoDRSSReset", "DRSSReset"], ["GoSBSReset", "SBSReset"], ["GoSBS_SCBSReset", "SBS_SCBSReset"],
+   ["GoSBS_SCBS_J36IPMReset", "SBS_SCBSReset_J36IPM"], ["ResetFOWSettings", "FOWReset"], ["SelectSPIReset", "SLIReset"], ["GoDoorLockReset", "DoorLockReset"],
+   ["GoTurnReset", "TurnReset"], ["GoLightingReset", "LightingReset"]].forEach(function (e) {
+    dismissals("vehsettings " + e[1], fresh, function (F) {
+      assert.strictEqual(target(ev(F.M, "vehsettings", e[0]).now[0]), "vehsettings/" + e[1]);
+    }, [NO, YES]);
+  });
+
+  // switching off is the one confirmation whose button changes state: the module already writes these settings
+  [["SetSchedMaintOnOff", { schedMaint: "Off" }, "scheduled", "SchedMaintSetting", { schedmaintsetting: "Off" }, "ScheduledMaintenanceDetail", "SelectScheduledMaintenance"],
+   ["SetTireRotationOnOff", { tireRotation: "Off" }, "tire", "TireRotationSetting", { tirerotationsetting: "Off" }, "TireRotationDetail", "SelectTireRotation"],
+   ["SetOilChange", { oilChange: "Off" }, "oil", "OilMaintSetting", { oilmaintsetting: "Off" }, "OilChangeDetail", "SelectOilChange"]].forEach(function (e) {
+    var F = smFresh(), r;
+    ev(F.M, "schedmaint", e[6]); sendTo(F.M, "schedmaint", e[0], e[1]);
+    assert.strictEqual(F.M.top(), "schedmaint/ConfirmOff");
+    r = ev(F.M, "common", "Global.GoBack");   // Back leaves the setting alone
+    assert.strictEqual(F.M.top(), "schedmaint/" + e[5]); assert.notStrictEqual(F.st.schedmaint[e[2]].setting, "Off");
+    sendTo(F.M, "schedmaint", e[0], e[1]);
+    r = ev(F.M, "common", "Global.Yes");
+    assert.strictEqual(F.st.schedmaint[e[2]].setting, "Off", e[2]);
+    assert.deepStrictEqual(ef(r.now, "schedmaint", e[3]), [e[4]], e[2]);
+    assert.strictEqual(F.M.top(), "schedmaint/" + e[5], e[2]);
+    // a later Yes elsewhere does not switch anything else off
+    F.st.schedmaint[e[2]].setting = "On"; ev(F.M, "schedmaint", "SelectReset"); ev(F.M, "common", "Global.Yes");
+    assert.strictEqual(F.st.schedmaint[e[2]].setting, "On", e[2] + " reset");
+  });
+  // Home leaves a pending confirmation behind: Yes on another dialog does not use it
+  (function () {
+    var F = smFresh(); ev(F.M, "schedmaint", "SelectScheduledMaintenance"); sendTo(F.M, "schedmaint", "SetSchedMaintOnOff", { schedMaint: "Off" });
+    ev(F.M, "common", "Global.IntentHome"); ev(F.M, "vehsettings", "GoLASReset"); ev(F.M, "common", "Global.Yes");
+    assert.strictEqual(F.st.schedmaint.scheduled.setting, "On");
+  })();
+
+  // turning phone data transfer on is the other one: SelectCDCSetting already writes the same field when it is turned off
+  (function () {
+    var F = vTransfer(), r;
+    sendTo(F.M, "vdt", "SelectCDCSetting", { onOffValue: "DriveChartDataMD_ON" });
+    r = ev(F.M, "vdt", "TurnSettingON");
+    assert.strictEqual(F.st.vdt.transfer.driveChart, true);
+    assert.deepStrictEqual(ef(r.now, "vdt", "HVD_Setting"), [{ VDT_Setting_Type: "HVD_DriveChartDataMD", is_HVDOnOff: true }]);
+    assert.strictEqual(F.M.top(), "vdt/PhoneTransferSettings");
+  })();
+})();
+console.log("dialogs_are_dismissible");
 
 console.log("ok");

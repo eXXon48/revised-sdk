@@ -11,6 +11,9 @@
 //            SelectClearLogData { driverID_logNumber, deleteRequest }   CMU_FILE_DELETE_REQUEST; opens ConfirmClearDriveChartData
 //            SelectCDCSetting { onOffValue }   DriveChartDataMD_OFF | DriveChartDataMD_ON
 //            SelectStartRecording, SelectStopRecording
+//            SelectClearDriveData { driverID_logNumber, deleteRequest }   Delete button of ConfirmClearDriveChartData
+//            TurnSettingON                                                Turn On button of ConfirmONPhoneDataTransfer
+//   common   Global.Cancel (Cancel of ConfirmClearDriveChartData), Global.GoBack (Back of ConfirmONPhoneDataTransfer)
 //   The log number of a row is its DrvLogNum.
 // Entry: system SelectDriveRecord (DriveChartDetails) and SelectVehicleTelemetryTransfer (PhoneTransferSettings), both in
 // routes.json. state.vdt: recording, driverId, driverName, files (the Driver_Files rows), eol { driveChart, doctor }, transfer { driveChart, doctor }.
@@ -21,9 +24,11 @@
 //
 // Variants. The stock app hides the transfer row until the EOL setting allows it; the shown side is allowed. The My Doctor
 // transfer row is not driven by any control. The ProtectionError and RetryDelete dialogs are not reachable.
-// Inert (deep flows, ruling R15): recording start and stop (SelectStartRecording, SelectStopRecording), the buttons of
-// ConfirmClearDriveChartData and ConfirmONPhoneDataTransfer, and the retry and error dialogs. A log is never deleted, and the
-// transfer is never switched on.
+// Dialog buttons (ruling R29): every button of the two confirmations closes the dialog. Cancel and Delete of
+// ConfirmClearDriveChartData only dismiss: a log is never deleted. Back of ConfirmONPhoneDataTransfer only dismisses. Turn On also
+// changes state: it writes transfer.driveChart, as SelectCDCSetting writes it when the transfer is turned off, and echoes HVD_Setting.
+// Inert (deep flows, ruling R15): recording start and stop (SelectStartRecording, SelectStopRecording), and the retry and error
+// dialogs, which no control opens.
 // Rejected: a log number that is not a row, a request id other than the ones above, and a transfer value other than the two above
 // leave the state as it was.
 
@@ -52,6 +57,10 @@ module.exports = {
     },
     SelectClearLogData: function (s, p) {
       return p && p.deleteRequest === DELETE && row(s.vdt, p.driverID_logNumber) ? { go: "vdt/ConfirmClearDriveChartData" } : {};
+    },
+    TurnSettingON: function (s) {
+      s.vdt.transfer.driveChart = true;
+      return { frames: [hvd("HVD_DriveChartDataMD", true)], go: "back" };
     },
     SelectCDCSetting: function (s, p) {
       var v = p && p.onOffValue;
