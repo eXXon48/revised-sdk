@@ -237,6 +237,10 @@
   },
   "favorites": {
     "max": 8,
+    "comm": [
+      { "id": 1, "kind": "contact", "contactId": 2, "name": "Rowan Pike" },
+      { "id": 2, "kind": "number", "number": "555-0108", "name": "Marlow Fenn" }
+    ],
     "radio": [
       { "id": 1, "band": "fmradio", "frequency": 88100 },
       { "id": 2, "band": "fmradio", "frequency": 94700 },
@@ -267,6 +271,11 @@
       { "contactId": 3, "displayName": "Tessa Quill", "numbers": [{ "number": "555-0123", "category": "Mobile" }],
         "address": { "street": "12 Quay Lane", "city": "Harbor Point", "region": "Coastshire", "country": "Examplia", "zipcode": "00000" } },
       { "contactId": 4, "displayName": "Wren Ashby", "numbers": [{ "number": "555-0166", "category": "Home" }] }
+    ],
+    "importable": [
+      { "contactId": 5, "displayName": "Bryn Calloway", "numbers": [{ "number": "555-0171", "category": "Mobile" }] },
+      { "contactId": 6, "displayName": "Isolde Marsh", "numbers": [{ "number": "555-0184", "category": "Home" }, { "number": "555-0185", "category": "Work" }] },
+      { "contactId": 7, "displayName": "Corin Vale", "numbers": [{ "number": "555-0192", "category": "Mobile" }] }
     ]
   },
   "presetMessages": ["I am driving and will call you back.", "I will be there in ten minutes.", "Running late, please start without me.", "Yes.", "No.", "Thank you."],

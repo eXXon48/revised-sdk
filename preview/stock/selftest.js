@@ -1057,11 +1057,11 @@ function favList(F) { return F.M.appsdk({ serviceName: "fav", methodName: "GetFa
     { id: 1, name: "Harbor FM", type: 1, stationName: "Harbor FM", frequency: "88.1" },
     { id: 2, name: "Coastal Jazz", type: 1, stationName: "Coastal Jazz", frequency: "94.7" },
     { id: 3, name: "Night Owl", type: 0, stationName: "Night Owl", frequency: "1000" }]);
-  assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 1, startIndex: 0, maxItems: 50 } }).params.favList.arr_fav.length, 0);
+  assert.strictEqual(F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 1, startIndex: 0, maxItems: 50 } }).params.favList.arr_fav.length, 2);
   F.st.fmradio.freq = 91500; assert.ok(!/ActiveFavId/.test(ids(go(F, FAV))));   // no preset is playing
   F = fresh();
   assert.ok(/StatusMenu:.*"appName":"favorites"/.test(ids(F.M.show("system/Communication").later)));
-  assert.strictEqual(target(ev(F.M, "system", "SelectFavoritesComm").now[0]), FAV);
+  assert.strictEqual(target(ev(F.M, "system", "SelectFavoritesComm").now[0]), "favorites/FavoritesCommTab");
   ["fmradio", "amradio", "btaudio", "cd", "auxin", "dab"].forEach(function (a) { assert.strictEqual(target(ev(fresh().M, a, "SelectSource").now[0]), "system/Entertainment", a); });
   ["fmradio", "amradio", "dab"].forEach(function (a) { assert.strictEqual(target(ev(fresh().M, a, "SelectFavorites").now[0]), FAV, a); });
 })();
@@ -1079,6 +1079,8 @@ console.log("favorites_first_context_and_list");
   assert.strictEqual(target(r.now[0]), "favorites/EditFavoritesRadio");
   assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 2, position: 1 });
   r = sendTo(F.M, "favorites", "SelectEditDelete", { favId: 2, position: 1 });
+  assert.strictEqual(target(r.now[0]), "favorites/DeleteConfirmation");   // the confirmation comes first; the delete is tested below
+  r = ev(F.M, "favorites", "SelectDelete");
   assert.deepStrictEqual(F.st.favorites.radio.map(function (f) { return f.id; }), [1, 3]); assert.strictEqual(target(r.now[0]), FAV);
   assert.strictEqual(favList(F).favList.arr_fav.length, 2);
   F.st.fmradio.freq = 97300; F.M.show(FAV); ev(F.M, "favorites", "SelectAddEditFavorite");
@@ -1388,10 +1390,7 @@ console.log("contacts_connect_and_lists");
   r = sendTo(F.M, "contacts", "SelectPhoneNumber", { phoneNumber: "555-0108" });
   assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0108");
   assert.strictEqual(target(ev(fresh().M, "contacts", "ImportContacts").now[0]), "contacts/EditContacts");
-  // the import and delete flows stop at their first screen
-  F = fresh(); ev(F.M, "contacts", "ImportContacts"); var keep = JSON.stringify(F.st);
-  ["ImportAll", "ImportSingle", "ImportCancel"].forEach(function (id) { nofr(ev(F.M, "contacts", id), id); });
-  assert.strictEqual(JSON.stringify(F.st), keep);
+  // the import flow is covered by contacts_import_moves_contacts_cancel_backs_out
 })();
 console.log("contacts_details_call_and_import");
 
@@ -3225,5 +3224,235 @@ console.log("cd_scan_and_seek");
   assert.strictEqual(ev(E.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(E.st.btaudio.seek, undefined);
 })();
 console.log("btaudio_hold_seeks_one_step");
+
+// ---- task 23: favorites move, replace and delete; the shared communication tab; contacts import ----
+var COMM = "favorites/FavoritesCommTab";
+function commList(F) { return F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 1, startIndex: 0, maxItems: 50 } }).params.favList.arr_fav; }
+function commNames(F) { return commList(F).map(function (f) { return f.name; }); }
+function radioIds(F) { return favList(F).favList.arr_fav.map(function (f) { return f.id; }); }
+function detailOf(F, favId) { return F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteContactDetail", reqId: 1, params: { requestId: 1, deviceId: 1, favId: favId } }); }
+
+// radio: Move from the edit screen (long press), through the position list
+(function () {
+  var F = fresh(), r;
+  F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 1, position: 0 });
+  r = sendTo(F.M, "favorites", "SelectEditMove", { favId: 1, position: 0 });
+  assert.strictEqual(target(r.now[0]), "favorites/SelectPosition");
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 1, currentPosition: 0 });
+  // a bad position, another favorite or another tab changes nothing
+  var keep = JSON.stringify(F.st);
+  [undefined, {}, { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: 3 }, { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: -1 },
+    { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: "2" }, { favoritesTab: "Radio", favId: 2, oldPosition: 1, newPosition: 2 },
+    { favoritesTab: "Radio", favId: 1, oldPosition: 1, newPosition: 2 }, { favoritesTab: "Communication", favId: 1, oldPosition: 0, newPosition: 1 }].forEach(function (p) {
+    nofr(sendTo(F.M, "favorites", "MoveFavorite", p), JSON.stringify(p));
+  });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), "favorites/SelectPosition");
+  r = sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: 2 });
+  assert.deepStrictEqual(radioIds(F), [2, 3, 1]);   // the order after the move, read from the list the tab asks for
+  assert.strictEqual(target(r.now[0]), FAV); assert.strictEqual(F.M.top(), FAV);
+  // it stuck: a second read after leaving the screen, and the tuned preset keeps its id
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(radioIds(F), [2, 3, 1]);
+  assert.deepStrictEqual(pl(go(F, FAV), "ActiveFavId"), { favId: 1, favPlayStatus: true });
+  // moving a favorite up closes the gap below it; the finished move is not repeated
+  F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 1, position: 2 });
+  sendTo(F.M, "favorites", "SelectEditMove", { favId: 1, position: 2 });
+  sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Radio", favId: 1, oldPosition: 2, newPosition: 0 });
+  assert.deepStrictEqual(radioIds(F), [1, 2, 3]);
+  nofr(sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: 1 }), "finished move");
+  nofr(sendTo(F.M, "favorites", "SelectEditMove", { favId: 2, position: 1 }), "no edit screen open");
+})();
+console.log("favorites_radio_move_reorders");
+
+// radio: Move and Delete of the add screen ask which favorite first; Delete ends in the confirmation
+(function () {
+  var F = fresh(), r;
+  F.M.show(FAV); ev(F.M, "favorites", "SelectAddEditFavorite");
+  r = ev(F.M, "favorites", "SelectMove");
+  assert.strictEqual(target(r.now[0]), "favorites/SelectFavoriteToMove"); assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio" });
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Radio", favId: 3, position: 2 });
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 3, currentPosition: 2 });
+  assert.strictEqual(F.st.system.activeSource === "AMRadio", false);   // picking a row to move does not tune it
+  sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Radio", favId: 3, oldPosition: 2, newPosition: 1 });
+  assert.deepStrictEqual(radioIds(F), [1, 3, 2]); assert.strictEqual(F.M.top(), FAV);
+  ev(F.M, "favorites", "SelectAddEditFavorite");
+  r = ev(F.M, "favorites", "SelectDelete");
+  assert.strictEqual(target(r.now[0]), "favorites/SelectFavoriteToDelete"); assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio" });
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Radio", favId: 3, position: 1 });
+  assert.strictEqual(target(r.now[0]), "favorites/DeleteConfirmation"); assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Radio", favId: 3 });
+  assert.deepStrictEqual(radioIds(F), [1, 3, 2]);   // nothing is deleted before the confirmation
+  r = ev(F.M, "favorites", "SelectDelete");
+  assert.deepStrictEqual(radioIds(F), [1, 2]); assert.strictEqual(F.M.top(), FAV); assert.strictEqual(target(r.now[0]), FAV);
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(radioIds(F), [1, 2]);   // second read
+  assert.strictEqual(favList(F).favList.arr_fav[1].name, "Coastal Jazz");
+  // Delete with no dialog open does nothing; the dialog's Back keeps the favorite
+  nofr(ev(F.M, "favorites", "SelectDelete"), "no dialog");
+  F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 2, position: 1 });
+  sendTo(F.M, "favorites", "SelectEditDelete", { favId: 2, position: 1 });
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "favorites/EditFavoritesRadio"); assert.deepStrictEqual(radioIds(F), [1, 2]);
+  nofr(sendTo(F.M, "favorites", "SelectEditDelete", { favId: 1, position: 0 }), "not the edited favorite");
+})();
+console.log("favorites_radio_delete_confirms_then_removes");
+
+// radio: Replace
+(function () {
+  var F = fresh(), r;
+  F.st.fmradio.freq = 101900;
+  F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 2, position: 1 });
+  r = sendTo(F.M, "favorites", "SelectEditReplace", { favId: 2, position: 1 });
+  assert.deepStrictEqual(F.st.favorites.radio[1], { band: "fmradio", frequency: 101900, id: 2 });   // in its slot, same id
+  assert.strictEqual(target(r.now[0]), FAV); assert.strictEqual(F.M.top(), FAV);
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(favList(F).favList.arr_fav.map(function (f) { return f.name; }), ["Harbor FM", "Valley Classics", "Night Owl"]);
+  // a station that another slot holds, or no radio source, replaces nothing
+  F.st.fmradio.freq = 88100; F.M.show(FAV); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Radio", favId: 2, position: 1 });
+  var keep = JSON.stringify(F.st);
+  nofr(sendTo(F.M, "favorites", "SelectEditReplace", { favId: 2, position: 1 }), "stored in slot 1"); assert.strictEqual(JSON.stringify(F.st), keep);
+  F.st.system.activeSource = "USB_A"; keep = JSON.stringify(F.st);
+  nofr(sendTo(F.M, "favorites", "SelectEditReplace", { favId: 2, position: 1 }), "no radio source"); assert.strictEqual(JSON.stringify(F.st), keep);
+})();
+console.log("favorites_radio_replace_keeps_the_slot");
+
+// the communication tab: enabled by the phone status, rows, the details of a contact, a number dials
+(function () {
+  var F = fresh(), r;
+  assert.deepStrictEqual(pl(F.M.connect().now, "PhoneStatus"), { phoneStatus: "Connected", phoneDeviceID: 1 });
+  assert.deepStrictEqual(commList(F), [{ id: 1, name: "Rowan Pike", type: 0, image: "" }, { id: 2, name: "Marlow Fenn", type: 1, image: "" }]);
+  // the tab bar switches tabs in place
+  assert.strictEqual(target(ev(F.M, "system", "SelectFavoritesComm").now[0]), COMM);
+  assert.strictEqual(target(sendTo(F.M, "favorites", "SelectFavoritesTab", { favoritesTab: "Radio" }).now[0]), FAV);
+  assert.strictEqual(target(sendTo(F.M, "favorites", "SelectFavoritesTab", { favoritesTab: "Communication" }).now[0]), COMM);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), "system/HomeScreen");   // replaced, not stacked
+  // a contact opens its details; the numbers and the address are the contact's
+  F.M.show(COMM);
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Communication", favId: 1, position: 0, selection: "Contact" });
+  assert.strictEqual(target(r.now[0]), "favorites/FavoritesContactDetails"); assert.deepStrictEqual(r.now[0].params.payload, { favoriteId: 1 });
+  var d = detailOf(F, 1).params;
+  assert.strictEqual(d.return_displayName, "Rowan Pike");
+  assert.deepStrictEqual(d.favCommNum.arr_favComm, [{ number: "555-0142", category: 1002 }, { number: "555-0155", category: 10000 }]);
+  assert.strictEqual(d.favCommAddr, undefined);
+  F.st.favorites.comm.push({ id: 3, kind: "contact", contactId: 3, name: "Tessa Quill" });
+  assert.deepStrictEqual(detailOf(F, 3).params.favCommAddr, { street: "12 Quay Lane", city: "Harbor Point", region: "Coastshire", country: "Examplia", zipCode: "00000" });
+  assert.strictEqual(detailOf(F, 2).msgType, "methodErrorResponse");   // a number favorite has no details
+  assert.strictEqual(detailOf(F, 99).msgType, "methodErrorResponse");
+  // a number of the details screen dials; the address goes to navigation
+  r = sendTo(F.M, "favorites", "SelectDetailsNumber", { contactId: 0, phoneNumber: "555-0155", displayName: "Rowan Pike", numberType: "Office_Phone" });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0155");
+  F.M.show("favorites/FavoritesContactDetails");
+  assert.strictEqual(target(sendTo(F.M, "favorites", "SelectDetailsAddress", { contactId: 0, displayName: "Tessa Quill", streetAddress: { addressLine1: "12 Quay Lane" } }).now[0]), "emnavi/Active");
+  nofr(sendTo(F.M, "favorites", "SelectDetailsNumber", {}), "no number");
+  // a number row dials at once
+  F.M.show(COMM); F.st.phone.call = null; sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Communication", favId: 2, position: 1 });
+  assert.strictEqual(F.M.top(), "phone/ActiveCall"); assert.strictEqual(F.st.phone.call.number, "555-0108");
+  // the add screen of the tab and its long press edit screen
+  F = fresh(); F.M.show(COMM);
+  assert.strictEqual(target(ev(F.M, "favorites", "SelectAddEditFavorite").now[0]), "favorites/AddEditFavoritesComm");
+  F.M.show(COMM);
+  r = sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Communication", favId: 2, position: 1 });
+  assert.strictEqual(target(r.now[0]), "favorites/EditFavoritesComm"); assert.deepStrictEqual(r.now[0].params.payload, { favId: 2, position: 1 });
+})();
+console.log("favorites_comm_tab_rows_and_contact_details");
+
+// the communication tab: move and delete work the same way as on the radio tab
+(function () {
+  var F = fresh(), r;
+  F.st.favorites.comm.push({ id: 3, kind: "number", number: "555-0166", name: "Wren Ashby" });
+  F.M.show(COMM); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Communication", favId: 1, position: 0 });
+  r = sendTo(F.M, "favorites", "SelectEditMove", { favId: 1, position: 0 });
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Communication", favId: 1, currentPosition: 0 });
+  nofr(sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Radio", favId: 1, oldPosition: 0, newPosition: 1 }), "the other tab");
+  r = sendTo(F.M, "favorites", "MoveFavorite", { favoritesTab: "Communication", favId: 1, oldPosition: 0, newPosition: 2 });
+  assert.deepStrictEqual(commNames(F), ["Marlow Fenn", "Wren Ashby", "Rowan Pike"]); assert.strictEqual(target(r.now[0]), COMM);
+  assert.deepStrictEqual(radioIds(F), [1, 2, 3]);   // the radio list is not touched
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(commNames(F), ["Marlow Fenn", "Wren Ashby", "Rowan Pike"]);
+  // delete, through the add screen pick list this time
+  F.M.show(COMM); ev(F.M, "favorites", "SelectAddEditFavorite");
+  assert.deepStrictEqual(ev(F.M, "favorites", "SelectMove").now[0].params.payload, { favoritesTab: "Communication" }); ev(F.M, "common", "Global.GoBack");
+  r = ev(F.M, "favorites", "SelectDelete");
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Communication" });
+  r = sendTo(F.M, "favorites", "SelectFavoriteList", { favoritesTab: "Communication", favId: 3, position: 1 });
+  assert.deepStrictEqual(r.now[0].params.payload, { favoritesTab: "Communication", favId: 3 });
+  ev(F.M, "favorites", "SelectDelete");
+  assert.deepStrictEqual(commNames(F), ["Marlow Fenn", "Rowan Pike"]); assert.strictEqual(F.M.top(), COMM);
+  assert.deepStrictEqual(radioIds(F), [1, 2, 3]);
+  F.M.show("system/HomeScreen"); assert.deepStrictEqual(commNames(F), ["Marlow Fenn", "Rowan Pike"]);
+  // delete from the edit screen
+  F.M.show(COMM); sendTo(F.M, "favorites", "SelectFavoriteListLong", { favoritesTab: "Communication", favId: 1, position: 1 });
+  sendTo(F.M, "favorites", "SelectEditDelete", { favId: 1, position: 1 }); ev(F.M, "favorites", "SelectDelete");
+  assert.deepStrictEqual(commNames(F), ["Marlow Fenn"]);
+})();
+console.log("favorites_comm_move_and_delete");
+
+// adding to the communication tab from the phone and contacts long presses
+(function () {
+  var F = fresh();
+  var keep = JSON.stringify(F.st.favorites.radio);
+  // the recent calls long press: a number, with the name of its contact
+  F.M.show("phone/RecentCalls");
+  nofr(sendTo(F.M, "phone", "SelectFavoritesNumber", { phoneNumber: "555-0123", contactId: 3, name: "Tessa Quill" }), "stays on the screen");
+  assert.strictEqual(F.M.top(), "phone/RecentCalls");
+  assert.deepStrictEqual(F.st.favorites.comm[2], { kind: "number", number: "555-0123", name: "Tessa Quill", id: 3 });
+  sendTo(F.M, "phone", "SelectFavoritesNumber", { phoneNumber: "555-0177", contactId: null, name: null });   // a number without a contact: shown as the number
+  assert.deepStrictEqual(commNames(F), ["Rowan Pike", "Marlow Fenn", "Tessa Quill", "555-0177"]); assert.strictEqual(commList(F)[3].type, 1);
+  sendTo(F.M, "phone", "SelectFavoritesNumber", { phoneNumber: "5550177", contactId: null, name: null });   // already stored, however it is written
+  sendTo(F.M, "phone", "SelectFavoritesNumber", { phoneNumber: "555-0123" });
+  assert.strictEqual(F.st.favorites.comm.length, 4);
+  [undefined, {}, { phoneNumber: "" }, { phoneNumber: 5 }, { phoneNumber: "abc" }, { phoneNumber: null, contactId: 1 }].forEach(function (p) { nofr(sendTo(F.M, "phone", "SelectFavoritesNumber", p), JSON.stringify(p)); });
+  assert.strictEqual(F.st.favorites.comm.length, 4);
+  // the contacts details long press on a number
+  nofr(sendTo(F.M, "contacts", "SelectFavoritesNumber", { phoneNumber: "555-0166" }), "contacts number");
+  assert.deepStrictEqual(F.st.favorites.comm[4], { kind: "number", number: "555-0166", name: "Wren Ashby", id: 5 });
+  // a contact, from the list long press, and the current contact from the details screen
+  sendTo(F.M, "contacts", "SelectFavoritesContact", { contactInfo: { contactId: 4, contactName: "Wren Ashby" } });
+  assert.deepStrictEqual(F.st.favorites.comm[5], { kind: "contact", contactId: 4, name: "Wren Ashby", id: 6 });
+  nofr(sendTo(F.M, "contacts", "SelectFavoritesContact", { contactInfo: { contactId: 4, contactName: "Wren Ashby" } }), "already stored");
+  [undefined, {}, { contactInfo: {} }, { contactInfo: { contactId: 99 } }, { contactInfo: { contactId: "1" } }].forEach(function (p) { nofr(sendTo(F.M, "contacts", "SelectFavoritesContact", p), JSON.stringify(p)); });
+  nofr(ev(F.M, "contacts", "SelectFavoritesCurrentContact"), "no contact open"); assert.strictEqual(F.st.favorites.comm.length, 6);
+  sendTo(F.M, "contacts", "BrowseContactName", { contactDetails: { contactName: "Marlow Fenn", id: 1 } });
+  nofr(ev(F.M, "contacts", "SelectFavoritesCurrentContact"), "current contact");
+  assert.deepStrictEqual(F.st.favorites.comm[6], { kind: "contact", contactId: 1, name: "Marlow Fenn", id: 7 });
+  // they show in the tab, after leaving and re-reading; a full list refuses another
+  F.M.show("system/HomeScreen");
+  assert.deepStrictEqual(commNames(F), ["Rowan Pike", "Marlow Fenn", "Tessa Quill", "555-0177", "Wren Ashby", "Wren Ashby", "Marlow Fenn"]);
+  assert.deepStrictEqual(commList(F).map(function (f) { return f.type; }), [0, 1, 1, 1, 1, 0, 0]);
+  F.st.favorites.max = 7; sendTo(F.M, "contacts", "SelectFavoritesContact", { contactInfo: { contactId: 2, contactName: "Rowan Pike" } });
+  sendTo(F.M, "phone", "SelectFavoritesNumber", { phoneNumber: "555-0100" }); assert.strictEqual(F.st.favorites.comm.length, 7);
+  // an address has no row in the tab; it changes no list
+  F.st.favorites.max = 8; var all = JSON.stringify(F.st.favorites);
+  nofr(sendTo(F.M, "contacts", "SelectFavoritesAddress", { streetAddress: { addressLine1: "12 Quay Lane", addressLine2: "", city: "Harbor Point", stateProvince: "Coastshire", country: "Examplia", code: "00000" } }), "address");
+  assert.strictEqual(JSON.stringify(F.st.favorites), all);
+  assert.strictEqual(JSON.stringify(F.st.favorites.radio), keep);
+})();
+console.log("favorites_comm_adds_from_phone_and_contacts");
+
+// contacts: import all and import single move invented contacts into the list; cancel leaves
+(function () {
+  var F = fresh(), r;
+  function names() { return mc(F, "pb", "GetContacts", { deviceId: 1, limit: 50, offset: 0, ctoType: "ThumbnailImage", sort: "OrderId", filter: "All" }).contacts.map(function (c) { return c.displayName; }); }
+  ev(F.M, "contacts", "ImportContacts");
+  assert.strictEqual(names().length, 4);
+  r = ev(F.M, "contacts", "ImportSingle");
+  assert.deepStrictEqual(pl(r.now, "ImportedContactsStatus"), { importedContactsDetails: { importedEntries: 1, totalEntries: 1, importStatus: "Done" } });
+  assert.deepStrictEqual(names(), ["Bryn Calloway", "Marlow Fenn", "Rowan Pike", "Tessa Quill", "Wren Ashby"]);
+  assert.strictEqual(F.M.top(), "contacts/EditContacts");   // no progress screen is left up
+  assert.strictEqual(mc(F, "pb", "GetContactDetails", { deviceId: 1, contactId: 5, ctoType: "ThumbnailImage", region: "" }).numbers[0].number, "555-0171");
+  r = ev(F.M, "contacts", "ImportAll");
+  assert.deepStrictEqual(pl(r.now, "ImportedContactsStatus"), { importedContactsDetails: { importedEntries: 2, totalEntries: 2, importStatus: "Done" } });
+  assert.strictEqual(names().length, 7); assert.deepStrictEqual(F.st.contacts.importable, []);
+  F.M.show("system/HomeScreen"); assert.strictEqual(names().length, 7);   // second read
+  // an imported contact can be called and added to the favorites
+  sendTo(F.M, "contacts", "SelectFavoritesContact", { contactInfo: { contactId: 6, contactName: "Isolde Marsh" } });
+  assert.strictEqual(F.st.favorites.comm[2].name, "Isolde Marsh");
+  // nothing left to import: nothing happens, and no empty status goes out
+  ev(F.M, "contacts", "ImportContacts"); nofr(ev(F.M, "contacts", "ImportAll"), "all imported"); nofr(ev(F.M, "contacts", "ImportSingle"), "all imported");
+  // cancel backs out and imports nothing
+  var G = fresh(); ev(G.M, "contacts", "ImportContacts");
+  assert.strictEqual(target(ev(G.M, "contacts", "ImportCancel").now[0]), "system/HomeScreen"); assert.strictEqual(G.st.contacts.contacts.length, 4); assert.strictEqual(G.st.contacts.importable.length, 3);
+  // speech and the address: speech shows nothing, the address opens the navigation stand-in
+  G.M.show("contacts/ContactDetails"); var keep = JSON.stringify(G.st);
+  nofr(ev(G.M, "contacts", "SelectReadContactName"), "speech"); assert.strictEqual(JSON.stringify(G.st), keep); assert.strictEqual(G.M.top(), "contacts/ContactDetails");
+  r = sendTo(G.M, "contacts", "ShowSelectedAddress", { streetAddress: { addressLine1: "12 Quay Lane", addressLine2: "", city: "Harbor Point", stateProvince: "Coastshire", country: "Examplia", code: "00000" } });
+  assert.strictEqual(target(r.now[0]), "emnavi/Active"); assert.strictEqual(G.M.top(), "emnavi/Active");
+  assert.strictEqual(target(ev(G.M, "common", "Global.GoBack").now[0]), "contacts/ContactDetails");
+})();
+console.log("contacts_import_moves_contacts_cancel_backs_out");
 
 console.log("ok");
