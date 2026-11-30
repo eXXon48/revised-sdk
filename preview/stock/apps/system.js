@@ -21,6 +21,10 @@
 //            returns to the list without it and the Communication menu shows the lower counter. An id that is not a message is ignored.
 // Not emulated: the retry dialog (NotificationListRetry), which only a failed list request opens, and the missed call row
 // (SelectMissedCall), which the msg service never lists.
+// Display off. The Display tab rows SelectDisplayOff and SelectDisplayClock (syssettings) open system/DisplayOff, the stock off screen of the
+// system app. Pick: the stock app also has a clock-less variant that no row names, so both rows open the same screen. The stock off screen
+// sends DisplayOffGUIActivity on a touch or key anywhere, and the handler below leaves it with Back. Only on that screen: the event does
+// nothing anywhere else. The simulator takes a click on the page as the touch. IdleStandby and WaitForEnding (no exit) are never shown.
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
@@ -66,7 +70,8 @@ var events = {
   SelectBTAudio: select("BTAudio"),
   SelectAuxIn: select("AuxIn"),
   SelectCD: select("CD"),
-  SelectDAB: select("DAB")
+  SelectDAB: select("DAB"),
+  DisplayOffGUIActivity: function (s, p, top) { return top === "system/DisplayOff" ? { go: "back" } : {}; }
 };
 
 // the Applications list and the Vehicle Status Monitor sub-list (it holds the engine oil level item) draw from the same messages

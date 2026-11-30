@@ -3850,4 +3850,144 @@ console.log("contacts_import_moves_contacts_cancel_backs_out");
 })();
 console.log("phone_end_last_call_leaves_every_call_screen");
 
+// Display off (B17), the lone SCBS row (A14) and the HUD tab (B18). Every flow goes through events: the route table and the handlers, never jump().
+(function () {
+  var F, r;
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(uia, id, p) { return sendTo(F.M, uia, id, p); }
+  function back() { return lastCtx(ev(F.M, "common", "Global.GoBack")); }
+  function tab(name) { return ev(F.M, "common", "Global.IntentSettingsTab", { payload: { settingsTab: name } }); }
+  function hudTab() { F = fresh(); ev(F.M, "system", "SelectSettings"); r = tab("HUD"); assert.strictEqual(F.M.top(), "vehsettings/HUDTab"); return r; }
+  function hud(fr, id) { return plu(fr, "vehsettings", id); }
+
+  // display off: both rows open the off screen; a page click (DisplayOffGUIActivity) leaves it; the event does nothing anywhere else
+  ["SelectDisplayOff", "SelectDisplayClock"].forEach(function (row) {
+    F = fresh(); ev(F.M, "system", "SelectSettings");
+    assert.strictEqual(F.M.top(), "syssettings/DisplayTab");
+    r = click("syssettings", row);
+    assert.strictEqual(lastCtx(r), "system/DisplayOff", row); assert.strictEqual(F.M.top(), "system/DisplayOff");
+    r = click("system", "DisplayOffGUIActivity");
+    assert.strictEqual(lastCtx(r), "syssettings/DisplayTab", row + " leaves"); assert.strictEqual(F.M.top(), "syssettings/DisplayTab");
+    // a second read: the tab is drawn again and the stack holds only Home, so Back from the tab goes Home
+    assert.ok(plu(r.later, "syssettings", "Brightness"), row + " tab redrawn");
+    assert.strictEqual(back(), HOME);
+    // Back leaves the off screen too, and the event is inert once the screen is gone
+    F = fresh(); ev(F.M, "system", "SelectSettings"); click("syssettings", row);
+    assert.strictEqual(back(), "syssettings/DisplayTab");
+    nofr(click("system", "DisplayOffGUIActivity"), "inert on the tab"); assert.strictEqual(F.M.top(), "syssettings/DisplayTab");
+  });
+  F = fresh(); nofr(click("system", "DisplayOffGUIActivity"), "inert on Home"); assert.strictEqual(F.M.top(), HOME);
+  console.log("display_off_opens_and_a_click_leaves");
+
+  // A14: the lone SCBS row answers with the cached value and keeps its route; the value survives
+  F = fresh(); ev(F.M, "system", "SelectSettings"); tab("Safety");
+  assert.strictEqual(F.M.top(), "vehsettings/SafetyTab");
+  F.st.vehsettings.GetSBS_SCBS_J36IPM = { evData: "SCBS_Off" };
+  r = click("vehsettings", "SetSCBS_J36IPM");
+  assert.strictEqual(hud(r.now, "GetSBS_SCBS_J36IPM").evData, "SCBS_Off");
+  assert.strictEqual(lastCtx(r), "vehsettings/SBS_SCBS_J36IPM");
+  assert.strictEqual(F.st.vehsettings.GetSBS_SCBS_J36IPM.evData, "SCBS_Off");
+  assert.strictEqual(back(), "vehsettings/SafetyTab");
+  r = click("vehsettings", "SetSCBS_J36IPM");   // second read after leaving
+  assert.strictEqual(hud(r.now, "GetSBS_SCBS_J36IPM").evData, "SCBS_Off");
+  console.log("scbs_j36ipm_row_echoes_value_and_opens_screen");
+
+  // B18: the tab, its msgs, a switch, a step, the brightness modes
+  r = hudTab();
+  ["HUDHeight", "HUDDisplay", "HUDBrightness", "HUDNavigation", "HUDBrightnessControl", "HUDCalibration", "GetHUDRotation", "GetHUDStreet", "GetHUDNavigation"]
+    .forEach(function (id) { assert.ok(hud(r.later, id), id + " sent with the tab"); });
+  assert.strictEqual(hud(r.later, "HUDBrightnessControl").evData, 2);
+  var pre = ev(real(), "system", "SelectSettings").now;   // the gates go out with the Settings select
+  assert.strictEqual(hud(pre, "Hud_ControlAllowed").evData, 1); assert.strictEqual(hud(pre, "NAVIEquipped").evData, "On");
+  ["HUDHeight", "GetHUDNavigation"].forEach(function (id) { assert.ok(hud(pre, id), id + " preloaded"); });
+  // switch
+  r = click("vehsettings", "SetHudOpenClose", { evData: 2 });
+  assert.strictEqual(hud(r.now, "HUDDisplay").evData, 2); assert.strictEqual(F.st.vehsettings.HUDDisplay.evData, 2); assert.strictEqual(F.M.top(), "vehsettings/HUDTab");
+  nofr(click("vehsettings", "SetHudOpenClose", { evData: 3 }), "bad switch value"); assert.strictEqual(F.st.vehsettings.HUDDisplay.evData, 2);
+  // step settings, with their ranges
+  [["SetHudHeight", "HUDHeight", -13, 13], ["SetHudCalibration", "HUDCalibration", -2, 2], ["SetHudBrightness", "HUDBrightness", -20, 20]].forEach(function (c) {
+    r = click("vehsettings", c[0], { evData: c[2] }); assert.strictEqual(hud(r.now, c[1]).evData, c[2], c[0]);
+    r = click("vehsettings", c[0], { evData: c[3] }); assert.strictEqual(hud(r.now, c[1]).evData, c[3], c[0]);
+    nofr(click("vehsettings", c[0], { evData: c[3] + 1 }), c[0] + " above range"); nofr(click("vehsettings", c[0], { evData: 1.5 }), c[0] + " fraction");
+    assert.strictEqual(F.st.vehsettings[c[1]].evData, c[3], c[0] + " kept");
+  });
+  r = click("vehsettings", "SetHudBrightnessControl", { evData: 1 }); assert.strictEqual(hud(r.now, "HUDBrightnessControl").evData, 1);
+  nofr(click("vehsettings", "SetHudBrightnessControl", { evData: 0 }), "bad control");
+  r = click("vehsettings", "SetHudNavigation", { evData: 2 }); assert.strictEqual(hud(r.now, "HUDNavigation").evData, 2);
+  // the second read: leave the tab and come back, every value is where it was left
+  tab("Display");
+  r = tab("HUD");
+  assert.deepStrictEqual([hud(r.later, "HUDDisplay").evData, hud(r.later, "HUDHeight").evData, hud(r.later, "HUDCalibration").evData, hud(r.later, "HUDBrightness").evData,
+    hud(r.later, "HUDBrightnessControl").evData, hud(r.later, "HUDNavigation").evData], [2, 13, 2, 20, 1, 2]);
+  // the Settings select and a reconnect carry the values too
+  assert.strictEqual(hud(ev(F.M, "system", "SelectSettings").now, "HUDHeight").evData, 13);
+  assert.strictEqual(hud(F.M.connect().now, "HUDHeight").evData, 13);
+  console.log("hud_tab_switches_and_steps_stick");
+
+  // sub-screens, tick lists and their Back stack
+  hudTab();
+  r = click("vehsettings", "SelectDisplayInformation"); assert.strictEqual(lastCtx(r), "vehsettings/HUDDisplayInformation");
+  assert.ok(hud(r.later, "HUDNavigation") && hud(r.later, "GetHUDStreet"));
+  r = click("vehsettings", "SelectHUDStreet"); assert.strictEqual(lastCtx(r), "vehsettings/HUDStreetInformation");
+  assert.strictEqual(hud(r.later, "GetHUDStreet").evData, "Street_Always");
+  r = click("vehsettings", "SetHUDStreet", { evData: "Street_Off" });
+  assert.strictEqual(hud(r.now, "GetHUDStreet").evData, "Street_Off"); assert.strictEqual(F.M.top(), "vehsettings/HUDStreetInformation");   // the list stays
+  nofr(click("vehsettings", "SetHUDStreet", { evData: "Street_Never" }), "bad street");
+  assert.strictEqual(back(), "vehsettings/HUDDisplayInformation");
+  assert.strictEqual(hud(ev(F.M, "common", "Global.GoBack").later, "GetHUDStreet").evData, "Street_Off");   // the tab shows the pick
+  assert.strictEqual(F.M.top(), "vehsettings/HUDTab");
+  r = click("vehsettings", "SelectHUDNavigationScreen"); assert.strictEqual(lastCtx(r), "vehsettings/HUDNavigation");
+  assert.strictEqual(hud(r.later, "GetHUDNavigation").evData, "Navigation_LaneGuidance");
+  r = click("vehsettings", "SelectHUDNavigation", { evData: "Navigation_Streetname" });
+  assert.strictEqual(hud(r.now, "GetHUDNavigation").evData, "Navigation_Streetname"); assert.strictEqual(F.M.top(), "vehsettings/HUDNavigation");
+  nofr(click("vehsettings", "SelectHUDNavigation", { evData: "Navigation_Nothing" }), "bad navigation");
+  assert.strictEqual(back(), "vehsettings/HUDTab");
+  assert.strictEqual(F.st.vehsettings.GetHUDNavigation.evData, "Navigation_Streetname");
+  assert.strictEqual(back(), HOME);
+  hudTab(); r = click("vehsettings", "SetHUDRotation", { evData: "Level_minus_3" }); assert.strictEqual(hud(r.now, "GetHUDRotation").evData, "Level_minus_3");
+  nofr(click("vehsettings", "SetHUDRotation", { evData: "Level_plus_4" }), "bad rotation");
+  // the J78 and J36 variants answer with the msgs (no route reaches them, so the screen is shown directly)
+  ["HUDTabJ78", "HUDTabJ36"].forEach(function (c) { assert.strictEqual(hud(F.M.show("vehsettings/" + c).later, "GetHUDRotation").evData, "Level_minus_3", c); });
+  hudTab();
+  r = click("vehsettings", "SelectDisplayInformationJ36"); assert.strictEqual(lastCtx(r), "vehsettings/HUDDisplayInformationJ36");
+  assert.strictEqual(back(), "vehsettings/HUDTab");
+  console.log("hud_sub_screens_and_tick_lists");
+
+  // reset: the dialog opens; No leaves everything; Yes puts the defaults back, returns to the tab and the stack below it is intact
+  hudTab();
+  click("vehsettings", "SetHudHeight", { evData: 7 }); click("vehsettings", "SetHudOpenClose", { evData: 2 });
+  r = click("vehsettings", "GoHUDReset"); assert.strictEqual(lastCtx(r), "vehsettings/HUDReset");
+  var keep = JSON.stringify(F.st);
+  assert.strictEqual(lastCtx(click("common", "Global.No")), "vehsettings/HUDTab"); assert.strictEqual(JSON.stringify(F.st), keep);
+  click("vehsettings", "GoHUDReset");
+  r = click("common", "Global.Yes");
+  assert.strictEqual(lastCtx(r), "vehsettings/HUDTab"); assert.strictEqual(F.M.top(), "vehsettings/HUDTab");
+  var expect = { HUDHeight: 0, HUDBrightness: 0, HUDCalibration: 0, HUDDisplay: 1, HUDNavigation: 1, HUDBrightnessControl: 1,
+    GetHUDRotation: "Level_Default", GetHUDStreet: "Street_On_Demand", GetHUDNavigation: "Navigation_Maneuver" };
+  Object.keys(expect).forEach(function (id) {
+    assert.strictEqual(F.st.vehsettings[id].evData, expect[id], id + " in the state");
+    assert.strictEqual(hud(r.now.concat(r.later), id).evData, expect[id], id + " sent");
+  });
+  assert.strictEqual(F.st.vehsettings.NAVIEquipped.evData, "On");   // a gate is not a setting
+  // a second read after leaving and coming back, and the stack: the dialog is gone from it
+  tab("Display");
+  assert.strictEqual(hud(tab("HUD").later, "HUDHeight").evData, 0);
+  assert.strictEqual(back(), HOME);
+  // the display information reset puts back only its own three values
+  hudTab(); click("vehsettings", "SetHudHeight", { evData: 7 }); click("vehsettings", "SelectDisplayInformation");
+  r = click("vehsettings", "SelectDisplayReset"); assert.strictEqual(lastCtx(r), "vehsettings/HUDDisplayInfoReset");
+  assert.strictEqual(lastCtx(click("common", "Global.No")), "vehsettings/HUDDisplayInformation");
+  assert.strictEqual(F.st.vehsettings.GetHUDStreet.evData, "Street_Always");
+  click("vehsettings", "SelectDisplayReset");
+  r = click("common", "Global.Yes");
+  assert.strictEqual(lastCtx(r), "vehsettings/HUDDisplayInformation"); assert.strictEqual(F.M.top(), "vehsettings/HUDDisplayInformation");
+  assert.strictEqual(F.st.vehsettings.GetHUDStreet.evData, "Street_On_Demand"); assert.strictEqual(F.st.vehsettings.GetHUDNavigation.evData, "Navigation_Maneuver");
+  assert.strictEqual(F.st.vehsettings.HUDHeight.evData, 7);
+  assert.strictEqual(back(), "vehsettings/HUDTab"); assert.strictEqual(back(), HOME);
+  // Yes on a screen that is not a reset dialog still only goes Back
+  hudTab(); click("vehsettings", "SetHudHeight", { evData: 7 }); click("vehsettings", "SelectDisplayInformation");
+  assert.strictEqual(lastCtx(click("common", "Global.Yes")), "vehsettings/HUDTab"); assert.strictEqual(F.st.vehsettings.HUDHeight.evData, 7);
+  console.log("hud_reset_dialogs_reset_and_leave_a_clean_stack");
+})();
+
 console.log("ok");
