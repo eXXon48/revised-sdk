@@ -112,7 +112,6 @@
   { "on": "auxin/SelectSource", "go": "system/Entertainment" },
   { "on": "dab/SelectSource", "go": "system/Entertainment" },
   { "on": "btaudio/SelectSettings", "go": "audiosettings/SoundTab" },
-  { "on": "cd/SelectSettings", "go": "audiosettings/SoundTab" },
   { "on": "cd/GoSettings", "go": "audiosettings/SoundTab" },
   { "on": "auxin/SelectSettings", "go": "audiosettings/SoundTab" },
   { "on": "dab/SelectSettings", "go": "audiosettings/SoundTab" },

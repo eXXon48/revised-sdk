@@ -25,7 +25,7 @@
 // common Global.Yes (routes.json), so the device is never removed and the state does not change.
 // Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), AddNewDevice, PrecheckSelectDevice (Connect), and every
 // other dialog (NoteOnUseData, StartUSBCP, ConnectingDevice, ErrorCondition, the Wi-Fi and Bluetooth notices, the terminate dialogs).
-// These screens are not reached from any control, so their buttons are not mapped: only ConfirmRemove is reached.
+// No control opens these screens: only ConfirmRemove is reached.
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "carplay", params: { payload: payload } }; }
 function str(v) { return typeof v === "string" && v.length > 0; }

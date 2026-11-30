@@ -15,14 +15,14 @@
 //   dbapi    pb/OpenCallHistoryDb, pb/GetCallHistory, pb/CloseCallHistoryDb
 //            GetCallHistory params { deviceId, limit, offset, category: "LastAll" | "Missed" | "Dialled", sort }
 //            reply { eCode, count, totalCount, offset, callHistories: [{ id, displayName, number, category, timestamp }] }
-// state.phone: deviceId, calls (newest first), number (the dial pad digits), call (null or { callId, number, type, mute }), recentTab.
+// state.phone: deviceId, calls (newest first), number (the dial pad digits), call (null or { callId, number, type, mute, audio: "Vehicle" | "Handset" }), recentTab.
 // The pb contact calls (GetContactByMatchedNumber and the others) belong to the contacts module.
 //
 // Deep flows stop at their first screen. A call goes to ActiveCall in "Connecting" and no further: it never connects, rings,
 // times out or ends by itself. These controls are inert: SelectAddCall, SelectDtmfShow, SelectDtmfHide, SelectKeypadDigit.
 // Control panel buttons left unmapped: SelectComMenu (the target screen is chosen by the native MMUI; no stock GUI source names it),
-// SelectMergeCall and SelectSwitchCall (they exist only on the two-call layouts ActiveCall1, ActiveCall2 and ActiveCallMerged, which
-// are not shown because this module holds one call).
+// SelectMergeCall (it exists only on the two-call layouts ActiveCall1, ActiveCall2 and ActiveCallMerged, which are not shown because
+// this module holds one call) and SelectSwitchCall (present but disabled on the one-call ActiveCall layout).
 // Not emulated: incoming calls, call waiting, conference, disambiguation and confirmation screens, DTMF screens, the redial
 // lookup of the last dialled number, and CHAutoStatus. Without a state change the Missed and All tabs show the same fixed history.
 //

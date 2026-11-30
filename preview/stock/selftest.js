@@ -13,6 +13,10 @@ var rules = [
 function mk() { var M = model.create({}, rules, {}); M.show(HOME); return M; }
 function ev(M, uia, id, params) { return M.event({ msgType: "event", uiaId: uia, eventId: id, params: params }); }
 function target(f) { return f.uiaId + "/" + f.ctxtId; }
+// frames by app: pl() further down returns the first match of any app
+function plu(frames, uia, id) { var f = frames.filter(function (x) { return x.uiaId === uia && x.msgId === id; })[0]; return f && f.params.payload; }
+function cpf(frames, id) { return frames.filter(function (f) { return f.uiaId === "carplay" && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
+function ef(frames, uia, id) { return frames.filter(function (f) { return f.uiaId === uia && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
 var tab = { payload: { settingsTab: "Clock" } };
 
 var M = mk(), r = ev(M, "system", "SelectApplications");
@@ -1040,7 +1044,6 @@ console.log("favorites_bad_input_keeps_state");
 function mc(F, api, method, params) { return F.M.dbapi({ api: api, methodName: method, params: params }); }
 function sdk(F, method, params) { return F.M.appsdk({ serviceName: "msg", methodName: method, reqId: 1, params: params }); }
 // both messaging apps send a NotificationPayload on connect: pick by app
-function plu(frames, uia, id) { var f = frames.filter(function (x) { return x.uiaId === uia && x.msgId === id; })[0]; return f && f.params.payload; }
 function nofr(r, what) { assert.strictEqual(r.now.length, 0, what); }
 
 // the Communication menu: items are enabled and shown, counters and the call item follow the state
@@ -1117,11 +1120,11 @@ console.log("phone_connect_history_and_tab");
   assert.strictEqual(F.st.phone.number, "");
   assert.deepStrictEqual(pl(r.now, "StatusPhoneCall"), { phoneCallStatus: "Connecting" });
   var info = { activeCallInfoMsg: { type: "Connecting", callId: 1, cmuorphone: "Vehicle", mute: "off", phoneNumber: "5550142", isActive: true } };
-  assert.deepStrictEqual(pl(F.M.show("phone/ActiveCall").later, "ActiveCallInfo"), info);
+  assert.deepStrictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo"), info);
   // mute flips and wraps back
-  assert.strictEqual(pl(ev(F.M, "phone", "SelectMuteCall").now, "ActiveCallInfo").activeCallInfoMsg.mute, "on");
+  assert.strictEqual(plu(ev(F.M, "phone", "SelectMuteCall").now, "phone", "ActiveCallInfo").activeCallInfoMsg.mute, "on");
   assert.strictEqual(F.st.phone.call.mute, "on");
-  assert.strictEqual(pl(ev(F.M, "phone", "SelectMuteCall").now, "ActiveCallInfo").activeCallInfoMsg.mute, "off");
+  assert.strictEqual(plu(ev(F.M, "phone", "SelectMuteCall").now, "phone", "ActiveCallInfo").activeCallInfoMsg.mute, "off");
   // a second call is refused while one is on the screen
   var keep = JSON.stringify(F.st.phone);
   nofr(sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" }), "second call");
@@ -1398,7 +1401,6 @@ console.log("email_connect_accounts_and_detail");
 console.log("email_bad_input_keeps_state");
 
 // ---- wave D: projection (carplay, androidauto) ----
-function cpf(frames, id) { return frames.filter(function (f) { return f.uiaId === "carplay" && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
 function cpFresh() { var F = fresh(); ev(F.M, "system", "SelectCarPlay"); return F; }
 var CP_DEV = [
   { clientId: 1, friendlyName: "Pocket Phone", connectMode: 1, serialId: "SN-PH-0001", btMacAddress: "00:00:5E:00:53:21", isPaired: true },
@@ -1470,7 +1472,6 @@ console.log("androidauto_entry_and_device_name");
 
 // ---- wave E: vehicle and info ----
 // pl() above returns the first matching msgId of any app: wave E reads a payload by app and id
-function ef(frames, uia, id) { return frames.filter(function (f) { return f.uiaId === uia && f.msgId === id; }).map(function (f) { return f.params.payload; }); }
 function eNone(frames, uia) { assert.strictEqual(frames.filter(function (f) { return f.uiaId === uia; }).length, 0, uia); }
 function kept(F, what, fn) { var keep = JSON.stringify(F.st), top = F.M.top(); fn(); assert.strictEqual(JSON.stringify(F.st), keep, what + " changed state"); assert.strictEqual(F.M.top(), top, what + " moved the screen"); }
 function rejects(F, uia, id, list) {
@@ -1860,9 +1861,12 @@ console.log("about_rows_open");
   // switching off is the one confirmation whose button changes state: the module already writes these settings
   [["SetSchedMaintOnOff", { schedMaint: "Off" }, "scheduled", "SchedMaintSetting", { schedmaintsetting: "Off" }, "ScheduledMaintenanceDetail", "SelectScheduledMaintenance"],
    ["SetTireRotationOnOff", { tireRotation: "Off" }, "tire", "TireRotationSetting", { tirerotationsetting: "Off" }, "TireRotationDetail", "SelectTireRotation"],
-   ["SetOilChange", { oilChange: "Off" }, "oil", "OilMaintSetting", { oilmaintsetting: "Off" }, "OilChangeDetail", "SelectOilChange"]].forEach(function (e) {
+   ["SetOilChange", { oilChange: "Off" }, "oil", "OilMaintSetting", { oilmaintsetting: "Off" }, "SettingInterval", "SelectOilChange"]].forEach(function (e) {
     var F = smFresh(), r;
-    ev(F.M, "schedmaint", e[6]); sendTo(F.M, "schedmaint", e[0], e[1]);
+    ev(F.M, "schedmaint", e[6]);
+    // stock puts the oil radios on the interval list, so the oil case opens it first
+    if (e[2] === "oil") sendTo(F.M, "schedmaint", "SelectSettingInterval", { settingValue: "Setting" });
+    sendTo(F.M, "schedmaint", e[0], e[1]);
     assert.strictEqual(F.M.top(), "schedmaint/ConfirmOff");
     r = ev(F.M, "common", "Global.GoBack");   // Back leaves the setting alone
     assert.strictEqual(F.M.top(), "schedmaint/" + e[5]); assert.notStrictEqual(F.st.schedmaint[e[2]].setting, "Off");
@@ -1890,6 +1894,9 @@ console.log("about_rows_open");
     assert.strictEqual(F.st.vdt.transfer.driveChart, true);
     assert.deepStrictEqual(ef(r.now, "vdt", "HVD_Setting"), [{ VDT_Setting_Type: "HVD_DriveChartDataMD", is_HVDOnOff: true }]);
     assert.strictEqual(F.M.top(), "vdt/PhoneTransferSettings");
+    // the shared route writes nothing unless its dialog is open
+    F = vTransfer(); F.st.vdt.transfer.driveChart = false;
+    nofr(ev(F.M, "vdt", "TurnSettingON"), "TurnSettingON outside its dialog"); assert.strictEqual(F.st.vdt.transfer.driveChart, false);
   })();
 })();
 console.log("dialogs_are_dismissible");
@@ -1917,11 +1924,11 @@ console.log("dialogs_are_dismissible");
 })();
 (function () {
   var F = fresh();
-  function route(F) { return pl(ev(F.M, "phone", "SelectCMUAudio").now, "ActiveCallInfo"); }
+  function route(F) { return plu(ev(F.M, "phone", "SelectCMUAudio").now, "phone", "ActiveCallInfo"); }
   nofr(ev(F.M, "phone", "SelectCMUAudio"), "audio route without a call");
   sendTo(F.M, "phone", "CallRecent", { phoneNumber: "555-0142" });
   assert.strictEqual(route(F).activeCallInfoMsg.cmuorphone, "Handset");
-  assert.strictEqual(pl(F.M.show("phone/ActiveCall").later, "ActiveCallInfo").activeCallInfoMsg.cmuorphone, "Handset");
+  assert.strictEqual(plu(F.M.show("phone/ActiveCall").later, "phone", "ActiveCallInfo").activeCallInfoMsg.cmuorphone, "Handset");
   assert.strictEqual(route(F).activeCallInfoMsg.cmuorphone, "Vehicle");
 })();
 assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectSetClock").now[0]), "syssettings/SetClock");

@@ -44,9 +44,9 @@ function loadApps(dir) {
   });
   var common = { events: {} };
   Object.keys(byEvent).forEach(function (ev) {
-    common.events[ev] = function (s, p) {
+    common.events[ev] = function (s, p, top) {
       var h = byEvent[ev][s.system.activeSource];
-      return h ? h(s, p) : {};
+      return h ? h(s, p, top) : {};
     };
   });
   merge(apps, "common", common, "transport");

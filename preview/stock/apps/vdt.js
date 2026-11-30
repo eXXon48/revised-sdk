@@ -58,7 +58,8 @@ module.exports = {
     SelectClearLogData: function (s, p) {
       return p && p.deleteRequest === DELETE && row(s.vdt, p.driverID_logNumber) ? { go: "vdt/ConfirmClearDriveChartData" } : {};
     },
-    TurnSettingON: function (s) {
+    TurnSettingON: function (s, p, top) {
+      if (top !== "vdt/ConfirmONPhoneDataTransfer") return {};
       s.vdt.transfer.driveChart = true;
       return { frames: [hvd("HVD_DriveChartDataMD", true)], go: "back" };
     },
