@@ -20,6 +20,8 @@
 // their default region). Every button of the stock FM and AM tables is mapped except:
 //   SelectiTunesTagging   starts disabled and only a TaggingStates message enables it; none is sent, so it cannot be pressed
 //   SelectStationList     is in the EU and Japan tables only
+//   SelectTrafficAlert, SelectFMSettings   are in the EU table only
+//   SelectChangeGenre     is on the GenreSeek screen, which is not emulated
 // The FM HDChannels screen opens with its single HD Radio switch; the switch sends SelectHDRadioOn/Off, which have no
 // handler, and the HD station rows need HDTunerStatusInfo, which is not sent. The AutoMemory screen's "Genre Seek" row
 // sends SelectGenreSeek, which the stock app answers with the GenreSeek screen; that screen is not emulated.
