@@ -19,13 +19,20 @@
 //   events   SelectFolder, SelectTrack   payload { folder | track, index, attribute }   list row; index is the FolderItem index
 //   events   SelectSource, SelectSettings                             control panel buttons (routes.json)
 //   events   Global.Play, Resume, Pause, Next, Previous, MenuUp (uiaId common)   transport block below, BTAudio source only
+//   events   Global.Rewind, FastForward, PreviousHoldStop, NextHoldStop (uiaId common)   the hold of prev and next: it starts with Rewind or FastForward and ends with the stop of the same button
 // state.btaudio.tracks is the track list; folders and rootTracks index into it; path is the open folder (null at the root).
 //
 // Variants. The GUI picks one now playing screen by the phone profile: NowPlayingAVRCP14 (full controls and
 // browsing, shown), NowPlayingAVRCP13, NowPlayingAVRCP10 and NowPlayingA2DP (fewer controls, not shown).
 // Not emulated: the Disconnect, DeviceUnsupported, MobileDeviceError, SongUnsupported, BrowsingUnsupported and
-// ReconnectingBtDevice screens. The hold of prev and next (Global.Rewind, Global.FastForward) is left unmapped: it needs a playback
-// clock, and the simulator has none. The scrubber has no handler.
+// ReconnectingBtDevice screens.
+//
+// Playback position. state.btaudio.elapsed is the position in milliseconds (the unit of ElapsedTime and trackDuration). It starts at 0 with
+// every track and is changed only by the user: the end of a hold of prev or next moves it by one seek step (clock.js says why there is one).
+// Rewind and FastForward only note the direction; PreviousHoldStop and NextHoldStop apply it when they match, and a stop of the other
+// button changes nothing. Pause, resume and the folder screens leave the position alone. The scrubber has no handler.
+
+var clock = require("../clock");
 
 var NEXT = {
   shuffle: { Off: "Group", Group: "All", All: "Off" },
@@ -59,7 +66,7 @@ function track(b) {
   return [
     msg("ObjectInfo", { songDetails: { titleInfo: t.titleInfo, trackDuration: t.trackDuration } }),
     msg("PlayerState", { playerState: b.state }),
-    msg("ElapsedTime", { time: 0 })
+    msg("ElapsedTime", { time: b.elapsed || 0 })
   ];
 }
 
@@ -71,6 +78,12 @@ function toggle(key, msgId, field) {
     var p = {}; p[field] = b[key];
     return { frames: [msg(msgId, p)] };
   };
+}
+
+// a track starts: it begins at 0 and a hold of the buttons that was under way is forgotten
+function start(b, i, state) {
+  b.playing = i; b.state = state; b.elapsed = 0;
+  delete b.seek;
 }
 
 // the connection facts and the controls the phone supports
@@ -113,7 +126,7 @@ var btaudio = {
     SelectTrack: function (s, p) {
       var r = whole(p.index) && rows(s.btaudio)[p.index - 1];
       if (!r || r.type !== "File") return {};
-      s.btaudio.playing = r.track; s.btaudio.state = "PLAYING";
+      start(s.btaudio, r.track, "PLAYING");
       return { go: "btaudio/NowPlayingAVRCP14" };
     }
   },
@@ -130,9 +143,27 @@ function setState(state) {
 function skip(n) {
   return transport(function (b) {
     if (!b.tracks.length) return {};
-    b.playing = (b.playing + n + b.tracks.length) % b.tracks.length;
-    b.state = "PLAYING";
+    start(b, (b.playing + n + b.tracks.length) % b.tracks.length, "PLAYING");
     return { frames: track(b) };
+  });
+}
+
+// the hold of prev or next: it starts a seek in one direction and ends it
+function holdStart(dir) {
+  return transport(function (b) {
+    if (!b.tracks[b.playing]) return {};
+    b.seek = dir;
+    return {};
+  });
+}
+
+function holdStop(dir) {
+  return transport(function (b) {
+    var t = b.tracks[b.playing];
+    if (!t || b.seek !== dir) return {};
+    delete b.seek;
+    b.elapsed = clock.move(b.elapsed || 0, t.trackDuration, dir, 1000);
+    return { frames: [msg("ElapsedTime", { time: b.elapsed })] };
   });
 }
 
@@ -141,6 +172,8 @@ module.exports = {
   transport: { BTAudio: {
     "Global.Play": setState("PLAYING"), "Global.Resume": setState("PLAYING"), "Global.Pause": setState("PAUSED"),
     "Global.Next": skip(1), "Global.Previous": skip(-1),
+    "Global.Rewind": holdStart(-1), "Global.FastForward": holdStart(1),
+    "Global.PreviousHoldStop": holdStop(-1), "Global.NextHoldStop": holdStop(1),
     "Global.MenuUp": transport(function (b) {
       if (b.path === null) return {};
       b.path = null;

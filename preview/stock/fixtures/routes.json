@@ -25,8 +25,6 @@
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Sound" }, "go": "audiosettings/SoundTab", "replace": true },
   { "on": "common/Global.IntentSettingsTab", "payload": { "settingsTab": "Vehicle" }, "go": "vehsettings/VehicleSettingsTab", "replace": true },
   { "on": "common/Global.IntentSettingsTab", "go": null },
-  { "on": "usbaudio/BrowseSongs", "go": "usbaudio/Songs" },
-  { "on": "usbaudio/SongList", "go": "usbaudio/Songs" },
   { "on": "usbaudio/SelectRootFolder", "go": "usbaudio/USBAudio" },
   { "on": "usbaudio/SelectSourceMenu", "go": "system/Entertainment" },
   { "on": "usbaudio/SelectSettings", "go": "audiosettings/SoundTab" },

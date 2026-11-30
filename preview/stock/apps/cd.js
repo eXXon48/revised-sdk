@@ -7,7 +7,7 @@
 //   cd  ShuffleSetting     payload { shuffleSetting: "ShuffleOff" | "ShuffleFolder" | "ShuffleDisk" }
 //   cd  CurrentMetaData    payload.status.trackMetadata { songName, artistName, albumName, folderName, discName }
 //   cd  CurrentTrackPlayStatus   payload.status { length, elapsed (each { hours, minutes, seconds }), currentTrackNumber }
-//   cd  OperationStatus    payload { status: "Playing" | "Paused" }
+//   cd  OperationStatus    payload.status { operationStatus: "Playing" | "Paused" | "Scanning" | "Rewind" | "FastForward" }
 //   cd  UserSelection      payload.content { Selection_Name, FolderIsRoot, DiscIsCDDA }   list title; the list loads after it
 //   cd  Go_Back_CD_Event   no payload; the open list asks for its rows again
 //   appsdk  cd/GetFolderContents_Req   request params { index, itemsCount }
@@ -20,21 +20,27 @@
 //   events  SelectRepeatData      payload { repeatDataSetting }
 //   events  SelectShuffleData     payload { shuffleDataSetting }
 //   events  GoSettings, SelectSource       control panel buttons (routes.json)
+//   events  HandleStartScan, HandleStopScan   the scan button, selected and deselected
 //   events  Global.Play, Resume, Pause, Next, Previous, MenuUp (uiaId common)   transport block below, CD source only
+//   events  Global.Rewind, FastForward (uiaId common)   the hold of prev and next; Global.Resume ends the hold
 // item_Type 84 is a file and 70 a folder; an item_Index is the row position in the list that was requested.
 // state.cd.folders are the folder names and each track names its folder by index (null in the root).
 // state.cd.view tells which list the next GetFolderContents_Req reads.
 //
 // Variants. A disc is either a data disc (folders and files, shown) or an audio disc. The audio disc side
 // (TrackList of numbered tracks, SelectRepeatMusic, SelectShuffleMusic) is not shown.
-// Control panel buttons left unmapped: scan (HandleStartScan, HandleStopScan) and the hold of prev and next (Global.Rewind,
-// Global.FastForward). The stock app reads the OperationStatus payload two ways (status as the plain string "Playing" in one handler,
-// status.operationStatus in another), so the msg that shows scanning cannot be read from the sources. Rewind and fast-forward need a
-// playback clock, and the simulator has none: the elapsed time stays 0.
+// Playback position. state.cd.elapsed is the position in seconds. It starts at 0 with every track and is changed only by the user: the
+// hold of prev or next (Global.Rewind, Global.FastForward) moves it by one seek step at once, because the end of a CD hold is the
+// ordinary Global.Resume and carries no direction (clock.js says why there is one step). Pause, resume and the list screens leave it alone.
+// Scan. HandleStartScan sets state.cd.scanning and starts playing; the msg OperationStatus Scanning selects the scan button. The simulator
+// does not step through the tracks by itself, so the scan changes no position. Anything that sends another OperationStatus ends it: a
+// HandleStopScan, a pause or resume, a seek, and a new track.
 // Menu up (leftBtnStyle menuUp) is set on ContentList and on NowPlaying when it was opened from ContentList. It is answered only inside a
 // folder (up to the root list). At the root list and on NowPlaying it does nothing: the MMUI picks that destination and the stock GUI
 // sources do not say where it is.
 // Not emulated: the disc error and mechanical error screens, and the disc loading and eject states.
+
+var clock = require("../clock");
 
 var ITEM_FILE = 84, ITEM_FOLDER = 70;
 var REPEAT = ["RepeatOff", "RepeatTrack", "RepeatFolder"];
@@ -42,6 +48,8 @@ var SHUFFLE = ["ShuffleOff", "ShuffleFolder", "ShuffleDisk"];
 
 function msg(msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: "cd", params: { payload: payload } }; }
 function whole(v) { return typeof v === "number" && v % 1 === 0 && v >= 0; }
+function operation(name) { return msg("OperationStatus", { status: { operationStatus: name } }); }
+function operationOf(c) { return operation(c.scanning ? "Scanning" : c.state); }
 
 // the rows of the open list: all tracks in TrackList; folders then files at the root and the folder files below it in ContentList
 function rows(c) {
@@ -67,8 +75,8 @@ function track(c) {
   var t = c.tracks[c.playing];
   return [
     msg("CurrentMetaData", { status: { trackMetadata: { songName: t.songName, artistName: t.artistName, albumName: t.albumName, folderName: t.folderName, discName: c.discName } } }),
-    msg("CurrentTrackPlayStatus", { status: { length: hms(t.length), elapsed: hms(0), currentTrackNumber: c.playing + 1 } }),
-    msg("OperationStatus", { status: c.state })
+    msg("CurrentTrackPlayStatus", { status: { length: hms(t.length), elapsed: hms(c.elapsed || 0), currentTrackNumber: c.playing + 1 } }),
+    operationOf(c)
   ];
 }
 
@@ -111,6 +119,18 @@ var cd = {
       if (!whole(p.trackNumber) || p.trackNumber >= s.cd.tracks.length) return {};
       return play(s.cd, p.trackNumber);
     },
+    HandleStartScan: function (s) {
+      var c = s.cd;
+      if (!c.tracks[c.playing]) return {};
+      c.scanning = true; c.state = "Playing";
+      return { frames: [operationOf(c)] };
+    },
+    HandleStopScan: function (s) {
+      var c = s.cd;
+      if (!c.scanning) return {};
+      c.scanning = false;
+      return { frames: [operationOf(c)] };
+    },
     SelectRepeatData: setting(REPEAT, "repeat", "repeatDataSetting", "RepeatSetting"),
     SelectShuffleData: setting(SHUFFLE, "shuffle", "shuffleDataSetting", "ShuffleSetting")
   },
@@ -134,24 +154,39 @@ var cd = {
   }
 };
 
+// a track starts: it begins at 0 and a scan is over
+function start(c, i) {
+  c.playing = i; c.state = "Playing"; c.elapsed = 0; c.scanning = false;
+}
+
 // play the track at index i, shown on the now playing screen
 function play(c, i) {
-  c.playing = i; c.state = "Playing";
+  start(c, i);
   return { go: "cd/NowPlaying" };
 }
 
 // the transport buttons come from the common app; loader.js calls these only while CD is the active source
 function transport(fn) { return function (s) { return fn(s.cd); }; }
 function setState(state) {
-  return transport(function (c) { c.state = state; return { frames: [msg("OperationStatus", { status: state })] }; });
+  return transport(function (c) { c.state = state; c.scanning = false; return { frames: [operation(state)] }; });
 }
 // move by n tracks, wrapping past either end of the disc
 function skip(n) {
   return transport(function (c) {
     if (!c.tracks.length) return {};
-    c.playing = (c.playing + n + c.tracks.length) % c.tracks.length;
-    c.state = "Playing";
+    start(c, (c.playing + n + c.tracks.length) % c.tracks.length);
     return { frames: track(c) };
+  });
+}
+
+// the hold of prev or next moves the position by one step and shows the direction until the hold ends
+function seek(dir, name) {
+  return transport(function (c) {
+    var t = c.tracks[c.playing];
+    if (!t) return {};
+    c.scanning = false;
+    c.elapsed = clock.move(c.elapsed || 0, t.length, dir, 1);
+    return { frames: [operation(name), msg("CurrentTrackPlayStatus", { status: { length: hms(t.length), elapsed: hms(c.elapsed), currentTrackNumber: c.playing + 1 } })] };
   });
 }
 
@@ -160,6 +195,7 @@ module.exports = {
   transport: { CD: {
     "Global.Play": setState("Playing"), "Global.Resume": setState("Playing"), "Global.Pause": setState("Paused"),
     "Global.Next": skip(1), "Global.Previous": skip(-1),
+    "Global.Rewind": seek(-1, "Rewind"), "Global.FastForward": seek(1, "FastForward"),
     // the back button of a folder list goes up one folder and the list asks for its rows again
     "Global.MenuUp": transport(function (c) {
       if (c.view !== "content" || c.path === null) return {};

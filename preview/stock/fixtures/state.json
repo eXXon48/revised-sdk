@@ -27,18 +27,29 @@
   "usbaudio": {
     "deviceId": 1, "name": "USB A", "playing": 0, "state": "Playing",
     "tracks": [
-      { "title": "Morning Static", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 201 },
-      { "title": "Low Tide Radio", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 187 },
-      { "title": "Glass Avenue", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 224 },
-      { "title": "Slow Lanterns", "artist": "Lena Hart", "album": "Paper Harbor", "duration": 243 },
-      { "title": "Northbound", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 212 },
-      { "title": "Gravel and Rain", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 198 },
-      { "title": "Seventh Mile", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 256 },
-      { "title": "Dashboard Light", "artist": "The Quiet Engines", "album": "Long Road Home", "duration": 175 },
-      { "title": "Cold Coffee Sunrise", "artist": "Mara Voss", "album": "City Weather", "duration": 190 },
-      { "title": "Underpass", "artist": "Mara Voss", "album": "City Weather", "duration": 231 },
-      { "title": "Signal Fade", "artist": "Mara Voss", "album": "City Weather", "duration": 207 },
-      { "title": "Last Exit", "artist": "Mara Voss", "album": "City Weather", "duration": 268 }
+      { "title": "Morning Static", "artist": "Lena Hart", "album": "Paper Harbor", "genre": "Indie Folk", "duration": 201, "folder": 3 },
+      { "title": "Low Tide Radio", "artist": "Lena Hart", "album": "Paper Harbor", "genre": "Indie Folk", "duration": 187, "folder": 3 },
+      { "title": "Glass Avenue", "artist": "Lena Hart", "album": "Night Shift", "genre": "Indie Folk", "duration": 224, "folder": 4 },
+      { "title": "Slow Lanterns", "artist": "Lena Hart", "album": "Night Shift", "genre": "Indie Folk", "duration": 243, "folder": 4 },
+      { "title": "Northbound", "artist": "The Quiet Engines", "album": "Long Road Home", "genre": "Road Rock", "duration": 212, "folder": 5 },
+      { "title": "Gravel and Rain", "artist": "The Quiet Engines", "album": "Long Road Home", "genre": "Road Rock", "duration": 198, "folder": 5 },
+      { "title": "Seventh Mile", "artist": "The Quiet Engines", "album": "Long Road Home", "genre": "Road Rock", "duration": 256, "folder": 5 },
+      { "title": "Dashboard Light", "artist": "The Quiet Engines", "album": "Long Road Home", "genre": "Road Rock", "duration": 175, "folder": 5 },
+      { "title": "Cold Coffee Sunrise", "artist": "Mara Voss", "album": "City Weather", "genre": "Indie Folk", "duration": 190, "folder": 6 },
+      { "title": "Underpass", "artist": "Mara Voss", "album": "City Weather", "genre": "Indie Folk", "duration": 231, "folder": 6 },
+      { "title": "Signal Fade", "artist": "Mara Voss", "album": "City Weather", "genre": "Indie Folk", "duration": 207, "folder": 6 },
+      { "title": "Last Exit", "artist": "Mara Voss", "album": "City Weather", "genre": "Road Rock", "duration": 268, "folder": 6 }
+    ],
+    "playlists": [
+      { "name": "Morning Drive.m3u", "tracks": [0, 4, 8, 5] },
+      { "name": "Rainy Evening.m3u", "tracks": [3, 9, 6] }
+    ],
+    "folders": [
+      { "id": 2, "name": "Albums", "parent": 1 },
+      { "id": 3, "name": "Paper Harbor", "parent": 2 },
+      { "id": 4, "name": "Night Shift", "parent": 2 },
+      { "id": 5, "name": "Long Road Home", "parent": 2 },
+      { "id": 6, "name": "City Weather", "parent": 2 }
     ]
   }, "syssettings": {
     "DayNightMode": {"dayNightSetting":"Auto"},

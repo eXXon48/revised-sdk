@@ -827,7 +827,7 @@ function cdList(F, index, count) {
   assert.deepStrictEqual(fids(r), ["CurrentMetaData", "CurrentTrackPlayStatus", "OperationStatus"]);
   assert.deepStrictEqual(pl(r, "CurrentMetaData").status.trackMetadata, { songName: "Harbor Lights", artistName: "Mira Vale", albumName: "Tidewater", folderName: "Tidewater", discName: "Summer Mix" });
   assert.deepStrictEqual(pl(r, "CurrentTrackPlayStatus").status, { length: { hours: 0, minutes: 3, seconds: 23 }, elapsed: { hours: 0, minutes: 0, seconds: 0 }, currentTrackNumber: 1 });   // the name the stock page reads; it shows 0 without it
-  assert.strictEqual(pl(r, "OperationStatus").status, "Playing");
+  assert.deepStrictEqual(pl(r, "OperationStatus").status, { operationStatus: "Playing" });   // the object the stock page reads
   var c = F.M.connect().now;   // cached by the GUI whatever screen shows
   assert.strictEqual(pl(c, "DiscType").type, "DataCD"); assert.strictEqual(pl(c, "TotalTrackNumber").number, 5);
   assert.strictEqual(pl(c, "RepeatSetting").repeatSetting, "RepeatOff"); assert.strictEqual(pl(c, "ShuffleSetting").shuffleSetting, "ShuffleOff");
@@ -846,8 +846,8 @@ console.log("cd_first_context_and_connect_replay");
   assert.strictEqual(F.st.cd.repeat, "RepeatFolder");
   assert.strictEqual(pl(F.M.connect().now, "RepeatSetting").repeatSetting, "RepeatFolder");
   // transport: Next and Previous wrap; Pause and Resume echo the operation status
-  assert.strictEqual(pl(ev(F.M, "common", "Global.Pause").now, "OperationStatus").status, "Paused");
-  assert.strictEqual(pl(ev(F.M, "common", "Global.Resume").now, "OperationStatus").status, "Playing");
+  assert.deepStrictEqual(pl(ev(F.M, "common", "Global.Pause").now, "OperationStatus").status, { operationStatus: "Paused" });
+  assert.deepStrictEqual(pl(ev(F.M, "common", "Global.Resume").now, "OperationStatus").status, { operationStatus: "Playing" });
   assert.strictEqual(pl(ev(F.M, "common", "Global.Previous").now, "CurrentMetaData").status.trackMetadata.songName, "Interlude");
   assert.strictEqual(F.st.cd.playing, 4);
   assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "CurrentMetaData").status.trackMetadata.songName, "Harbor Lights");
@@ -2497,5 +2497,480 @@ console.log("dab_station_list");
   X.st.system.activeSource = "DAB"; X.M.show("fmradio/NowPlaying"); keep = JSON.stringify(X.st); add(X); assert.strictEqual(JSON.stringify(X.st), keep);
 })();
 console.log("radio_add_to_favorites");
+
+// usb audio: the browse screens, built from the one library. Every route here goes through the events of the stock GUI.
+var INV = 2147483647;
+function flt(cat, a, b, c) {
+  return { filterEnum: cat, idLevel1: a === undefined ? INV : a, idLevel2: b === undefined ? INV : b, idLevel3: c === undefined ? INV : c };
+}
+// the rows the GUI gets for a filter
+function lst(U, f, offset, count) {
+  var r = U.M.appsdk({ serviceName: "usbms", methodName: "BrowseContext", reqId: 1,
+    params: { browseContext: { filterList: { filter: [f] }, offset: offset || 0, count: count === undefined ? 50 : count } } }).params.browseContextReply;
+  return { total: r.totalCount, names: r.itemList.map(function (i) { return i.itemName; }), ids: r.itemList.map(function (i) { return i.itemId; }), types: r.itemList.map(function (i) { return i.itemType; }) };
+}
+function ctxtOf(r) { return r.now.filter(function (f) { return f.msgType === "ctxtChg"; })[0]; }
+function screenPayload(r) { return ctxtOf(r).params.payload; }
+// one press on the open screen: the event, the screen it opens, the path and the picks it shows
+function press(U, id, payload, screen, path) {
+  var r = sendTo(U.M, "usbaudio", id, payload), c = ctxtOf(r);
+  assert.ok(c, id + " opened nothing");
+  assert.strictEqual(target(c), "usbaudio/" + screen, id);
+  assert.strictEqual(c.params.payload.path, path, id);
+  assert.strictEqual(U.M.top(), "usbaudio/" + screen);
+  return c.params.payload;
+}
+function same(U, id, payload) {   // the press is refused: no frame, no change of state, the screen stays
+  var keep = JSON.stringify(U.s), top = U.M.top(), r = sendTo(U.M, "usbaudio", id, payload);
+  assert.strictEqual(r.now.length, 0, id + " " + JSON.stringify(payload));
+  assert.strictEqual(JSON.stringify(U.s), keep, id + " " + JSON.stringify(payload));
+  assert.strictEqual(U.M.top(), top);
+}
+
+(function () {
+  // the five entry screens, each with the rows of the library
+  var U = usb(), p;
+  p = screenPayload(ev(U.M, "usbaudio", "BrowsePlaylists"));
+  assert.deepStrictEqual(p, { path: "AllPlaylists" });
+  assert.deepStrictEqual(lst(U, flt(5)).names, ["Morning Drive.m3u", "Rainy Evening.m3u"]);
+  p = screenPayload(ev(U.M, "usbaudio", "BrowseArtists"));
+  assert.deepStrictEqual(p, { path: "AllArtists" });
+  assert.deepStrictEqual(lst(U, flt(8)).names, ["Lena Hart", "Mara Voss", "The Quiet Engines"]);
+  assert.strictEqual(U.M.top(), "usbaudio/Artists");
+  p = screenPayload(ev(U.M, "usbaudio", "BrowseAlbums"));
+  assert.deepStrictEqual(p, { path: "AllAlbums" });
+  assert.deepStrictEqual(lst(U, flt(0)).names, ["City Weather", "Long Road Home", "Night Shift", "Paper Harbor"]);
+  p = screenPayload(ev(U.M, "usbaudio", "BrowseGenres"));
+  assert.deepStrictEqual(p, { path: "AllGenres" });
+  assert.deepStrictEqual(lst(U, flt(14)).names, ["Indie Folk", "Road Rock"]);
+  p = screenPayload(ev(U.M, "usbaudio", "BrowseFolders"));
+  assert.deepStrictEqual(p, { path: "FolderSongs", folderId: 1, folderName: "/" });
+  assert.deepStrictEqual(lst(U, flt(4, 1)), { total: 1, names: ["Albums"], ids: [2], types: [1] });
+  assert.strictEqual(U.M.top(), "usbaudio/Folders");
+  // the rows come in pages like the song list does
+  assert.deepStrictEqual(lst(U, flt(6), 10, 5).names, ["Signal Fade", "Last Exit"]);
+  assert.strictEqual(lst(U, flt(6), 10, 5).total, 12);
+  assert.deepStrictEqual(lst(U, flt(14), 1, 1).names, ["Road Rock"]);
+  // a filter that names nothing lists nothing
+  assert.strictEqual(lst(U, flt(17, 9)).total, 0); assert.strictEqual(lst(U, flt(99)).total, 0); assert.strictEqual(lst(U, flt(4, 77)).total, 0);
+  assert.strictEqual(lst(U, flt(22, 5)).total, 0); assert.strictEqual(lst(U, flt(3)).total, 0);   // an album filter without the album id
+})();
+console.log("usb_browse_entry_screens");
+
+(function () {
+  // genre, then artist: one album goes straight to its songs, several go to the album list; only the songs of the genre are listed
+  var U = usb(), p;
+  ev(U.M, "usbaudio", "BrowseGenres");
+  p = press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  assert.deepStrictEqual(p.metadata, { genreName: "Indie Folk", genreId: 0 });
+  assert.deepStrictEqual(lst(U, flt(17, 0)).names, ["Lena Hart", "Mara Voss"]);   // the Quiet Engines are Road Rock
+  p = press(U, "BrowseArtistAlbum", { artistName: "Mara Voss", artistId: 1, albumName: "City Weather", albumId: 0 }, "Songs", "Genre_Artist_OneAlbumSongs");
+  assert.deepStrictEqual(p.metadata, { genreName: "Indie Folk", genreId: 0, artistName: "Mara Voss", artistId: 1, albumName: "City Weather", albumId: 0 });
+  assert.deepStrictEqual(lst(U, flt(19, 0, 1, 0)).names, ["Cold Coffee Sunrise", "Underpass", "Signal Fade"]);   // Last Exit is Road Rock
+  // up to the artists and the other artist: two albums, so the album list
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/Artists");
+  p = press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "Genre_ArtistAlbums");
+  assert.deepStrictEqual(p.metadata, { genreName: "Indie Folk", genreId: 0, artistName: "Lena Hart", artistId: 0 });
+  assert.deepStrictEqual(lst(U, flt(18, 0, 0)).names, ["Night Shift", "Paper Harbor"]);
+  p = press(U, "BrowseAlbumArtist", { albumName: "Paper Harbor", albumId: 3 }, "Songs", "Genre_Artist_AlbumSongs");
+  assert.deepStrictEqual(p.metadata, { genreName: "Indie Folk", genreId: 0, artistName: "Lena Hart", artistId: 0, albumName: "Paper Harbor", albumId: 3 });
+  assert.deepStrictEqual(lst(U, flt(19, 0, 0, 3)).names, ["Morning Static", "Low Tide Radio"]);
+  // the deepest level plays, and next and previous stay inside the list that the song was played from
+  var r = sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(19, 0, 0, 3), objectId: 1 });
+  assert.strictEqual(U.s.usbaudio.playing, 1); assert.strictEqual(U.M.top(), "usbaudio/NowPlaying");
+  assert.deepStrictEqual(msgOf(r.now, "NowPlayingData").params.payload.filters, flt(19, 0, 0, 3));
+  assert.strictEqual(msgOf(r.now, "ObjectInfo").params.payload.trackIdOffSetInList, 1);
+  assert.strictEqual(msgOf(ev(U.M, "common", "Global.Next").now, "ObjectInfo").params.payload.title, "Morning Static");
+  assert.strictEqual(U.s.usbaudio.playing, 0);
+  ev(U.M, "common", "Global.Previous");
+  assert.strictEqual(U.s.usbaudio.playing, 1);
+  ev(U.M, "common", "Global.Next"); ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 1);   // two steps through a list of two
+  // all songs again after a song was played from the song list
+  sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(6), objectId: 5 });
+  ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 6);
+})();
+console.log("usb_browse_genre_artist_album_songs");
+
+(function () {
+  // a Road Rock artist has a single album in the genre; the other path through the genre leads to every album
+  var U = usb();
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseGenre", { genreName: "Road Rock", genreId: 1 }, "Artists", "GenreArtists");
+  assert.deepStrictEqual(lst(U, flt(17, 1)).names, ["Mara Voss", "The Quiet Engines"]);
+  press(U, "BrowseArtistAlbum", { artistName: "Mara Voss", artistId: 1, albumName: "City Weather", albumId: 0 }, "Songs", "Genre_Artist_OneAlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(19, 1, 1, 0)).names, ["Last Exit"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Albums", "Genre_AllAlbums");
+  assert.deepStrictEqual(lst(U, flt(15, 1)).names, ["City Weather", "Long Road Home"]);
+  press(U, "BrowseAlbumArtist", { albumName: "City Weather", albumId: 0 }, "Songs", "Genre_AllAlbums_AlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(16, 1, 0)).names, ["Last Exit"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "Genre_AllAlbums_AllSongs");
+  assert.deepStrictEqual(lst(U, flt(21, 1)).names, ["Northbound", "Gravel and Rain", "Seventh Mile", "Dashboard Light", "Last Exit"]);
+  // the all-artists row of the genre list, and the rows below it
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseAll", {}, "Artists", "GenresAllArtists");
+  assert.deepStrictEqual(lst(U, flt(8)).names, ["Lena Hart", "Mara Voss", "The Quiet Engines"]);
+  press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "GenresAllArtists_ArtistAlbums");
+  press(U, "BrowseAlbumArtist", { albumName: "Night Shift", albumId: 2 }, "Songs", "GenresAllArtists_Artist_AlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(10, 0, 2)).names, ["Glass Avenue", "Slow Lanterns"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "GenresAllArtists_Artist_AllSongs");
+  assert.deepStrictEqual(lst(U, flt(11, 0)).names, ["Morning Static", "Low Tide Radio", "Glass Avenue", "Slow Lanterns"]);
+  ev(U.M, "common", "Global.MenuUp"); ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseArtistAlbum", { artistName: "The Quiet Engines", artistId: 2, albumName: "Long Road Home", albumId: 1 }, "Songs", "GenresAllArtists_Artist_OneAlbumSongs");
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Albums", "GenresAllArtists_AllAlbums");
+  assert.strictEqual(lst(U, flt(0)).total, 4);
+  press(U, "BrowseAlbumArtist", { albumName: "Paper Harbor", albumId: 3 }, "Songs", "GenresAllArtists_AllAlbums_AlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(3, 3)).names, ["Morning Static", "Low Tide Radio"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "GenresAllArtists_AllAlbums_AllSongs");
+  assert.strictEqual(lst(U, flt(6)).total, 12);
+})();
+console.log("usb_browse_genre_other_paths");
+
+(function () {
+  // artists: the album count decides between the album list and the songs
+  var U = usb();
+  ev(U.M, "usbaudio", "BrowseArtists");
+  press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "ArtistAlbums");
+  assert.deepStrictEqual(lst(U, flt(9, 0)).names, ["Night Shift", "Paper Harbor"]);
+  press(U, "BrowseAlbumArtist", { albumName: "Night Shift", albumId: 2 }, "Songs", "Artist_AlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(10, 0, 2)).names, ["Glass Avenue", "Slow Lanterns"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "Artist_AllSongs");
+  assert.strictEqual(lst(U, flt(11, 0)).total, 4);
+  ev(U.M, "common", "Global.MenuUp"); ev(U.M, "common", "Global.MenuUp");
+  assert.strictEqual(U.M.top(), "usbaudio/Artists");
+  press(U, "BrowseArtistAlbum", { artistName: "The Quiet Engines", artistId: 2, albumName: "Long Road Home", albumId: 1 }, "Songs", "Artist_OneAlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(10, 2, 1)).names, ["Northbound", "Gravel and Rain", "Seventh Mile", "Dashboard Light"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Albums", "AllArtistsAllAlbums");
+  press(U, "BrowseAlbumArtist", { albumName: "City Weather", albumId: 0 }, "Songs", "ArtistsAllAlbums_AlbumSongs");
+  assert.deepStrictEqual(lst(U, flt(3, 0)).names, ["Cold Coffee Sunrise", "Underpass", "Signal Fade", "Last Exit"]);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "ArtistsAllAlbums_AllSongs");
+  assert.strictEqual(lst(U, flt(6)).total, 12);
+  // albums
+  ev(U.M, "usbaudio", "BrowseAlbums");
+  press(U, "BrowseAlbumArtist", { albumName: "Long Road Home", albumId: 1 }, "Songs", "AlbumSongs");
+  assert.strictEqual(lst(U, flt(3, 1)).total, 4);
+  ev(U.M, "common", "Global.MenuUp");
+  press(U, "BrowseAll", {}, "Songs", "AlbumsAllSongs");
+  assert.strictEqual(lst(U, flt(6)).total, 12);
+  // the deepest list of an album plays the song that was pressed, and the queue is that album
+  sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(3, 1), objectId: 3 });
+  assert.strictEqual(U.s.usbaudio.playing, 7);
+  ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 4);   // the four songs of the album
+})();
+console.log("usb_browse_artist_and_album_paths");
+
+(function () {
+  // a playlist keeps the order of its entries and names itself in the now playing data
+  var U = usb(), r, p;
+  ev(U.M, "usbaudio", "BrowsePlaylists");
+  p = press(U, "BrowsePlaylist", { playlistName: "Rainy Evening.m3u", playlistId: 1 }, "Songs", "PlaylistSongs");
+  assert.deepStrictEqual(p.metadata, { playlistName: "Rainy Evening.m3u", playlistId: 1 });
+  assert.deepStrictEqual(lst(U, flt(22, 1)).names, ["Slow Lanterns", "Underpass", "Seventh Mile"]);
+  assert.deepStrictEqual(lst(U, flt(22, 1)).ids, [3, 9, 6]);
+  r = sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(22, 1), objectId: 2 });
+  assert.strictEqual(U.s.usbaudio.playing, 6);
+  assert.strictEqual(msgOf(r.now, "NowPlayingData").params.payload.playListName, "Rainy Evening.m3u");
+  assert.strictEqual(msgOf(r.now, "NowPlayingData").params.payload.trackIdOffSetInList, 2);
+  ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 3);   // wraps inside the playlist
+  ev(U.M, "common", "Global.Previous");
+  assert.strictEqual(U.s.usbaudio.playing, 6);
+  // the other playlist
+  ev(U.M, "usbaudio", "BrowsePlaylists");
+  press(U, "BrowsePlaylist", { playlistName: "Morning Drive.m3u", playlistId: 0 }, "Songs", "PlaylistSongs");
+  assert.deepStrictEqual(lst(U, flt(22, 0)).ids, [0, 4, 8, 5]);
+})();
+console.log("usb_browse_playlists");
+
+(function () {
+  // folders: a folder row opens the folder, the files play, and the folder name comes from the device
+  var U = usb(), p, r;
+  ev(U.M, "usbaudio", "BrowseFolders");
+  p = press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  assert.deepStrictEqual(p, { path: "FolderSongs", folderId: 2, folderName: "Albums" });
+  assert.deepStrictEqual(lst(U, flt(4, 2)).names, ["Paper Harbor", "Night Shift", "Long Road Home", "City Weather"]);
+  assert.deepStrictEqual(lst(U, flt(4, 2)).types, [1, 1, 1, 1]);
+  p = press(U, "BrowseFolder", { folderId: 5, folderName: "Long Road Home" }, "Folders", "FolderSongs");
+  assert.strictEqual(p.folderId, 5);
+  assert.deepStrictEqual(lst(U, flt(4, 5)), { total: 4, names: ["Northbound", "Gravel and Rain", "Seventh Mile", "Dashboard Light"], ids: [4, 5, 6, 7], types: [2, 2, 2, 2] });
+  r = sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(4, 5), objectId: 2 });
+  assert.strictEqual(U.s.usbaudio.playing, 6);
+  assert.deepStrictEqual(msgOf(r.now, "NowPlayingData").params.payload.filters, flt(4, 5));
+  ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 7);
+  ev(U.M, "common", "Global.Next");
+  assert.strictEqual(U.s.usbaudio.playing, 4);   // the four files of the folder, not the twelve songs
+  // folder info: the name of a folder and of the one above it
+  function info(id) { return U.M.appsdk({ serviceName: "usbms", methodName: "GetBrowseFolderInfo", reqId: 3, params: { getBrowseFolderInfo: { itemId: id } } }).params.getBrowseFolderInfoReply; }
+  assert.deepStrictEqual(info(5), { result: 0, folderName: "Long Road Home", parentId: 2, parentName: "Albums" });
+  assert.deepStrictEqual(info(2), { result: 0, folderName: "Albums", parentId: 1, parentName: "/" });
+  assert.strictEqual(info(1).result, 0); assert.strictEqual(info(1).parentId, INV);
+  assert.strictEqual(info(77).result, 1);
+  assert.strictEqual(U.M.appsdk({ serviceName: "usbms", methodName: "GetBrowseFolderInfo", reqId: 3, params: {} }).params.getBrowseFolderInfoReply.result, 1);
+  // the all-songs row of a folder lists every file below it
+  U = usb(); ev(U.M, "usbaudio", "BrowseFolders");
+  press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  p = press(U, "BrowseAll", {}, "Folders", "FolderAllSongs");
+  assert.deepStrictEqual(p, { path: "FolderAllSongs", folderId: 2, folderName: "Albums" });
+  assert.strictEqual(lst(U, flt(7, 2)).total, 12);
+  assert.strictEqual(lst(U, flt(7, 5)).total, 4);
+  r = sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(7, 2), objectId: 11 });
+  assert.strictEqual(U.s.usbaudio.playing, 11);
+})();
+console.log("usb_browse_folders");
+
+(function () {
+  // menu up walks back through every level that was opened, then to the root menu and the source menu
+  var U = usb(), seen = [];
+  function up() { var r = ev(U.M, "common", "Global.MenuUp"); seen.push(target(ctxtOf(r)) + ":" + screenPayload(r).path); }
+  ev(U.M, "usbaudio", "BrowseGenres");
+  press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "Genre_ArtistAlbums");
+  press(U, "BrowseAlbumArtist", { albumName: "Paper Harbor", albumId: 3 }, "Songs", "Genre_Artist_AlbumSongs");
+  up(); up(); up();
+  assert.deepStrictEqual(seen, ["usbaudio/Albums:Genre_ArtistAlbums", "usbaudio/Artists:GenreArtists", "usbaudio/Genres:AllGenres"]);
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "system/Entertainment");
+})();
+console.log("usb_menu_up_walks_the_trail");
+
+(function () {
+  // menu up inside folders, and a screen that the GUI page opened directly
+  var U = usb(), r;
+  ev(U.M, "usbaudio", "BrowseFolders");
+  press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  press(U, "BrowseFolder", { folderId: 5, folderName: "Long Road Home" }, "Folders", "FolderSongs");
+  r = ev(U.M, "common", "Global.MenuUp");
+  assert.strictEqual(target(ctxtOf(r)), "usbaudio/Folders"); assert.strictEqual(screenPayload(r).folderId, 2);
+  r = ev(U.M, "common", "Global.MenuUp");
+  assert.strictEqual(screenPayload(r).folderId, 1);
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
+  // the main menu starts a fresh walk: the trail of the last visit is gone
+  ev(U.M, "usbaudio", "BrowseGenres");
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
+  // a list that was shown without the main menu opening it starts at its first view, and stale views are dropped
+  U = usb();
+  assert.strictEqual(U.M.show("usbaudio/Genres").now[0].params.payload.path, "AllGenres");
+  assert.strictEqual(U.M.show("usbaudio/Playlists").now[0].params.payload.path, "AllPlaylists");
+  assert.strictEqual(U.M.show("usbaudio/Albums").now[0].params.payload.path, "AllAlbums");
+  assert.deepStrictEqual(U.M.show("usbaudio/Folders").now[0].params.payload, { path: "FolderSongs", folderId: 1, folderName: "/" });
+  ev(U.M, "usbaudio", "BrowseGenres"); press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  assert.strictEqual(U.M.show("usbaudio/Songs").now[0].params.payload.path, "AllSongs");
+  assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
+})();
+console.log("usb_menu_up_through_folders_and_fresh_screens");
+
+(function () {
+  // presses that do not fit leave the screen and the state alone
+  var U = usb();
+  same(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 });   // the now playing screen has no list
+  ev(U.M, "usbaudio", "BrowseGenres");
+  same(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 1 });   // the name does not belong to the id
+  same(U, "BrowseGenre", { genreName: "Nothing", genreId: 7 });
+  same(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0.5 });
+  same(U, "BrowseGenre", { genreName: "Indie Folk", genreId: "0" });
+  same(U, "BrowseGenre", {});
+  same(U, "BrowsePlaylist", { playlistName: "Morning Drive.m3u", playlistId: 0 });   // a playlist is not a row of this list
+  same(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 });
+  same(U, "BrowseAlbumArtist", { albumName: "Paper Harbor", albumId: 3 });
+  same(U, "BrowseFolder", { folderId: 2, folderName: "Albums" });
+  press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
+  same(U, "BrowseArtistGUI", { artistName: "Mara Voss", artistId: 1 });   // one album: the GUI would send BrowseArtistAlbum
+  same(U, "BrowseArtistAlbum", { artistName: "Lena Hart", artistId: 0, albumName: "Paper Harbor", albumId: 3 });   // two albums
+  same(U, "BrowseArtistAlbum", { artistName: "Mara Voss", artistId: 1, albumName: "Night Shift", albumId: 2 });   // not her album
+  same(U, "BrowseArtistAlbum", { artistName: "The Quiet Engines", artistId: 2, albumName: "Long Road Home", albumId: 1 });   // not in this genre
+  same(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 1 });
+  same(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 });   // a genre is not a row of the artist list
+  // folders: only a folder row of the open folder opens
+  ev(U.M, "usbaudio", "BrowseFolders");
+  same(U, "BrowseFolder", { folderId: 3, folderName: "Paper Harbor" });   // below the root, but not directly
+  same(U, "BrowseFolder", { folderId: 77, folderName: "Nothing" });
+  same(U, "BrowseFolder", { folderId: 1, folderName: "/" });
+  press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  same(U, "BrowseFolder", { folderId: 2, folderName: "Albums" });   // not a row of itself
+  press(U, "BrowseFolder", { folderId: 5, folderName: "Long Road Home" }, "Folders", "FolderSongs");
+  same(U, "BrowseFolder", { folderId: 6, folderName: "City Weather" });   // a sibling
+  // a file press: an unknown filter, an id that names nothing, a row outside the list, a folder row, a bad index
+  var keep = JSON.stringify(U.s);
+  [{ filter: flt(99), objectId: 0 }, { filter: "all", objectId: 0 }, { filter: flt(21, 9), objectId: 0 }, { filter: flt(19, 0, 0, 3), objectId: 2 },
+   { filter: flt(4, 2), objectId: 0 }, { filter: flt(6), objectId: 0.5 }, { filter: flt(6), objectId: -1 }, { filter: flt(6), objectId: "1" },
+   { filter: flt(22, 4), objectId: 0 }, { filter: flt(4, 77), objectId: 0 }, { filter: flt(7, 5), objectId: 4 }].forEach(function (p) {
+    same(U, "PlaySongIndex", p);
+  });
+  assert.strictEqual(JSON.stringify(U.s), keep);
+  // a press on a list from before the screen changed to another list is refused too
+  U.M.show("usbaudio/Genres");
+  same(U, "BrowseFolder", { folderId: 5, folderName: "Long Road Home" });
+})();
+console.log("usb_browse_bad_input_keeps_state");
+
+// usb audio: hold of prev and next, and the progress bar
+function elapsed(U) { return U.s.usbaudio.elapsed || 0; }
+(function () {
+  var U = usb(), r, t0 = U.s.usbaudio.tracks[0].duration;
+  assert.strictEqual(t0, 201);
+  // the start of a hold changes nothing on its own
+  assert.strictEqual(ev(U.M, "common", "Global.NextHoldStart").now.length, 0); assert.strictEqual(elapsed(U), 0);
+  // its end moves the position one step forward and says so
+  r = ev(U.M, "common", "Global.NextHoldStop");
+  assert.strictEqual(elapsed(U), 10);
+  assert.deepStrictEqual(msgOf(r.now, "PlaybackStatus").params.payload, { deviceId: 1, trackDuration: 201, elapsedTime: 10 });
+  // a second stop without a start, and a stop of the other button, change nothing
+  assert.strictEqual(ev(U.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(elapsed(U), 10);
+  ev(U.M, "common", "Global.NextHoldStart");
+  assert.strictEqual(ev(U.M, "common", "Global.PreviousHoldStop").now.length, 0); assert.strictEqual(elapsed(U), 10);
+  ev(U.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsed(U), 20);   // the hold is still pending: its own stop applies it
+  // backwards, and the ends of the track hold the position
+  ev(U.M, "common", "Global.PreviousHoldStart"); r = ev(U.M, "common", "Global.PreviousHoldStop");
+  assert.strictEqual(elapsed(U), 10); assert.strictEqual(msgOf(r.now, "PlaybackStatus").params.payload.elapsedTime, 10);
+  ev(U.M, "common", "Global.PreviousHoldStart"); ev(U.M, "common", "Global.PreviousHoldStop");
+  ev(U.M, "common", "Global.PreviousHoldStart"); ev(U.M, "common", "Global.PreviousHoldStop");
+  assert.strictEqual(elapsed(U), 0);   // not below 0
+  var n; for (n = 0; n < 25; n++) { ev(U.M, "common", "Global.NextHoldStart"); r = ev(U.M, "common", "Global.NextHoldStop"); }
+  assert.strictEqual(elapsed(U), t0);   // not past the end
+  assert.strictEqual(msgOf(r.now, "PlaybackStatus").params.payload.elapsedTime, t0);
+  // pause and resume keep the position; a new track starts at 0 whichever way it starts
+  ev(U.M, "common", "Global.Pause"); ev(U.M, "common", "Global.Resume"); assert.strictEqual(elapsed(U), t0);
+  r = ev(U.M, "common", "Global.Next");
+  assert.strictEqual(elapsed(U), 0); assert.strictEqual(msgOf(r.now, "PlaybackStatus").params.payload.elapsedTime, 0);
+  ev(U.M, "common", "Global.NextHoldStart"); ev(U.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsed(U), 10);
+  ev(U.M, "common", "Global.Previous"); assert.strictEqual(elapsed(U), 0);
+  ev(U.M, "common", "Global.NextHoldStart"); ev(U.M, "common", "Global.NextHoldStop");
+  sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(6), objectId: 2 }); assert.strictEqual(elapsed(U), 0);
+  // a hold that was under way when the track changed does not carry over
+  ev(U.M, "common", "Global.NextHoldStart"); ev(U.M, "common", "Global.Next");
+  ev(U.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsed(U), 0);
+  ev(U.M, "common", "Global.PreviousHoldStart"); sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(6), objectId: 0 });
+  ev(U.M, "common", "Global.PreviousHoldStop"); assert.strictEqual(elapsed(U), 0);
+  ev(U.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsed(U), 0);
+  // the step is the same on a longer track and ends at its length
+  sendTo(U.M, "usbaudio", "PlaySongIndex", { filter: flt(6), objectId: 11 });
+  ev(U.M, "common", "Global.NextHoldStart"); ev(U.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsed(U), 10);
+  // the new position is what the screen shows the next time
+  assert.strictEqual(msgOf(U.M.show("usbaudio/NowPlaying").later, "PlaybackStatus").params.payload.elapsedTime, 10);
+  // the hold buttons answer only while USB is the source
+  var G = fresh(); ev(G.M, "common", "Global.NextHoldStart"); assert.strictEqual(ev(G.M, "common", "Global.NextHoldStop").now.length, 0);
+  assert.strictEqual(G.st.usbaudio.elapsed, undefined); assert.strictEqual(G.st.usbaudio.seek, undefined);
+  // an empty device has nothing to seek
+  var E = usb({ tracks: [] }); ev(E.M, "common", "Global.NextHoldStart");
+  assert.strictEqual(ev(E.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(E.s.usbaudio.seek, undefined);
+})();
+console.log("usb_hold_seeks_one_step");
+
+(function () {
+  var U = usb(), r;   // track 0 is 201 seconds
+  function jumpTo(percent) { return sendTo(U.M, "usbaudio", "PlaybackJumpToPosition", { percent: percent }); }
+  r = jumpTo(50);
+  assert.strictEqual(elapsed(U), 101);
+  assert.deepStrictEqual(msgOf(r.now, "PlaybackStatus").params.payload, { deviceId: 1, trackDuration: 201, elapsedTime: 101 });
+  jumpTo(0); assert.strictEqual(elapsed(U), 0);
+  jumpTo(100); assert.strictEqual(elapsed(U), 201);
+  jumpTo(25); assert.strictEqual(elapsed(U), 50);
+  // outside the track, not a whole number, not a number: nothing moves and nothing is sent
+  [-1, 101, 1000, 50.5, "50", null, NaN, Infinity, undefined, {}, [50]].forEach(function (bad) {
+    var keep = JSON.stringify(U.s);
+    assert.strictEqual(jumpTo(bad).now.length, 0, String(bad));
+    assert.strictEqual(JSON.stringify(U.s), keep, String(bad));
+  });
+  assert.strictEqual(sendTo(U.M, "usbaudio", "PlaybackJumpToPosition", {}).now.length, 0);
+  assert.strictEqual(elapsed(U), 50);
+  // the position follows the track that is playing
+  ev(U.M, "common", "Global.Next"); jumpTo(50); assert.strictEqual(elapsed(U), 94);   // 187 seconds
+  var E = usb({ tracks: [] }); assert.strictEqual(sendTo(E.M, "usbaudio", "PlaybackJumpToPosition", { percent: 50 }).now.length, 0);
+})();
+console.log("usb_progress_bar_jump");
+
+// CD: scan, and the hold of prev and next
+(function () {
+  var F = cdFresh(), r, hms = function (m, s) { return { hours: 0, minutes: m, seconds: s }; };
+  function time(f) { return pl(f, "CurrentTrackPlayStatus").status.elapsed; }
+  // the scan button selects while scanning and the status goes back with a stop, a pause, a seek or a new track
+  assert.strictEqual(ev(F.M, "cd", "HandleStopScan").now.length, 0);   // no scan to stop
+  r = ev(F.M, "cd", "HandleStartScan");
+  assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "Scanning" }); assert.strictEqual(F.st.cd.scanning, true);
+  assert.deepStrictEqual(pl(go(F, CD), "OperationStatus").status, { operationStatus: "Scanning" });   // the screen shown while scanning
+  assert.deepStrictEqual(pl(ev(F.M, "cd", "HandleStopScan").now, "OperationStatus").status, { operationStatus: "Playing" });
+  assert.strictEqual(F.st.cd.scanning, false);
+  ev(F.M, "cd", "HandleStartScan");
+  assert.deepStrictEqual(pl(ev(F.M, "common", "Global.Pause").now, "OperationStatus").status, { operationStatus: "Paused" });
+  assert.strictEqual(F.st.cd.scanning, false);
+  r = ev(F.M, "cd", "HandleStartScan");   // a scan starts playing
+  assert.strictEqual(F.st.cd.state, "Playing"); assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "Scanning" });
+  r = ev(F.M, "common", "Global.Next");
+  assert.strictEqual(F.st.cd.scanning, false); assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "Playing" });
+  ev(F.M, "cd", "HandleStartScan"); ev(F.M, "common", "Global.FastForward"); assert.strictEqual(F.st.cd.scanning, false);
+  ev(F.M, "cd", "HandleStartScan"); sendTo(F.M, "cd", "SelectTrackNumber", { trackNumber: 2 }); assert.strictEqual(F.st.cd.scanning, false);
+  assert.strictEqual(F.st.cd.elapsed, 0);   // the scan moved nothing
+  // empty disc: nothing to scan
+  var E = cdFresh(); E.st.cd.tracks = []; assert.strictEqual(ev(E.M, "cd", "HandleStartScan").now.length, 0); assert.ok(!E.st.cd.scanning);
+
+  // rewind and fast-forward move the time at once; the end of the hold is Global.Resume
+  F = cdFresh();
+  r = ev(F.M, "common", "Global.Rewind");
+  assert.strictEqual(F.st.cd.elapsed, 0); assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "Rewind" });   // not below 0
+  r = ev(F.M, "common", "Global.FastForward");
+  assert.strictEqual(F.st.cd.elapsed, 10); assert.deepStrictEqual(time(r.now), { hours: 0, minutes: 0, seconds: 10 });
+  assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "FastForward" });
+  ev(F.M, "common", "Global.FastForward"); assert.deepStrictEqual(time(ev(F.M, "common", "Global.Rewind").now), hms(0, 10));
+  r = ev(F.M, "common", "Global.Resume");
+  assert.deepStrictEqual(pl(r.now, "OperationStatus").status, { operationStatus: "Playing" }); assert.strictEqual(F.st.cd.elapsed, 10);
+  var n; for (n = 0; n < 25; n++) r = ev(F.M, "common", "Global.FastForward");
+  assert.strictEqual(F.st.cd.elapsed, 203); assert.deepStrictEqual(time(r.now), hms(3, 23));   // the length of the track
+  assert.deepStrictEqual(time(go(F, CD)), hms(3, 23));
+  ev(F.M, "common", "Global.Pause"); ev(F.M, "common", "Global.Resume"); assert.strictEqual(F.st.cd.elapsed, 203);
+  assert.deepStrictEqual(time(ev(F.M, "common", "Global.Next").now), hms(0, 0)); assert.strictEqual(F.st.cd.elapsed, 0);
+  ev(F.M, "common", "Global.FastForward"); ev(F.M, "common", "Global.Previous"); assert.strictEqual(F.st.cd.elapsed, 0);
+  ev(F.M, "common", "Global.FastForward"); sendTo(F.M, "cd", "SelectTrackNumber", { trackNumber: 1 }); assert.strictEqual(F.st.cd.elapsed, 0);
+  // only while the CD is the source
+  var G = fresh(); assert.strictEqual(ev(G.M, "common", "Global.FastForward").now.length, 0); assert.strictEqual(G.st.cd.elapsed, undefined);
+  E = cdFresh(); E.st.cd.tracks = []; assert.strictEqual(ev(E.M, "common", "Global.FastForward").now.length, 0);
+})();
+console.log("cd_scan_and_seek");
+
+// Bluetooth audio: the hold of prev and next
+(function () {
+  var F = btFresh(), r;   // track 0 is 214000 ms
+  function elapsedBt() { return F.st.btaudio.elapsed || 0; }
+  assert.strictEqual(ev(F.M, "common", "Global.FastForward").now.length, 0); assert.strictEqual(elapsedBt(), 0);
+  r = ev(F.M, "common", "Global.NextHoldStop");
+  assert.strictEqual(elapsedBt(), 10000); assert.deepStrictEqual(pl(r.now, "ElapsedTime"), { time: 10000 });
+  assert.strictEqual(ev(F.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(elapsedBt(), 10000);   // no hold under way
+  ev(F.M, "common", "Global.FastForward"); assert.strictEqual(ev(F.M, "common", "Global.PreviousHoldStop").now.length, 0);   // the other button
+  assert.strictEqual(elapsedBt(), 10000);
+  ev(F.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsedBt(), 20000);
+  ev(F.M, "common", "Global.Rewind"); r = ev(F.M, "common", "Global.PreviousHoldStop");
+  assert.strictEqual(elapsedBt(), 10000); assert.strictEqual(pl(r.now, "ElapsedTime").time, 10000);
+  ev(F.M, "common", "Global.Rewind"); ev(F.M, "common", "Global.PreviousHoldStop");
+  ev(F.M, "common", "Global.Rewind"); ev(F.M, "common", "Global.PreviousHoldStop");
+  assert.strictEqual(elapsedBt(), 0);   // not below 0
+  var n; for (n = 0; n < 25; n++) { ev(F.M, "common", "Global.FastForward"); r = ev(F.M, "common", "Global.NextHoldStop"); }
+  assert.strictEqual(elapsedBt(), 214000); assert.strictEqual(pl(r.now, "ElapsedTime").time, 214000);
+  assert.strictEqual(pl(go(F, BT), "ElapsedTime").time, 214000);
+  ev(F.M, "common", "Global.Pause"); ev(F.M, "common", "Global.Play"); assert.strictEqual(elapsedBt(), 214000);
+  assert.strictEqual(pl(ev(F.M, "common", "Global.Next").now, "ElapsedTime").time, 0); assert.strictEqual(elapsedBt(), 0);
+  ev(F.M, "common", "Global.FastForward"); ev(F.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsedBt(), 10000);
+  ev(F.M, "common", "Global.Previous"); assert.strictEqual(elapsedBt(), 0);
+  // a hold under way when the track changes does not carry over
+  ev(F.M, "common", "Global.FastForward"); ev(F.M, "common", "Global.Next"); ev(F.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsedBt(), 0);
+  ev(F.M, "common", "Global.FastForward"); ev(F.M, "btaudio", "SelectRootMenu");
+  sendTo(F.M, "btaudio", "SelectTrack", { track: "Open Window", index: 3, attribute: 0 });
+  ev(F.M, "common", "Global.NextHoldStop"); assert.strictEqual(elapsedBt(), 0);
+  // only while Bluetooth is the source
+  var G = fresh(); ev(G.M, "common", "Global.FastForward");
+  assert.strictEqual(ev(G.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(G.st.btaudio.elapsed, undefined); assert.strictEqual(G.st.btaudio.seek, undefined);
+  var E = btFresh(); E.st.btaudio.tracks = []; ev(E.M, "common", "Global.FastForward");
+  assert.strictEqual(ev(E.M, "common", "Global.NextHoldStop").now.length, 0); assert.strictEqual(E.st.btaudio.seek, undefined);
+})();
+console.log("btaudio_hold_seeks_one_step");
 
 console.log("ok");
