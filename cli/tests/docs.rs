@@ -4,6 +4,8 @@ use revised_sdk::new::new_project;
 use std::path::{Path, PathBuf};
 
 const PARTS: [&str; 5] = ["rules", "api", "loop", "baseline", "skins"];
+/// Parts that only the human guide carries: how the simulator behaves is reference for people, not rules for an agent.
+const GUIDE_ONLY: [&str; 1] = ["simulator"];
 const AGENTS_HEAD: &str = "# AGENTS.md\n\nRules for coding agents that work on this Revised HMI app. Read every section before you change code.\n\n";
 
 fn root() -> PathBuf {
@@ -15,7 +17,16 @@ fn read(rel: &str) -> String {
 }
 
 fn parts() -> String {
-    PARTS
+    parts_of(&PARTS)
+}
+
+fn guide_parts() -> String {
+    let all: Vec<&str> = PARTS.iter().chain(GUIDE_ONLY.iter()).copied().collect();
+    parts_of(&all)
+}
+
+fn parts_of(names: &[&str]) -> String {
+    names
         .iter()
         .map(|p| read(&format!("docs/agents/{p}.md")))
         .collect::<Vec<_>>()
@@ -30,7 +41,7 @@ fn expected() -> [(&'static str, String); 2] {
         ),
         (
             "docs/guide.md",
-            format!("{}\n{}", read("docs/guide-intro.md"), parts()),
+            format!("{}\n{}", read("docs/guide-intro.md"), guide_parts()),
         ),
     ]
 }
@@ -103,7 +114,7 @@ fn emitted_rules_documented() {
 /// The docs name `CMU_UP_PASS` and never contain its value. The value is never printed.
 #[test]
 fn no_password_literal() {
-    let mut text = parts()
+    let mut text = guide_parts()
         + &read("docs/guide-intro.md")
         + &read("docs/developer-sdk.md")
         + &read("README.md");
