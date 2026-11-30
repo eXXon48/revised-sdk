@@ -170,6 +170,50 @@ assert.strictEqual(stat(tune(M, "amradio", "TuneUp").now).freq, 530);   // max -
 assert.strictEqual(M.dbapi({ api: "radio", methodName: "AmStationList" }), null);
 console.log("am_same_handlers");
 
+// radio control panel: every button of the NA panel does what the stock app sends it for
+(function () {
+  var M;
+  [["fmradio", 91.5, 88.1], ["amradio", 1450, 1000]].forEach(function (b) {
+    var a = b[0];
+    M = real(); M.show(a + "/NowPlaying");
+    assert.strictEqual(stat(ev(M, a, "SelectSeekNext").now).freq, b[1], a);
+    assert.strictEqual(stat(ev(M, a, "SelectSeekPrevious").now).freq, b[2], a);
+    // scan is a toggle the app shows from ScanStatus; the screen sends it again after a reload
+    assert.deepStrictEqual(ef(ev(M, a, "SelectScan").now, a, "ScanStatus"), [{ ScanOn: true }], a);
+    assert.deepStrictEqual(ef(M.show(a + "/NowPlaying").later, a, "ScanStatus"), [{ ScanOn: true }], a);
+    assert.deepStrictEqual(ef(ev(M, a, "SelectScan").now, a, "ScanStatus"), [{ ScanOn: false }], a);
+    // screens the buttons open
+    ["AutoMemory", "Tune"].forEach(function (c) {
+      M = real(); M.show(a + "/NowPlaying");
+      assert.strictEqual(target(ev(M, a, "Select" + c).now[0]), a + "/" + c, a + " " + c);
+    });
+    M = real(); M.show(a + "/NowPlaying");
+    assert.strictEqual(target(ev(M, a, "SelectSettings").now[0]), "audiosettings/SoundTab", a);
+    assert.strictEqual(plu(M.show(a + "/Tune").later, a, "RadioTunerStatus").radioTunerStatus.freq, b[2], a);
+  });
+  M = real(); M.show("fmradio/NowPlaying");
+  assert.strictEqual(target(ev(M, "fmradio", "SelectHDChannels").now[0]), "fmradio/HDChannels");
+
+  // the auto memory list is the station list; Update ends at once
+  var al = M.dbapi({ api: "radio", methodName: "FmAutoMemoryList", params: {} });
+  assert.strictEqual(al.eCode, 0); assert.strictEqual(al.totalCount, 6);
+  assert.deepStrictEqual(al.autoMemoryList[2], { stationName: "Coastal Jazz", frequency: 94.7, piCode: 3 });
+  al = M.dbapi({ api: "radio", methodName: "AmAutoMemoryList", params: {} });
+  assert.deepStrictEqual([al.totalCount, al.autoMemoryList[1]], [4, { stationName: "Farm Report", frequency: 900, piCode: 12 }]);
+  ["fmradio", "amradio"].forEach(function (a) {
+    assert.deepStrictEqual(ef(ev(M, a, "UpdateAutoMemory").now, a, "AutoMStatusInfo"), [{ AutoMStatus: "AVAILABLE" }], a);
+  });
+  M = real(); M.show("amradio/NowPlaying");
+  assert.strictEqual(stat(ev(M, "amradio", "SelectStationFrequency", { payload: { AMStationData: { AMFrequency: 900 } } }).now).freq, 900);
+  assert.strictEqual(stat(ev(M, "amradio", "SelectStationFrequency", { payload: { AMStationData: { AMFrequency: 905 } } }).now).freq, 900);   // off the grid: ignored
+
+  // AM HD is a toggle the app shows from HdStatusInfo
+  assert.deepStrictEqual(ef(ev(M, "amradio", "SelectHD").now, "amradio", "HdStatusInfo"), [{ hdStatus: "HD_ON" }]);
+  assert.deepStrictEqual(ef(M.show("amradio/NowPlaying").later, "amradio", "HdStatusInfo"), [{ hdStatus: "HD_ON" }]);
+  assert.deepStrictEqual(ef(ev(M, "amradio", "SelectHD").now, "amradio", "HdStatusInfo"), [{ hdStatus: "HD_OFF" }]);
+})();
+console.log("radio_control_panel");
+
 // usb audio: fixture track list over AppSDK, play, pause, next/previous
 function usb(extra) {
   var st = fix("state.json"); Object.assign(st.usbaudio, extra || {});

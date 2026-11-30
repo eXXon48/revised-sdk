@@ -8,6 +8,21 @@
 //   events  ForcedSeekNextStart, ForcedSeekPreviousStart                        seek buttons (the Stop events need no answer)
 //   events  SelectStationName               payload { FMStationData { FMFrequency } }    FM list item
 //   events  SelectFavoritesStation          payload { radioData { frequency } }          preset button
+//   events  SelectSeekNext, SelectSeekPrevious                                  seek buttons, short press (the hold sends the Forced events)
+//   events  SelectScan                      <band> ScanStatus { ScanOn }                toggle; scanning itself is not emulated
+//   events  UpdateAutoMemory                <band> AutoMStatusInfo { AutoMStatus: "AVAILABLE" }   the list update ends at once
+//   events  SelectStationFrequency          payload { AMStationData { AMFrequency } }   AM auto memory row
+//   events  SelectHD                        amradio HdStatusInfo { hdStatus: "HD_ON" | "HD_OFF" }   AM HD toggle
+//   dbapi   radio/FmAutoMemoryList, radio/AmAutoMemoryList   { eCode, totalCount, autoMemoryList [{ stationName, frequency, piCode }] }
+//   routes  SelectAutoMemory (AutoMemory), SelectTune (Tune), SelectHDChannels (fmradio HDChannels), SelectSettings (audiosettings)
+// The auto memory list shows the station list of state. The AM screen has no list request of its own.
+// Control panel of the North America variant, which is the one shown (the sim never sends RegionInformation, so the apps keep
+// their default region). Every button of the stock FM and AM tables is mapped except:
+//   SelectiTunesTagging   starts disabled and only a TaggingStates message enables it; none is sent, so it cannot be pressed
+//   SelectStationList     is in the EU and Japan tables only
+// The FM HDChannels screen opens with its single HD Radio switch; the switch sends SelectHDRadioOn/Off, which have no
+// handler, and the HD station rows need HDTunerStatusInfo, which is not sent. The AutoMemory screen's "Genre Seek" row
+// sends SelectGenreSeek, which the stock app answers with the GenreSeek screen; that screen is not emulated.
 // Inert: StationFrequencyShortPress, which the stock app sends when the centre of the tuner dial is pressed, has no
 // handler; the press does nothing here and the tune events above are the working controls.
 // operationMode NORMAL_MODE is the settled state; the SEEK_* modes only describe a seek in flight.
@@ -43,15 +58,26 @@ function seek(band, s, dir) {
   r.freq = dir > 0 ? (up.length ? up[0] : f[0]) : (down.length ? down[down.length - 1] : f[f.length - 1]);
 }
 
+function msg(band, msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: band, params: { payload: payload } }; }
+function scan(band, s) { return msg(band, "ScanStatus", { ScanOn: !!s[band].scan }); }
+function hd(s) { return msg("amradio", "HdStatusInfo", { hdStatus: s.amradio.hd ? "HD_ON" : "HD_OFF" }); }
+
 function radio(band) {
   function reply(s) { return { frames: [status(band, s)] }; }
+  function list(s) { return s[band].stations.map(function (x) { return { stationName: x.stationName, frequency: x.frequency / unit(band), piCode: x.piCode }; }); }
   function stepper(dir) { return function (s, p) { tune(band, s, dir * (p.stepCount || 1)); return reply(s); }; }
   function seeker(dir) { return function (s) { seek(band, s, dir); return reply(s); }; }
   var m = {
-    ctx: { NowPlaying: function (s) { return [status(band, s)]; } },
+    ctx: {
+      NowPlaying: function (s) { return [status(band, s), scan(band, s)].concat(band === "amradio" ? [hd(s)] : []); },
+      Tune: function (s) { return [status(band, s)]; }
+    },
     events: {
       TuneUp: stepper(1), TuneDown: stepper(-1),
       ForcedSeekNextStart: seeker(1), ForcedSeekPreviousStart: seeker(-1),
+      SelectSeekNext: seeker(1), SelectSeekPrevious: seeker(-1),
+      SelectScan: function (s) { s[band].scan = !s[band].scan; return { frames: [scan(band, s)] }; },
+      UpdateAutoMemory: function () { return { frames: [msg(band, "AutoMStatusInfo", { AutoMStatus: "AVAILABLE" })] }; },
       SelectFavoritesStation: function (s, p) {
         var f = p.radioData && Math.round(p.radioData.frequency * unit(band));
         if (onGrid(band, s, f)) s[band].freq = f;   // an out-of-band or off-grid preset is ignored
@@ -59,6 +85,18 @@ function radio(band) {
       }
     }
   };
+  m.dbapi = {};
+  m.dbapi["radio/" + (band === "fmradio" ? "Fm" : "Am") + "AutoMemoryList"] = function (s) {
+    return { eCode: 0, totalCount: s[band].stations.length, autoMemoryList: list(s) };
+  };
+  if (band === "amradio") {
+    m.events.SelectStationFrequency = function (s, p) {
+      var f = p.AMStationData && p.AMStationData.AMFrequency;
+      if (onGrid(band, s, f)) s[band].freq = f;
+      return reply(s);
+    };
+    m.events.SelectHD = function (s) { s.amradio.hd = !s.amradio.hd; return { frames: [hd(s)] }; };
+  }
   if (band === "fmradio") {
     m.ctx.StationList = function () {
       return [{ msgType: "msg", msgId: "StationListStatusInfo", uiaId: band, params: { payload: { StationListStatus: "AVAILABLE" } } }];
@@ -67,11 +105,11 @@ function radio(band) {
       if (p.FMStationData) s[band].freq = Math.round(p.FMStationData.FMFrequency * 1000);
       return reply(s);
     };
-    m.dbapi = { "radio/FmStationList": function (s) {
+    m.dbapi["radio/FmStationList"] = function (s) {
       return { eCode: 0, count: s.fmradio.stations.length, totalCount: s.fmradio.stations.length, stationList: s.fmradio.stations.map(function (x) {
         return { stationName: x.stationName, frequency: x.frequency / 1000, genre: x.genre, piCode: x.piCode };
       }) };
-    } };
+    };
   }
   return m;
 }
