@@ -9,6 +9,7 @@
  *   1. loads the HMI SDK (sdk.js) from the package jail
  *        /data_persist/cmu-re/pkg/cmu-re-store/ui/sdk.js
  *      PREVIEW STUB: here sdk.js is served from ../../preview/sdk.js (no package jail).
+ *      PREVIEW STUB: ../../preview/surfaces.js is also loaded (stand-in for native surfaces).
  *      The SDK owns the menu rows, the overlay and the drag scroll; the store app
  *      (ui/controls.js) registers itself on it as "cmu-re-store/store".
  *   2. keeps the WebSocket to the Revised daemon (ws://127.0.0.1:2777) and exposes
@@ -152,6 +153,13 @@
     var s = document.createElement("script");
     s.src = "../../preview/sdk.js";
     s.onerror = function () { logMsg("FAILED to load sdk.js"); };
+    (document.head || document.getElementsByTagName("head")[0] || document.body).appendChild(s);
+  })();
+  // PREVIEW STUB: paints a labelled box behind screens whose stock context shows a native surface.
+  (function () {
+    var s = document.createElement("script");
+    s.src = "../../preview/surfaces.js";
+    s.onerror = function () { logMsg("FAILED to load surfaces.js"); };
     (document.head || document.getElementsByTagName("head")[0] || document.body).appendChild(s);
   })();
   waitFor(function () { return window.RevisedHMI || null; }, function (h) { h._send = sendEvent; });
