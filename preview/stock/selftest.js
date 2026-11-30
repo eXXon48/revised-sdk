@@ -1824,10 +1824,42 @@ var CP_DEV = [
     });
   });
   // controls whose flow starts a dialog or pairing are inert; the buttons of ConfirmRemove are covered by dialogs_are_dismissible
-  ["SelectActiveDevice", "AddNewDevice", "PrecheckSelectDevice", "SelectAgree", "SelectDisagree"].forEach(function (e) { nofr(ev(F.M, "carplay", e), e); });
+  ["SelectActiveDevice", "PrecheckSelectDevice", "SelectAgree", "SelectDisagree"].forEach(function (e) { nofr(ev(F.M, "carplay", e), e); });
   assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), top);
 })();
 console.log("carplay_devices_toggle_and_bad_input");
+
+// carplay: the add row adds an invented device with the switch off; no session starts
+(function () {
+  var F = cpFresh(), r, d;
+  r = ev(F.M, "carplay", "AddNewDevice");
+  assert.strictEqual(F.M.top(), "carplay/DeviceList");
+  d = F.st.carplay.devices;
+  assert.strictEqual(d.length, 3);
+  assert.deepStrictEqual(d[2], { clientId: 3, friendlyName: "Guest Phone 3", connectMode: 2, serialId: "SN-PH-0003", btMacAddress: "00:00:5E:00:54:03", isPaired: true });
+  assert.deepStrictEqual(cpf(r.now, "SendDeviceListInfo")[0].devicelistInfo.CarplayDeviceList.map(function (x) { return x.friendlyName; }), ["Pocket Phone", "Spare Phone", "Guest Phone 3"]);
+  assert.strictEqual(cpf(r.now, "SendDeviceListInfo")[0].devicelistsize, 3);
+  // a reconnecting page reads the same list; the session state is untouched
+  assert.strictEqual(cpf(F.M.connect().now, "SendDeviceListInfo")[0].devicelistsize, 3);
+  assert.strictEqual(cpf(F.M.connect().now, "SendCPSessionState")[0].state, false);
+  assert.strictEqual(F.st.carplay.session.state, false); assert.strictEqual(F.st.carplay.usb.state, false);
+  // a second one gets its own ids, and the new device works like the others
+  ev(F.M, "carplay", "AddNewDevice");
+  assert.deepStrictEqual(F.st.carplay.devices.map(function (x) { return x.serialId; }), ["SN-PH-0001", "SN-PH-0002", "SN-PH-0003", "SN-PH-0004"]);
+  assert.strictEqual(F.st.carplay.devices[3].btMacAddress, "00:00:5E:00:54:04");
+  sendTo(F.M, "carplay", "SelectOFFtoON", { serialId: "SN-PH-0003", btMacAddress: "00:00:5E:00:54:03" });
+  assert.deepStrictEqual(F.st.carplay.devices.map(function (x) { return x.connectMode; }), [1, 2, 1, 2]);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);   // the list is escapable
+  // the first device of an empty list
+  F = cpFresh(); F.st.carplay.devices = [];
+  r = ev(F.M, "carplay", "AddNewDevice");
+  assert.strictEqual(F.st.carplay.devices[0].clientId, 1); assert.strictEqual(cpf(r.now, "SendNoneDeviceListInfo").length, 0); assert.strictEqual(cpf(r.now, "SendDeviceListInfo")[0].devicelistsize, 1);
+  // the row is disabled above the speed threshold, and only the device list has it
+  F = cpFresh(); F.st.carplay.speedExceeded = true; nofr(ev(F.M, "carplay", "AddNewDevice"), "speed"); assert.strictEqual(F.st.carplay.devices.length, 2);
+  F = cpFresh(); ev(F.M, "carplay", "SelectCPDevice"); assert.strictEqual(F.M.top(), "carplay/Device");
+  nofr(ev(F.M, "carplay", "AddNewDevice"), "device screen"); assert.strictEqual(F.st.carplay.devices.length, 2);
+})();
+console.log("carplay_add_device_adds_an_invented_one_with_the_switch_off");
 
 (function () {
   var F = fresh(), c = F.M.connect().now;

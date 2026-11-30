@@ -12,6 +12,7 @@
 //   events   SelectCPDevice          device row of DeviceList, no payload; opens Device (routes.json)
 //   events   SelectONtoOFF, SelectOFFtoON   payload { serialId, btMacAddress }   Device enable switch
 //   events   DeleteThisDevice        payload { serialId, btMacAddress }          opens ConfirmRemove
+//   events   AddNewDevice            no payload; the add row of DeviceList (disabled above the speed threshold)
 // Entry: system SelectCarPlay (Applications list) and SelectCarPlayWifi (Entertainment list), both in routes.json, and syssettings
 // SelectAppleCarPlay (the wireless CarPlay row of Settings > Devices). The stock app names no screen for the last one; the simulator opens
 // DeviceList, the same screen the other two reach.
@@ -25,7 +26,10 @@
 // the native projection surface; no control opens it, only `preview ctx` does. Connect modes 3 and 4 are not used.
 // Dialog buttons (ruling R29): both buttons of ConfirmRemove close the dialog and nothing else. Cancel is carplay CancelDialog and OK is
 // common Global.Yes (routes.json), so the device is never removed and the state does not change.
-// Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), AddNewDevice, PrecheckSelectDevice (Connect), and every
+// Add. The stock app names no outcome. The simulator adds an invented paired device (Guest Phone, numbered after the highest client id) with the
+// enable switch off and stays on DeviceList, which shows the new row. No session starts and the projection surface stays the placeholder. Nothing
+// is added while the speed threshold is exceeded, where stock disables the row. The simulated Bluetooth pairing list is separate: it is not changed.
+// Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), PrecheckSelectDevice (Connect), and every
 // other dialog (NoteOnUseData, StartUSBCP, ConnectingDevice, ErrorCondition, the Wi-Fi and Bluetooth notices, the terminate dialogs).
 // No control opens these screens: only ConfirmRemove is reached.
 
@@ -58,8 +62,22 @@ function enable(mode) {
   };
 }
 
+function hex(n) { return (n < 16 ? "0" : "") + n.toString(16).toUpperCase(); }
+
+// the next invented device, numbered after the highest client id
+function invented(s) {
+  var n = s.carplay.devices.reduce(function (m, d) { return Math.max(m, d.clientId | 0); }, 0) + 1;
+  return { clientId: n, friendlyName: "Guest Phone " + n, connectMode: 2, serialId: "SN-PH-" + ("000" + n).slice(-4),
+    btMacAddress: "00:00:5E:00:" + hex(0x54 + (n >> 8)) + ":" + hex(n & 255), isPaired: true };
+}
+
 module.exports = {
   events: {
+    AddNewDevice: function (s, p, top) {
+      if (top !== "carplay/DeviceList" || s.carplay.speedExceeded) return {};
+      s.carplay.devices.push(invented(s));
+      return { frames: [list(s)] };
+    },
     SelectONtoOFF: enable(2),
     SelectOFFtoON: enable(1),
     DeleteThisDevice: function (s, p) { return device(s, p) ? { go: "carplay/ConfirmRemove" } : {}; }
