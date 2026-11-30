@@ -2557,6 +2557,135 @@ console.log("driverid_nickname_from_keyboard");
   assert.strictEqual(F.st.netmgmt.HiddenNetworkInfo.password, "");
 })();
 console.log("netmgmt_keyboard_text_is_kept");
+
+// netmgmt: a connect and a disconnect change both network lists; failures end on ConnectionError, which can be left
+(function () {
+  var OPTIONS = "netmgmt/NetworkOptionsOffAP";
+  function start() { var F = fresh(); ev(F.M, "syssettings", "SelectNetworkManagement"); assert.strictEqual(F.M.top(), OPTIONS); return F; }
+  function netOf(F, name) { return F.st.netmgmt.ScannedNetworksList.list.filter(function (n) { return n.name === name; })[0]; }
+  function pick(F, name) {
+    var n = netOf(F, name);
+    return sendTo(F.M, "netmgmt", "SelectNetwork", { wifiNetwork: { ssid: n.name, bssid: n.bssid, netId: n.id, connState: n.connectionState, secType: n.securityType, stateFlags: n.stateFlags } });
+  }
+  function type(F, name, text) {   // the password keyboard of the Connect screen
+    var n = netOf(F, name);
+    sendTo(F.M, "netmgmt", "SelectPassword", { bssid: n.bssid });
+    sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: text, type: "pass", isValid: true });
+  }
+  function tapConnect(F, name) { return sendTo(F.M, "netmgmt", "SelectVisibleNetworkConnect", { bssid: netOf(F, name).bssid }); }
+  // what a page that is shown the options screen again reads: the list msgs after the screen is up
+  function lists(F) {
+    var was = F.M.top(), later = F.M.show(OPTIONS).later, rem = F.M.show("netmgmt/DeleteNetwork").later;
+    F.M.show(was);   // reading the lists leaves the screen where it was
+    function st(l) { return l.list.map(function (n) { return n.connectionState; }).join(""); }
+    return st(pickMsg(later, "netmgmt", "ScannedNetworksList")) + " " + st(pickMsg(rem, "netmgmt", "RememberedNetworksList"));
+  }
+  function reason(F) { return pickMsg(F.M.show("netmgmt/ConnectionError").now, "netmgmt", "x") || F.M.show("netmgmt/ConnectionError").now[0].params.payload; }
+  var F, r;
+
+  // an open network: the connect row is enabled by the placeholder password, the connect goes back to the options and the lists show it
+  F = start();
+  assert.strictEqual(lists(F), "1000 10");
+  r = pick(F, "Cafe-Open"); assert.strictEqual(F.M.top(), "netmgmt/Connect");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/Connect").later, "netmgmt", "NewNetworkPassword").password, "-");
+  F.M.show(OPTIONS); pick(F, "Cafe-Open");
+  r = tapConnect(F, "Cafe-Open");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(target(r.now.filter(function (f) { return f.ctxtId; })[0]), OPTIONS);
+  assert.deepStrictEqual(pickMsg(r.now, "netmgmt", "WifiStatus"), { onOffState: 1, connectedState: 3, transmissionState: 0, signalStrength: 40 });
+  assert.strictEqual(lists(F), "0010 00");   // the other network is disconnected, in both lists
+  assert.strictEqual(F.st.netmgmt.WifiStatus.signalStrength, 40);
+  assert.strictEqual(pickMsg(F.M.show(OPTIONS).later, "netmgmt", "WifiStatus").connectedState, 3);
+
+  // a secured network: the row stays disabled without a key, a refused key ends on ConnectionError, the right key connects
+  F = start(); pick(F, "Lakeside-5G");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/Connect").later, "netmgmt", "NewNetworkPassword").password, "");   // no key: the row is disabled
+  F.M.show(OPTIONS); pick(F, "Lakeside-5G");
+  type(F, "Lakeside-5G", "wrong-pass-1");
+  assert.strictEqual(F.M.top(), "netmgmt/Connect");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/Connect").later, "netmgmt", "NewNetworkPassword").password, "wrong-pass-1");
+  F.M.show("netmgmt/Connect");
+  r = tapConnect(F, "Lakeside-5G");
+  assert.strictEqual(F.M.top(), "netmgmt/ConnectionError"); assert.deepStrictEqual(r.now.filter(function (f) { return f.ctxtId; })[0].params.payload, { reasonId: 3 });
+  assert.strictEqual(lists(F), "1000 10");   // nothing connected
+  F.M.show("netmgmt/ConnectionError");
+  r = ev(F.M, "netmgmt", "RetryConnection");   // the same key is refused again: the dialog stays, one screen
+  assert.strictEqual(F.M.top(), "netmgmt/ConnectionError"); assert.deepStrictEqual(r.now.filter(function (f) { return f.ctxtId; })[0].params.payload, { reasonId: 3 });
+  assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), OPTIONS);   // Cancel leaves; one press
+  assert.strictEqual(F.M.top(), OPTIONS);
+  assert.strictEqual(lists(F), "1000 10");
+  // a retry after the key is right
+  F = start(); pick(F, "Lakeside-5G"); type(F, "Lakeside-5G", "wrong-pass-1"); tapConnect(F, "Lakeside-5G");
+  assert.strictEqual(F.M.top(), "netmgmt/ConnectionError");
+  F.st.netmgmt.passwords[netOf(F, "Lakeside-5G").bssid] = "lakeside-pass";
+  r = ev(F.M, "netmgmt", "RetryConnection");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0100 00");
+  assert.strictEqual(pickMsg(r.now, "netmgmt", "WifiStatus").signalStrength, 64);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);   // the dialog left no screen behind
+  // the right key typed in the keyboard connects at once
+  F = start(); pick(F, "Lakeside-5G"); type(F, "Lakeside-5G", "lakeside-pass"); tapConnect(F, "Lakeside-5G");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0100 00");
+  // a network without a key entry takes any typed key; a remembered network needs none
+  F = start(); F.st.netmgmt.keys = {}; pick(F, "Lakeside-5G"); type(F, "Lakeside-5G", "anything-1"); tapConnect(F, "Lakeside-5G");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0100 00");
+  F = start(); F.st.netmgmt.RememberedNetworksList.list.push(Object.assign({}, netOf(F, "Workshop-WEP"))); F.st.netmgmt.RememberedNetworksList.size = 3;
+  pick(F, "Workshop-WEP");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/Connect").later, "netmgmt", "NewNetworkPassword").password, "-");
+  F.M.show(OPTIONS); pick(F, "Workshop-WEP"); tapConnect(F, "Workshop-WEP");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0001 001");   // it is in the remembered list too: that entry is connected
+
+  // the other network: the name is looked up in the scan
+  F = start(); ev(F.M, "netmgmt", "SelectOtherNetwork");
+  ev(F.M, "netmgmt", "SelectNameSSID"); sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "Lakeside-5G", type: "name", isValid: true });
+  ev(F.M, "netmgmt", "SelectPassword"); sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "lakeside-pass", type: "pass", isValid: true });
+  assert.strictEqual(F.M.top(), "netmgmt/OtherNetwork");
+  r = ev(F.M, "netmgmt", "SelectConnect");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0100 00");
+  F = start(); ev(F.M, "netmgmt", "SelectOtherNetwork");
+  ev(F.M, "netmgmt", "SelectNameSSID"); sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "Nowhere-Net", type: "name", isValid: true });
+  r = ev(F.M, "netmgmt", "SelectConnect");
+  assert.strictEqual(F.M.top(), "netmgmt/ConnectionError"); assert.deepStrictEqual(r.now.filter(function (f) { return f.ctxtId; })[0].params.payload, { reasonId: 1 });
+  assert.strictEqual(lists(F), "1000 10");
+  F.st.netmgmt.HiddenNetworkInfo.networkName = "Cafe-Open";   // found now: Retry connects
+  ev(F.M, "netmgmt", "RetryConnection");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0010 00");
+  F = start(); ev(F.M, "netmgmt", "SelectOtherNetwork"); ev(F.M, "netmgmt", "SelectNameSSID");
+  sendTo(F.M, "netmgmt", "SubmitKeyboardInput", { input: "Lakeside-5G", type: "name", isValid: true });
+  ev(F.M, "netmgmt", "SelectConnect");   // no key typed
+  assert.strictEqual(F.M.top(), "netmgmt/ConnectionError"); assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), OPTIONS);
+
+  // disconnect: the screen of the connected network, then the options with nothing connected
+  F = start(); pick(F, "Harbor-Guest"); assert.strictEqual(F.M.top(), "netmgmt/Disconnect");
+  r = ev(F.M, "netmgmt", "SelectDisconnect");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "0000 00");
+  assert.deepStrictEqual(pickMsg(r.now, "netmgmt", "WifiStatus"), { onOffState: 1, connectedState: 0, transmissionState: 0, signalStrength: 0 });
+  assert.strictEqual(pickMsg(F.M.show(OPTIONS).later, "netmgmt", "WifiStatus").connectedState, 0);
+  nofr(ev(F.M, "netmgmt", "SelectDisconnect"), "not on the Disconnect screen");
+  // and back on: a remembered network connects without a key
+  pick(F, "Harbor-Guest");
+  assert.strictEqual(pickMsg(F.M.show("netmgmt/Connect").later, "netmgmt", "NewNetworkPassword").password, "-");
+  F.M.show(OPTIONS); pick(F, "Harbor-Guest"); tapConnect(F, "Harbor-Guest");
+  assert.strictEqual(F.M.top(), OPTIONS); assert.strictEqual(lists(F), "1000 10");
+
+  // inputs that name nothing change nothing
+  F = start(); pick(F, "Cafe-Open");
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { bssid: 5 }, { bssid: "" }, { bssid: "02:00:5e:00:53:99" }].forEach(function (p) { nofr(sendTo(F.M, "netmgmt", "SelectVisibleNetworkConnect", p), JSON.stringify(p)); });
+  assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(F.M.top(), "netmgmt/Connect");
+  F.M.show(OPTIONS);
+  nofr(tapConnect(F, "Cafe-Open"), "not on the Connect screen"); nofr(ev(F.M, "netmgmt", "SelectConnect"), "not on Other network"); nofr(ev(F.M, "netmgmt", "RetryConnection"), "no error shown");
+  nofr(ev(F.M, "netmgmt", "ConnectionSetup"), "not on ConnectionRequired");
+  F.M.show("netmgmt/ConnectionError"); nofr(ev(F.M, "netmgmt", "RetryConnection"), "no attempt yet");
+
+  // ConnectionRequired: Setup opens the network options of the mode in its place, Cancel leaves
+  F = start(); F.M.show("netmgmt/ConnectionRequired");
+  r = ev(F.M, "netmgmt", "ConnectionSetup");
+  assert.strictEqual(target(r.now[0]), OPTIONS); assert.strictEqual(F.M.top(), OPTIONS);
+  assert.strictEqual(target(ev(F.M, "common", "Global.GoBack").now[0]), HOME);
+  F = start(); F.st.netmgmt.WifiMode.mode = 1; F.M.show("netmgmt/ConnectionRequired");
+  assert.strictEqual(target(ev(F.M, "netmgmt", "ConnectionSetup").now[0]), "netmgmt/NetworkOptionsStation");
+  F = start(); F.M.show("netmgmt/ConnectionRequired"); assert.strictEqual(target(ev(F.M, "common", "Global.Cancel").now[0]), HOME);
+})();
+console.log("netmgmt_connect_disconnect_retry_and_errors_leave");
 (function () {
   // the limits of the keyboard rules, as the stock GUI checks them: password 8 to 63 characters, WEP key 10 or 26 hex digits
   function rep(c, n) { return new Array(n + 1).join(c); }
