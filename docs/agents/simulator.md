@@ -1,3 +1,38 @@
+#### Running the simulator
+
+The simulator is the car's head unit on your desk: the stock GUI, in the same Opera 12.10 the car runs, against a
+model of a parked vehicle instead of the car's own backend. Your package is installed into it, so a skin or an app
+looks and behaves as it will on the unit, with no unit present.
+
+The stock GUI is not shipped with the SDK: it comes from your own baseline (`baseline import` from an update file,
+or `baseline check` against a directory). Record it once; `--stock` then finds it.
+
+```sh
+revised-sdk preview up --accept-opera-license --stock --vnc
+```
+
+That builds the project, starts the fake unit and a headless Opera, installs the package and prints three
+addresses:
+
+- the page, `http://127.0.0.1:8750/jci/gui/index.html`, to open in your own Opera if you want the GUI in a browser;
+- the live view, `vnc://127.0.0.1:5900`, the screen itself, in any VNC client, with mouse and keyboard (no password,
+  loopback only);
+- the trigger console, `http://127.0.0.1:8761/`, described below.
+
+**Working in it.**
+
+- `preview key up down left right enter back home` sends the car's knob and hardware keys. In the live view, click
+  the screen once so Opera takes the keyboard, and the same keys work there, with `H` for Home.
+- `preview ctx <uiaId> <ctxtId>` opens any stock screen directly, including those no menu reaches.
+- `preview shot <file.png>` saves a screenshot inside the project; `preview eval '<js>'` runs JavaScript in the
+  page and prints the result; `preview logs [n]` shows the last log lines.
+- `preview restart` rebuilds the project, installs it and starts a new Opera, because Opera caches images: a changed
+  PNG shows only after it. The screen you were on comes back, and the page is never reloaded.
+- `preview down` stops everything.
+
+Keep one preview at a time: it publishes fixed loopback ports, so a second one cannot start while the first holds
+them.
+
 #### What the simulator covers
 
 The simulator ships a model for each stock app listed below. Each model answers the GUI's own events from the snapshot, the same way the car does, and keeps a change for the life of the preview.
@@ -12,7 +47,7 @@ The simulator ships a model for each stock app listed below. Each model answers 
 **Emulated as far as the first screen of a deep flow.** The app opens and its first screen is drawn from the snapshot; the steps after it are not modelled.
 
 - Favorites: the edit screens (replace, move and rename) and the delete confirmation. Storing, deleting and tuning a preset work.
-- Phone calls: a call opens the call screen in the connecting state and stays there. It never connects, rings or ends.
+- Phone calls: a call is answered at once and the call screen works (mute, end, a second call, merging, switching and the DTMF keypad). There is no ringing, no connecting state and no remote party.
 - Bluetooth pairing: the device list and the Discoverable screen with a made-up passkey. Pairing never completes.
 - CarPlay: the device list and the per-device screen, and the remove confirmation. Android Auto: the first-use consent screen.
 - Wi-Fi (the list and mode switch above are fully emulated; the steps after choosing a network are not): choosing a network opens its Connect or Disconnect screen, and a remembered network opens its delete confirmation. The confirmations themselves, the password keyboard and the connection do not run.
@@ -38,3 +73,50 @@ The model answers from a fixed snapshot of a fictitious vehicle: the radio bands
 #### Known limit of the automated check
 
 The end-to-end script drives Home, Applications, Entertainment, Settings, Back and Home with knob keys, and asserts the focus or the screen after each key. The lists below Home (the radio station list, the USB track list, the Settings tab bar) are reached with the GUI's own events sent through `preview eval`, because the script does not know where focus sits on those screens after they open. Knob and touch use of those screens is checked by hand in the live view.
+
+#### The trigger console
+
+`preview up` publishes a page on `http://127.0.0.1:8761/` that drives the simulator from a browser. It is the
+simulator's own backend with a front end on it, not a separate program: the same process that answers the GUI's
+events serves the console, so what you fire there and what you click on the screen act on one model and one
+screen. The GUI needs no change and never knows the difference.
+
+**What it is for.** The car raises events the GUI itself cannot raise: reverse gear, an incoming call, a collision.
+The stock GUI has no button for those, and some screens have no menu entry at all. The console is the car side of
+that conversation, so you can put the screen you are skinning in front of you without the car.
+
+**The page.**
+
+- The header shows the open screen (`<uiaId>/<ctxtId>`), refreshed every two seconds, and says when no GUI is
+  connected. The filter box next to it narrows the list to the apps, screens or events whose names match.
+- **Quick triggers** are the external events: reverse gear, the parking sensors, an incoming call, the collision
+  notice, Home and Back.
+- Then one section per app, with every screen and every event the simulator has for it. A **screen** button opens
+  that screen. An **event** button sends that event; the field next to it holds its payload, as JSON, and may be
+  left empty. The payload is the object the GUI itself would send, so `{"phoneNumber": "555-0142"}` is a number for
+  a call and `{"volume": 20}` a volume for a slider; an event whose handler reads nothing ignores whatever you type.
+- The box at the bottom sends a raw MMUI frame, for a message no event of the model produces.
+
+**Driving it from a script.** The same four routes answer `curl`, which is how the CLI itself opens a screen:
+
+```sh
+curl 127.0.0.1:8761/catalog                                      # every app, screen and event, as JSON
+curl 127.0.0.1:8761/top                                          # the open screen, and whether a GUI is connected
+curl -X POST 127.0.0.1:8761/ctx/backupparking/BUCAndPSMDisplay   # open a screen
+curl -X POST 127.0.0.1:8761/ev -d '{"uia":"phone","id":"CallRecent","payload":{"phoneNumber":"555-0142"}}'
+curl -X POST 127.0.0.1:8761/send -d '{"msgType":"msg","msgId":"StatusPhoneCall","uiaId":"system","params":{"payload":{"phoneCallStatus":"ActiveCall"}}}'
+```
+
+**What to expect.**
+
+- The catalog is built from the model when the preview starts, so it lists what this simulator actually has, and
+  an app with no model has no section.
+- A screen button opens the screen the way `preview ctx` does, not the way a menu does: a screen whose template
+  needs its parent list gets the parent first, and the screen you came from stays on the Back stack.
+- An event acts on the model, not on the open screen. Firing one for an app whose screen is closed changes that
+  app's state and leaves the screen where it is, which is what the car does. Events of the audio transport answer
+  only for the source that is active.
+- Everything is fictitious and lives in the preview: `preview down` and the next `preview up` start again from the
+  snapshot, and nothing reaches a unit.
+- The console is published on loopback only, like the rest of the preview. It takes no authentication and drives
+  the screen, so do not forward its port.
