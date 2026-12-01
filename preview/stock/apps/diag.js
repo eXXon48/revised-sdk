@@ -64,6 +64,14 @@ function gui(d) {
 function status(d) { return msg("TestStatus", { teststatus: d.status }); }
 function data(d) { return msg("DataResponse", { dataresponse: { response_message: d.data }, endOfData: true }); }
 
+// the whole screen: mode, test list and key state, plus the status and data lines if there are any
+function screen(d) {
+  var out = [mode(d), info(d), gui(d)];
+  if (d.status) out.push(status(d));
+  if (d.data) out.push(data(d));
+  return out;
+}
+
 module.exports = {
   events: {
     ReadDTC: function (s, p) {
@@ -103,16 +111,7 @@ module.exports = {
       return { frames: [mode(d), info(d), gui(d)] };
     }
   },
-  // the screen keeps what it was told while it is open; a left session (Deactivation) drops the test list, so it is sent on every entry
-  ctx: { Diagnostics: function (s) { return ok(s.diag) ? [info(s.diag)] : []; } },
-  after: {
-    connect: function (s) {
-      var d = s.diag, out = [];
-      if (!ok(d)) return out;
-      out.push(mode(d), info(d), gui(d));
-      if (d.status) out.push(status(d));
-      if (d.data) out.push(data(d));
-      return out;
-    }
-  }
+  // the screen keeps what it was told while it is open; a left session (Deactivation) drops the test list, so the whole screen is sent on every entry, as on connect
+  ctx: { Diagnostics: function (s) { return ok(s.diag) ? screen(s.diag) : []; } },
+  after: { connect: function (s) { return ok(s.diag) ? screen(s.diag) : []; } }
 };

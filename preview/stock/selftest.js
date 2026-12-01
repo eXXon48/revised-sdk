@@ -4402,6 +4402,26 @@ console.log("phone_end_last_call_leaves_every_call_screen");
 })();
 
 
+// ---- fix round: the diagnostics screen comes back whole ----
+(function () {
+  var F, r;
+  function dg(frames, id) { return ef(frames, "diag", id); }
+  function sent(x) { return x.now.concat(x.later).filter(function (f) { return f.uiaId === "diag" && f.msgType === "msg"; }).map(function (f) { return f.msgId; }); }
+  // a test is running and its status and data are on the screen; Home leaves, the way back in sends everything the screen needs
+  F = fresh(); ev(F.M, "syssettings", "SelectDiagnostics"); sendTo(F.M, "diag", "ReadDTC", { testId: 11 });
+  assert.notStrictEqual(F.st.diag.running, null);
+  ev(F.M, "common", "Global.IntentHome");
+  r = ev(F.M, "syssettings", "SelectDiagnostics");
+  assert.deepStrictEqual(sent(r), ["TestModeStatus", "TestInfo", "GUIState", "TestStatus", "DataResponse"]);
+  assert.strictEqual(dg(r.later, "GUIState")[0].exitText, "END");
+  // an idle session re-entered after Deactivation: mode, list and key state, and no status or data lines
+  sendTo(F.M, "diag", "EndTest"); sendTo(F.M, "diag", "Deactivation");
+  r = ev(F.M, "syssettings", "SelectDiagnostics");
+  assert.deepStrictEqual(sent(r).slice(0, 3), ["TestModeStatus", "TestInfo", "GUIState"]);
+  assert.strictEqual(dg(r.later, "TestInfo")[0].totalNoOfTest, 3);
+  console.log("diagnostics_entry_sends_the_whole_screen");
+})();
+
 // ---- fix round: the alerts and the phone search leave with Back and Cancel ----
 (function () {
   var F, r, CONN = "mobile911/Active911CallConnected", SEARCH = "mobile911/SearchingFor911Phone", RETRYING = "mobile911/NoConnectionRetryingAlert";
