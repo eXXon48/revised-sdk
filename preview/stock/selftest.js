@@ -2224,7 +2224,7 @@ console.log("hdtraffic_emnavi_sysupdate_static");
     var r = F.M.jump(c); assert.strictEqual(F.M.top(), c); assert.strictEqual(r.now[r.now.length > 3 ? 3 : 0].ctxtId, c.split("/")[1]);
   });
   var c = F.M.connect().now;
-  ["backupparking", "tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
+  ["tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
   [["backupparking", "SelectVideoSettings"], ["backupparking", "AdjustAvailable"], ["backupparking", "MiniViewOn"], ["diag", "DiagLoaded"], ["diag", "ReadDTC"], ["mobile911", "TransferToHandset"]].forEach(function (e) {
     nofr(ev(F.M, e[0], e[1]), e[0] + "/" + e[1]);
   });
@@ -4252,6 +4252,44 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   F = fresh(); F.st.vdt.files = "bad"; nofr(click("SelectStartRecording"), "bad files");
   F = fresh(); F.st.system.clock = "now"; nofr(click("SelectStartRecording"), "bad clock"); assert.strictEqual(F.st.vdt.files.length, 3);
   console.log("vdt_recording_start_stop_pair_and_state_sticks");
+})();
+
+// ---- last dead controls (B20): the camera mini view ----
+(function () {
+  var F, r, keep, SCR = "backupparking/NoVideoSignalNotification";
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(id, p) { return sendTo(F.M, "backupparking", id, p); }
+  function mv(frames) { return ef(frames, "backupparking", "MiniViewStatus"); }
+
+  F = fresh(); F.M.jump(SCR); assert.strictEqual(F.M.top(), SCR);
+  assert.deepStrictEqual(mv(F.M.connect().now), [{ miniViewPSD: "miniViewOff" }]);
+  // the open animation ends with MiniViewOn; MiniViewOff closes it again, and each is answered with the status the screen needs
+  r = click("MiniViewOn");
+  assert.strictEqual(F.st.backupparking.miniView, true); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOn" }]);
+  assert.strictEqual(F.M.top(), SCR); assert.strictEqual(lastCtx(r), null);
+  nofr(click("MiniViewOn"), "open twice");
+  // the second read: a new page is told the open state
+  assert.deepStrictEqual(mv(F.M.connect().now), [{ miniViewPSD: "miniViewOn" }]);
+  r = click("MiniViewOff");
+  assert.strictEqual(F.st.backupparking.miniView, false); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOff" }]);
+  assert.strictEqual(F.M.top(), SCR);
+  nofr(click("MiniViewOff"), "close twice");
+  assert.deepStrictEqual(mv(F.M.connect().now), [{ miniViewPSD: "miniViewOff" }]);
+  // the state survives leaving the screen and coming back
+  click("MiniViewOn");
+  assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), HOME); assert.strictEqual(F.M.top(), HOME);
+  F.M.jump(SCR); assert.strictEqual(F.st.backupparking.miniView, true);
+  r = click("MiniViewOff"); assert.strictEqual(mv(r.now)[0].miniViewPSD, "miniViewOff");
+  // the screen is leaveable after MiniViewOff, by Back and by Home
+  assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), HOME);
+  F.M.jump(SCR); click("MiniViewOn"); assert.strictEqual(lastCtx(ev(F.M, "common", "Global.IntentHome")), HOME);
+  // the button exists on two screens only; from any other the events change nothing
+  F = fresh(); F.M.show(HOME); keep = JSON.stringify(F.st);
+  nofr(click("MiniViewOn"), "mini view from Home"); nofr(click("MiniViewOff"), "mini view off from Home"); assert.strictEqual(JSON.stringify(F.st), keep);
+  F = fresh(); F.M.jump("backupparking/BUCAndPSMDisplay"); assert.deepStrictEqual(mv(click("MiniViewOn").now), [{ miniViewPSD: "miniViewOn" }]);
+  // an unusable stored value is not sent
+  F = fresh(); F.st.backupparking.miniView = "on"; assert.strictEqual(mv(F.M.connect().now).length, 0); F.M.jump(SCR); nofr(click("MiniViewOn"), "bad state");
+  console.log("camera_mini_view_pair_answers_and_state_sticks");
 })();
 
 console.log("ok");
