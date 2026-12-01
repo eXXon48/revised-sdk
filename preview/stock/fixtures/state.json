@@ -369,7 +369,7 @@
   },
   "driverid": { "enabled": true, "current": 1, "drivers": ["Casey", "", "", "", ""] },
   "vdt": {
-    "recording": true, "driverId": 1, "driverName": "Driver One",
+    "recording": true, "recordingOn": false, "driverId": 1, "driverName": "Driver One",
     "files": [
       { "DrvLogNum": 3, "DrvNickName": "UNKNOWN", "DriverTimeStamp": 1767182400, "Protected_Status": "false" },
       { "DrvLogNum": 2, "DrvNickName": "UNKNOWN", "DriverTimeStamp": 1767096000, "Protected_Status": "true" },

@@ -2191,8 +2191,8 @@ function vFresh() { var F = fresh(); ev(F.M, "system", "SelectDriveRecord"); ret
   rejects(F, "vdt", "SelectClearLogData", [undefined, null, {}, { driverID_logNumber: 2 }, { deleteRequest: "CMU_FILE_DELETE_REQUEST" }, { driverID_logNumber: 9, deleteRequest: "CMU_FILE_DELETE_REQUEST" },
     { driverID_logNumber: 2, deleteRequest: "x" }, { driverID_logNumber: "2", deleteRequest: "CMU_FILE_DELETE_REQUEST" }]);
   rejects(F, "vdt", "SelectCDCSetting", [undefined, null, {}, { onOffValue: "on" }, { onOffValue: "DriveChartDataMD_Maybe" }, { onOffValue: 1 }]);
-  // recording and the retry button are inert (deep flows)
-  ["SelectStartRecording", "SelectStopRecording", "SelectRetry"].forEach(function (e) { nofr(ev(F.M, "vdt", e), e); });
+  // the retry button is inert (deep flow); recording is covered by its own test at the end of the file
+  nofr(ev(F.M, "vdt", "SelectRetry"), "SelectRetry");
   // unusable stored values are not sent
   F = fresh(); F.st.vdt.files = "bad"; assert.strictEqual(ef(F.M.connect().now, "vdt", "DriveFileList").length, 0);
 })();
@@ -4193,6 +4193,65 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   // unusable stored values send nothing
   F = fresh(); F.st.diag.codes = "bad"; assert.strictEqual(dg(F.M.connect().now, "TestInfo").length, 0); nofr(click("ReadDTC", { testId: 11 }), "bad state");
   console.log("diag_engine_read_clear_end_deactivate_and_jci_pair");
+})();
+
+// ---- last dead controls (B21): drive recording ----
+(function () {
+  var F, r;
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(id, p) { return sendTo(F.M, "vdt", id, p); }
+  function vd(frames, id) { return ef(frames, "vdt", id); }
+  function openList() {
+    F = fresh(); ev(F.M, "system", "SelectApplications");
+    r = ev(F.M, "system", "SelectDriveRecord"); assert.strictEqual(lastCtx(r), "vdt/DriveChartDetails"); assert.strictEqual(F.M.top(), "vdt/DriveChartDetails");
+    return r;
+  }
+  function nums(frames) { return vd(frames, "DriveFileList")[0].FileList.Driver_Files.map(function (f) { return f.DrvLogNum; }); }
+
+  openList();
+  assert.strictEqual(F.st.vdt.recordingOn, false);
+  // Start: a log row is added at the head, the list says so, and Stop is enabled
+  r = click("SelectStartRecording");
+  assert.strictEqual(F.st.vdt.recordingOn, true);
+  assert.deepStrictEqual(nums(r.now), [4, 3, 2, 1]);
+  assert.strictEqual(vd(r.now, "DriveFileList")[0].FileList.Log_Count, 4);
+  assert.strictEqual(vd(r.now, "DriveFileList")[0].FileList.Driver_Files[0].DriverTimeStamp, 1767268800);
+  assert.deepStrictEqual(vd(r.now, "activateDeactivate"), [{ recordingStatus: "MANUAL_RECORDING_ENABLE" }]);
+  assert.strictEqual(F.M.top(), "vdt/DriveChartDetails");
+  // a second Start is not a second recording
+  nofr(click("SelectStartRecording"), "start while recording"); assert.strictEqual(F.st.vdt.files.length, 4);
+  // the recording survives leaving the screen and coming back: same state, same list
+  ev(F.M, "common", "Global.GoBack"); assert.strictEqual(F.M.top(), "system/Applications");
+  ev(F.M, "system", "SelectDriveRecord");
+  assert.strictEqual(F.st.vdt.recordingOn, true); assert.strictEqual(F.st.vdt.files.length, 4); assert.strictEqual(F.st.vdt.files[0].DrvLogNum, 4);
+  // the log being written can be neither locked nor deleted
+  nofr(click("SetProtectFilesOnOff", { logNumber: 4, onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" }), "lock the log being written");
+  nofr(click("SelectClearLogData", { driverID_logNumber: 4, deleteRequest: "CMU_FILE_DELETE_REQUEST" }), "delete the log being written");
+  assert.strictEqual(F.st.vdt.files[0].Protected_Status, "false");
+  assert.strictEqual(vd(click("SetProtectFilesOnOff", { logNumber: 3, onOffValue: "CMU_PROTECT_FILE_ON_REQUEST" }).now, "DriveFileList").length, 1);
+  // Stop: the recording is complete, the log stays, the screen is told it is written
+  r = click("SelectStopRecording");
+  assert.strictEqual(F.st.vdt.recordingOn, false);
+  assert.deepStrictEqual(nums(r.now), [4, 3, 2, 1]);
+  assert.deepStrictEqual(vd(r.now, "activateDeactivate"), [{ recordingStatus: "FILE_WRITE_COMPLETE" }]);
+  nofr(click("SelectStopRecording"), "stop with no recording");
+  // the second read: a new page gets the stopped state and the written log
+  r = F.M.connect().now;
+  assert.deepStrictEqual(nums(r), [4, 3, 2, 1]); assert.strictEqual(F.st.vdt.recordingOn, false);
+  // and the pair repeats with the next log number
+  r = click("SelectStartRecording"); assert.deepStrictEqual(nums(r.now), [5, 4, 3, 2, 1]);
+  click("SelectStopRecording");
+  // a page lost mid-recording closes it: the screen cannot show a recording it never counted
+  click("SelectStartRecording"); assert.strictEqual(F.st.vdt.recordingOn, true);
+  r = F.M.connect().now;
+  assert.strictEqual(F.st.vdt.recordingOn, false); assert.deepStrictEqual(nums(r), [6, 5, 4, 3, 2, 1]);
+  assert.strictEqual(target(F.M.initGui().now[0]), "vdt/DriveChartDetails");
+  click("SelectStartRecording"); F.M.initGui(); assert.strictEqual(F.st.vdt.recordingOn, false);
+  // manual recording not allowed, or unusable stored values: Start does nothing
+  F = fresh(); F.st.vdt.recording = false; nofr(click("SelectStartRecording"), "recording not allowed"); assert.strictEqual(F.st.vdt.recordingOn, false);
+  F = fresh(); F.st.vdt.files = "bad"; nofr(click("SelectStartRecording"), "bad files");
+  F = fresh(); F.st.system.clock = "now"; nofr(click("SelectStartRecording"), "bad clock"); assert.strictEqual(F.st.vdt.files.length, 3);
+  console.log("vdt_recording_start_stop_pair_and_state_sticks");
 })();
 
 console.log("ok");
