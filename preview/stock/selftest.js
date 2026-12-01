@@ -2224,7 +2224,7 @@ console.log("hdtraffic_emnavi_sysupdate_static");
     var r = F.M.jump(c); assert.strictEqual(F.M.top(), c); assert.strictEqual(r.now[r.now.length > 3 ? 3 : 0].ctxtId, c.split("/")[1]);
   });
   var c = F.M.connect().now;
-  ["backupparking", "diag", "tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
+  ["backupparking", "tutorial", "mobile911"].forEach(function (a) { eNone(c, a); });
   [["backupparking", "SelectVideoSettings"], ["backupparking", "AdjustAvailable"], ["backupparking", "MiniViewOn"], ["diag", "DiagLoaded"], ["diag", "ReadDTC"], ["mobile911", "TransferToHandset"]].forEach(function (e) {
     nofr(ev(F.M, e[0], e[1]), e[0] + "/" + e[1]);
   });
@@ -4098,6 +4098,101 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   keep = JSON.stringify(F.st);
   assert.strictEqual(lastCtx(click("common", "Global.Yes")), "syssettings/SystemTab"); assert.strictEqual(JSON.stringify(F.st), keep);
   console.log("communication_settings_reset_dialog_resets_and_leaves_a_clean_stack");
+})();
+
+// ---- last dead controls (B19): diagnostics ----
+(function () {
+  var F, r;
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(id, p) { return sendTo(F.M, "diag", id, p); }
+  function dg(frames, id) { return ef(frames, "diag", id); }
+  function openDiag() { F = fresh(); r = ev(F.M, "syssettings", "SelectDiagnostics"); assert.strictEqual(lastCtx(r), "diag/Diagnostics"); assert.strictEqual(F.M.top(), "diag/Diagnostics"); return r; }
+
+  // entry frames: the test list, the mode and the idle button state
+  openDiag();
+  var c = F.M.connect().now;
+  assert.deepStrictEqual(dg(c, "TestModeStatus"), [{ mode: "NormalTestMode" }]);
+  assert.deepStrictEqual(dg(c, "TestInfo"), [{ testInfo: [{ TestID: 11, TestName: "Trouble codes" }, { TestID: 12, TestName: "Display check" }, { TestID: 13, TestName: "Audio path check" }], totalNoOfTest: 3, endOfList: true }]);
+  var idle = dg(c, "GUIState")[0];
+  assert.strictEqual(idle.exitText, "EXIT"); assert.strictEqual(idle.enterEnabled, true); assert.strictEqual(idle.keypadButtonsStatus.length, 10);
+  assert.strictEqual(dg(c, "TestStatus").length, 0); assert.strictEqual(dg(c, "DataResponse").length, 0);
+  assert.strictEqual(dg(F.M.show("diag/Diagnostics").later, "TestInfo").length, 1);
+
+  // ReadDTC lists the stored codes and the screen goes to its running state
+  r = click("ReadDTC", { testId: 11 });
+  assert.strictEqual(F.st.diag.running, 11);
+  assert.deepStrictEqual(dg(r.now, "TestStatus"), [{ teststatus: "Trouble codes - Running" }]);
+  assert.deepStrictEqual(dg(r.now, "DataResponse"), [{ dataresponse: { response_message: "B1A02  Rear camera circuit open\nU0155  Cluster link timeout\nC1B40  Wheel speed signal implausible" }, endOfData: true }]);
+  var run = dg(r.now, "GUIState")[0];
+  assert.strictEqual(run.exitText, "END"); assert.strictEqual(run.enterEnabled, false); assert.strictEqual(run.clearEnabled, false); assert.strictEqual(run.keypadEnabled, false);
+  assert.strictEqual(F.M.top(), "diag/Diagnostics");
+  // a running test blocks a second one, Clear and the mode switch
+  nofr(click("ReadDTC", { testId: 12 }), "second test"); nofr(click("ClearDTC"), "clear while running"); nofr(click("ActivateJCITest"), "mode while running");
+  assert.strictEqual(F.st.diag.codes.length, 3);
+  // the second read: a new page is told the running state and the data
+  c = F.M.connect().now;
+  assert.strictEqual(dg(c, "GUIState")[0].exitText, "END"); assert.strictEqual(dg(c, "TestStatus")[0].teststatus, "Trouble codes - Running");
+  assert.ok(/B1A02/.test(dg(c, "DataResponse")[0].dataresponse.response_message));
+
+  // EndTest ends it: the idle buttons come back, the data stays, the test can run again
+  r = click("EndTest");
+  assert.strictEqual(F.st.diag.running, null);
+  assert.strictEqual(dg(r.now, "GUIState")[0].exitText, "EXIT"); assert.strictEqual(dg(r.now, "GUIState")[0].enterEnabled, true);
+  assert.deepStrictEqual(dg(r.now, "TestStatus"), [{ teststatus: "Trouble codes - Ended" }]);
+  nofr(click("EndTest"), "end with no test");
+  assert.ok(/B1A02/.test(dg(F.M.connect().now, "DataResponse")[0].dataresponse.response_message));
+  assert.strictEqual(dg(click("ReadDTC", { testId: 12 }).now, "DataResponse")[0].dataresponse.response_message, "Display check passed");
+  click("EndTest");
+
+  // ClearDTC empties the codes for real: the same test read again lists none
+  r = click("ClearDTC");
+  assert.deepStrictEqual(F.st.diag.codes, []);
+  assert.deepStrictEqual(dg(r.now, "TestStatus"), [{ teststatus: "Trouble codes - Cleared" }]);
+  assert.strictEqual(dg(r.now, "DataResponse")[0].dataresponse.response_message, "No trouble codes stored");
+  r = click("ReadDTC", { testId: 11 });
+  assert.strictEqual(dg(r.now, "DataResponse")[0].dataresponse.response_message, "No trouble codes stored");
+  click("EndTest");
+
+  // bad ids and payloads change nothing
+  var keep = JSON.stringify(F.st);
+  [undefined, null, {}, { testId: 99 }, { testId: "11" }, { testId: 1.5 }, { testId: 10010 }, { testId: null }].forEach(function (p) { nofr(click("ReadDTC", p), "ReadDTC " + JSON.stringify(p)); });
+  assert.strictEqual(JSON.stringify(F.st), keep);
+
+  // the JCI pair: the long press swaps the list and the mode, the second one swaps it back
+  r = click("ActivateJCITest");
+  assert.strictEqual(F.st.diag.mode, "JCITestMode");
+  assert.deepStrictEqual(dg(r.now, "TestModeStatus"), [{ mode: "JCITestMode" }]);
+  assert.strictEqual(dg(r.now, "TestInfo")[0].testInfo[0].TestID, 10010); assert.strictEqual(dg(r.now, "TestInfo")[0].totalNoOfTest, 2);
+  assert.strictEqual(r.now.filter(function (f) { return f.msgId === "ClearScreen"; }).length, 1);
+  nofr(click("ActivateJCITest"), "already JCI");
+  nofr(click("ReadDTC", { testId: 11 }), "a normal id in JCI mode");
+  assert.strictEqual(dg(click("ReadDTC", { testId: 10020 }).now, "DataResponse")[0].dataresponse.response_message, "Backlight ramp completed");
+  nofr(click("DeactivateJCITest"), "mode switch while running");
+  click("EndTest");
+  assert.strictEqual(dg(F.M.connect().now, "TestModeStatus")[0].mode, "JCITestMode");
+  r = click("DeactivateJCITest");
+  assert.strictEqual(F.st.diag.mode, "NormalTestMode"); assert.strictEqual(dg(r.now, "TestInfo")[0].totalNoOfTest, 3);
+  nofr(click("DeactivateJCITest"), "already Normal");
+
+  // Deactivation leaves the screen and the session: nothing runs, the windows are empty, the Back stack is clean, the codes stay
+  openDiag(); click("ActivateJCITest"); click("ReadDTC", { testId: 10020 }); assert.strictEqual(F.st.diag.running, 10020);
+  r = click("Deactivation");
+  assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(F.M.top(), HOME);
+  assert.strictEqual(F.st.diag.running, null); assert.strictEqual(F.st.diag.status, ""); assert.strictEqual(F.st.diag.data, ""); assert.strictEqual(F.st.diag.mode, "NormalTestMode");
+  assert.strictEqual(F.st.diag.codes.length, 3);
+  assert.deepStrictEqual(dg(r.now, "TestModeStatus"), [{ mode: "NormalTestMode" }]);
+  assert.strictEqual(ev(F.M, "common", "Global.GoBack").now.length, 0);
+  r = ev(F.M, "syssettings", "SelectDiagnostics"); assert.strictEqual(lastCtx(r), "diag/Diagnostics");
+  assert.strictEqual(dg(r.later, "TestInfo")[0].totalNoOfTest, 3);
+  // entered from a screen deeper in the stack, Deactivation lands on the screen it was opened from
+  F = fresh(); ev(F.M, "system", "SelectApplications"); ev(F.M, "syssettings", "SelectDiagnostics");
+  assert.strictEqual(lastCtx(click("Deactivation")), "system/Applications");
+  assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), HOME);
+  // opened by a jump onto an empty stack: Deactivation still goes somewhere
+  F = fresh(); F.M.jump("diag/Diagnostics"); assert.strictEqual(lastCtx(click("Deactivation")), HOME);
+  // unusable stored values send nothing
+  F = fresh(); F.st.diag.codes = "bad"; assert.strictEqual(dg(F.M.connect().now, "TestInfo").length, 0); nofr(click("ReadDTC", { testId: 11 }), "bad state");
+  console.log("diag_engine_read_clear_end_deactivate_and_jci_pair");
 })();
 
 console.log("ok");

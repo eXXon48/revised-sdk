@@ -377,6 +377,23 @@
     ],
     "eol": { "driveChart": true, "doctor": true }, "transfer": { "driveChart": false, "doctor": false }
   },
+  "diag": {
+    "mode": "NormalTestMode", "running": null, "status": "", "data": "",
+    "codes": [
+      { "code": "B1A02", "text": "Rear camera circuit open" },
+      { "code": "U0155", "text": "Cluster link timeout" },
+      { "code": "C1B40", "text": "Wheel speed signal implausible" }
+    ],
+    "tests": [
+      { "id": 11, "name": "Trouble codes", "kind": "codes" },
+      { "id": 12, "name": "Display check", "kind": "result", "result": "Display check passed" },
+      { "id": 13, "name": "Audio path check", "kind": "result", "result": "Audio path check passed" }
+    ],
+    "jciTests": [
+      { "id": 10010, "name": "Trouble code archive", "kind": "codes" },
+      { "id": 10020, "name": "Backlight ramp", "kind": "result", "result": "Backlight ramp completed" }
+    ]
+  },
   "hdtrafficimage": { "hdStatus": 0 },
   "emnavi": { "location": { "isValidInfo": 1, "showNeedle": 1, "heading": "SE", "latitude": 12.3, "longitude": -45.6, "altitude": 56, "altitudeUnit": "FT" } },
   "sysupdate": { "os": "10.20.300A", "gracenote": "2020.01", "failsafe": "1.0.0" }
