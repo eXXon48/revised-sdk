@@ -29,6 +29,9 @@
 // place that opens the Communication settings screen, so there the event opens syssettings/CommunicationSettings; from anywhere else it
 // opens the Display tab (routes.json).
 // An Entertainment item is enabled by its audioSourceId (FMRadio, AMRadio, USB_A, ...).
+// Home long press. The status bar Home button sends common Global.IntentHomeLongPress for a long press (when no clock long press came before it,
+// which would open Diagnostics instead). The stock GUI names no outcome. The simulator picks: it does what a short press does and goes Home with
+// a clean Back stack (routes.json), so the press can be repeated from any screen and Back has nothing to return to.
 
 // audioSourceId -> appName used by StatusMenu (USB sources use StatusMenuUSBAudio instead)
 var SOURCE_APP = { FMRadio: "fmradio", AMRadio: "amradio", BTAudio: "btaudio", AuxIn: "auxin", CD: "cd", DAB: "dab" };

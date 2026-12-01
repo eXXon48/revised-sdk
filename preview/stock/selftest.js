@@ -4367,4 +4367,30 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   console.log("emergency_call_answers_at_once_transfers_and_every_end_leaves_a_clean_stack");
 })();
 
+// ---- last dead controls (B2, B4): the Home long press and the Tune dial centre press ----
+(function () {
+  var F, r;
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  // Home long press: Home with a clean stack, from a deep screen and from Home itself
+  F = fresh(); ev(F.M, "system", "SelectApplications"); ev(F.M, "system", "SelectDriveRecord");
+  assert.strictEqual(F.M.top(), "vdt/DriveChartDetails");
+  var keep = JSON.stringify(F.st);
+  r = ev(F.M, "common", "Global.IntentHomeLongPress");
+  assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(F.M.top(), HOME); assert.strictEqual(JSON.stringify(F.st), keep);
+  assert.strictEqual(ev(F.M, "common", "Global.GoBack").now.length, 0, "no stack left");
+  assert.strictEqual(lastCtx(ev(F.M, "common", "Global.IntentHomeLongPress")), HOME);
+  // the Tune dial centre press, both bands: back to NowPlaying, the tuned station and the stack as they were
+  [["fmradio", "SelectRadioFM", "SelectTune"], ["amradio", "SelectRadioAM", "SelectTune"]].forEach(function (b) {
+    F = fresh(); ev(F.M, "system", b[1]); ev(F.M, b[0], b[2]);
+    assert.strictEqual(F.M.top(), b[0] + "/Tune", b[0]);
+    sendTo(F.M, b[0], "TuneUp", { stepCount: 1 });
+    var tuned = F.st[b[0]].freq, snap = JSON.stringify(F.st);
+    r = ev(F.M, b[0], "StationFrequencyShortPress");
+    assert.strictEqual(lastCtx(r), b[0] + "/NowPlaying", b[0]); assert.strictEqual(F.M.top(), b[0] + "/NowPlaying", b[0]);
+    assert.strictEqual(F.st[b[0]].freq, tuned, b[0]); assert.strictEqual(JSON.stringify(F.st), snap, b[0]);
+    assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), HOME, b[0]);
+  });
+  console.log("home_long_press_and_tune_dial_centre_press_have_an_outcome");
+})();
+
 console.log("ok");

@@ -24,6 +24,9 @@
 // common/Global.AddToFavorites, sent by a long press of the Favorites button (NowPlaying) and of the centre of the Tune dial in both
 // apps, is a common event: favorites.js answers it for the FMRadio and AMRadio sources. The stock GUI names no outcome, so the simulator
 // picks one: the tuned station is stored in the first free favorites slot and the favorites screens show it afterwards.
+// StationFrequencyShortPress, a short press of the centre of the Tune dial (the dial lives on the Tune screen only), is sent in both apps and the
+// stock GUI names no outcome. The simulator picks: the dial already tunes with its turns (TuneUp, TuneDown), so the press confirms the tuned
+// station and goes Back to NowPlaying (routes.json), with the tuner state as it was.
 //
 // FM genre seek. The AutoMemory row "Genre Seek" sends SelectGenreSeek and opens the GenreSeek screen, which shows the tuner like NowPlaying
 // with a genre button (SelectChangeGenre) and the seek buttons. ChangeGenre lists the genres; the stock GUI hard-codes that list (the North
