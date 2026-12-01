@@ -5,6 +5,8 @@
 //!   rvp-pack <src_dir> <out.rvp> [--sig <core.minisig>]
 //!   rvp-pack --extract-core <in.rvp> <out.core>   (signed or unsigned input)
 //!
+//! Edits of stock SM services print one `rvp-pack: warning:` line each (with the package's reason).
+//!
 //! `--extra-stock <paths-file>` (any position, any form) appends `<f|d|l> <abs path>` lines to the
 //! built-in stock list, so test packages can modify fixture files that are not in stock.
 use std::path::Path;
@@ -13,7 +15,7 @@ use std::process::ExitCode;
 use rvp::container::{container_read, container_write};
 use rvp::hash::blake2b512_hex;
 use rvp::pack::{check_signable, pack_dir, unpack_mem};
-use rvp::smsvc::sm_services;
+use rvp::smsvc::{sm_services, stock_edits};
 use rvp::stock::{check_stock, Stock};
 
 const USAGE: &str = "usage:
@@ -48,6 +50,9 @@ fn checked(core: Vec<u8>, extra: &str) -> Result<Vec<u8>, String> {
     check_stock(&m, &Stock::parse(&format!("{STOCK}\n{extra}"))).map_err(|e| e.to_string())?;
     let (m, entries) = unpack_mem(&core).map_err(|e| e.to_string())?;
     sm_services(&m, &entries).map_err(|e| e.to_string())?;
+    for w in stock_edits(&m, &entries).map_err(|e| e.to_string())? {
+        eprintln!("rvp-pack: warning: {w}");
+    }
     Ok(core)
 }
 

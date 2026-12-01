@@ -2,10 +2,11 @@ name: build
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [ main, develop ]
+    # v* = prod release; dev/v<manifest version>.<n> = dev prerelease (dev root + dev hosts)
+    tags: [ 'v*', 'dev/v*' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, develop ]
 
 permissions:
   contents: read
@@ -51,7 +52,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/dev/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,27 +60,61 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0   # branch heads for the tag-on-branch check
 
       - name: Require embedded root key and matching version
         run: |
-          if [ ! -f daemon/trust/root.pub ]; then
-            echo "::error::daemon/trust/root.pub is missing: a release must embed the owner root public key"
-            exit 1
-          fi
-          if cmp -s daemon/trust/root.pub catalog-dev/root.pub; then
-            echo "::error::daemon/trust/root.pub is the dev root (catalog-dev/root.pub): a release needs the owner root key"
-            exit 1
-          fi
-          if ! sed -n 2p daemon/trust/root.pub | grep -Eq '^RW[A-Za-z0-9+/=]+$'; then
-            echo "::error::daemon/trust/root.pub line 2 is not a minisign public key"
-            exit 1
-          fi
           ver="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' ui/deploy/store-manifest.json | head -n1)"
-          if [ -z "$ver" ] || [ "$GITHUB_REF_NAME" != "v$ver" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match store-manifest.json version '$ver'"
+          case "$GITHUB_REF_NAME" in
+            dev/v*)
+              # dev: 4-part version (the api accepts only digits and dots), root-dev.pub, dev hosts
+              root=daemon/trust/root-dev.pub
+              branch=develop
+              tagver="${GITHUB_REF_NAME#dev/v}"
+              if [ -z "$ver" ] || [ "${tagver%.*}" != "$ver" ] || ! printf '%s' "${tagver##*.}" | grep -Eq '^[0-9]+$'; then
+                echo "::error::dev tag $GITHUB_REF_NAME must be dev/v$ver.<n> (store-manifest.json version '$ver')"
+                exit 1
+              fi
+              if cmp -s "$root" daemon/trust/root.pub; then
+                echo "::error::$root equals the prod root: dev builds need their own root"
+                exit 1
+              fi
+              {
+                echo "REVISED_ROOT_PUB=$PWD/$root"
+                echo "REVISED_API_BASE=https://dev-api.cmu-revised.com/v1"
+                echo "REVISED_DL_BASE=https://dl-dev.cmu-revised.com"
+                echo "PRERELEASE=true"
+              } >> "$GITHUB_ENV"
+              ;;
+            *)
+              root=daemon/trust/root.pub
+              branch=main
+              tagver="${GITHUB_REF_NAME#v}"
+              if [ -z "$ver" ] || [ "$tagver" != "$ver" ]; then
+                echo "::error::tag $GITHUB_REF_NAME does not match store-manifest.json version '$ver'"
+                exit 1
+              fi
+              echo "PRERELEASE=false" >> "$GITHUB_ENV"
+              ;;
+          esac
+          # prod tags only on main, dev tags only on develop
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "::error::tag $GITHUB_REF_NAME is not on $branch"
             exit 1
           fi
-          echo "VER=$ver" >> "$GITHUB_ENV"
+          if [ ! -f "$root" ]; then
+            echo "::error::$root is missing: a release must embed an owner root public key"
+            exit 1
+          fi
+          if cmp -s "$root" catalog-dev/root.pub; then
+            echo "::error::$root is the local-sim root (catalog-dev/root.pub): a release needs an owner root key"
+            exit 1
+          fi
+          if ! sed -n 2p "$root" | grep -Eq '^RW[A-Za-z0-9+/=]+$'; then
+            echo "::error::$root line 2 is not a minisign public key"
+            exit 1
+          fi
+          echo "VER=$tagver" >> "$GITHUB_ENV"
 
       - name: Install zig
         uses: mlugg/setup-zig@v2
@@ -100,12 +135,16 @@ jobs:
         run: |
           cargo build --release --bin rvp-pack
           STORE_SRC_ONLY=1 sh ui/deploy/mk-store-pkg.sh
+          # a dev tag adds a 4th version part the manifest in git does not carry
+          sed -i "s/\"version\": *\"[^\"]*\"/\"version\": \"$VER\"/" catalog-dev/store-src/manifest.json
+          grep -q "\"version\": \"$VER\"" catalog-dev/store-src/manifest.json
           target/release/rvp-pack catalog-dev/store-src "cmu-re-store-$VER.rvp" | tee core.hash
           sha256sum "cmu-re-store-$VER.rvp" | tee "cmu-re-store-$VER.rvp.sha256"
 
       - name: Attach package + checksum to release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ env.PRERELEASE == 'true' }}
           files: |
             cmu-re-store-${{ env.VER }}.rvp
             cmu-re-store-${{ env.VER }}.rvp.sha256

@@ -8,7 +8,7 @@
 #   u.sh js '<code>'   eval in the Opera page via cmu-re-dev-bridge (installed by reset), print the result
 #   u.sh ctl '<line>'  raw line to the daemon ctl FIFO (open | <keycode>)
 #   u.sh log           daemon log tail
-#   u.sh opera         launch desktop Opera 12.10 on the sim page
+#   u.sh opera         launch desktop Opera 12.10 on the sim page (unit.html: the HMI in an 800x480 frame)
 export MSYS_NO_PATHCONV=1
 [ -f "$(dirname "$0")/local.env" ] && . "$(dirname "$0")/local.env"   # OPERA (git-ignored)
 D=$(cd "$(dirname "$0")" && pwd)
@@ -42,7 +42,7 @@ reset)
     mkdir -p /data_persist/cmu-re/store && md5sum /jci/sm/sm.conf /jci/sm/sm_WCP.conf /jci/scripts/start_normal_mode.sh > /data_persist/cmu-re/store/stock.md5; cd /sim && \
     $BIN --install-file /catalog-dev/pkgs/cmu-re-sys-time-1.2.0.rvp --keys /catalog-dev/keys.json && \
     $BIN --install-file /catalog-dev/pkgs/cmu-re-sys-trust-1.0.0.rvp --keys /catalog-dev/keys.json && \
-    $BIN --install-file /catalog-dev/pkgs/cmu-re-store-0.6.0.rvp --keys /catalog-dev/keys.json && \
+    $BIN --install-file \$(ls /catalog-dev/pkgs/cmu-re-store-*.rvp | sort -V | tail -1) --keys /catalog-dev/keys.json && \
     $BIN --install-file /catalog-dev/pkgs/cmu-re-dev-bridge-1.0.0.rvp --keys /catalog-dev/keys.json && \
     sed -i 's/\"name\": \"cmu-re-dev-bridge\",/&\"dev_only\":true,/' /data_persist/cmu-re/pkg/.state/installed.json && \
     $BIN --install-file /catalog-dev/pkgs/t-hmi-hello-1.0.0.rvp --keys /catalog-dev/keys.json" ;;
@@ -56,6 +56,6 @@ js)
   else echo "no reply (dev bridge installed? HMI page started?)"; fi ;;
 ctl) podman exec rvp-sim sh -c "echo '$2' > /tmp/rvp-ctl" ;;
 log) podman logs --tail "${2:-30}" rvp-sim 2>&1 ;;
-opera) ("${OPERA:?set OPERA=<path to opera.exe> in local.env}" "http://127.0.0.1:8750/jci/gui/index.html" >/dev/null 2>&1 &) ;;
+opera) ("${OPERA:?set OPERA=<path to opera.exe> in local.env}" "http://127.0.0.1:8750/jci/gui/unit.html" >/dev/null 2>&1 &) ;;
 *) sed -n 2,11p "$0"; exit 1 ;;
 esac

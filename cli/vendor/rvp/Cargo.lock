@@ -335,6 +335,7 @@ dependencies = [
  "base64",
  "diffy",
  "ed25519-compact",
+ "libc",
  "md-5",
  "qrcodegen",
  "ring",

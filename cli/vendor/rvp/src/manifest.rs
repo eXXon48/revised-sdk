@@ -127,6 +127,19 @@ pub struct Manifest {
     /// Package settings (store UI + templates rendered into the jail). Emitted only when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<crate::config::Config>,
+    /// Jail scripts the daemon runs after install/update and before uninstall. Emitted only when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scripts: Option<Scripts>,
+}
+
+/// `scripts`: relative jail paths of executable `new` files of the package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scripts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uninstall: Option<String>,
 }
 
 fn is_false(b: &bool) -> bool {

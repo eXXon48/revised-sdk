@@ -1,5 +1,6 @@
 //! Deterministic POSIX ustar (Package Format §3): sorted names, uid/gid/mtime 0,
-//! mode 0644/0755, names ≤ 100 bytes (no prefix / GNU / pax), two zero blocks at the end.
+//! mode 0644/0755, names ≤ 100 bytes or ≤ 255 split into the POSIX prefix field (no GNU / pax),
+//! two zero blocks at the end.
 
 use crate::RvpError;
 use std::io::Read;
@@ -51,17 +52,49 @@ fn header(e: &UstarEntry) -> Result<[u8; BLOCK], RvpError> {
     header_for(&e.name, e.data.len() as u64, e.is_dir)
 }
 
+/// Splits a member name into the ustar `(prefix, name)` fields. Names up to 100 bytes keep an
+/// empty prefix; longer ones split at the leftmost '/' that lets the rest fit the 100-byte name
+/// field with at most 155 bytes before it (one canonical split, so the archive stays deterministic).
+fn split_name(name_s: &str) -> Result<(&[u8], &[u8]), RvpError> {
+    let name = name_s.as_bytes();
+    if !name.is_empty() && name.len() <= 100 {
+        return Ok((&[], name));
+    }
+    if name.len() <= 255 {
+        if let Some(i) = (1..=155.min(name.len() - 1))
+            .find(|&i| name[i] == b'/' && name.len() - i - 1 <= 100 && i + 1 < name.len())
+        {
+            return Ok((&name[..i], &name[i + 1..]));
+        }
+    }
+    Err(err(format!(
+        "entry name is {} bytes, ustar allows 1..=100 (up to 255 with a '/' split): {name_s}",
+        name.len()
+    )))
+}
+
+/// Joins the ustar `prefix` and `name` fields back into the member name.
+fn join_name(h: &[u8]) -> Result<String, RvpError> {
+    let field = |f: &[u8]| -> Result<String, RvpError> {
+        let n = f.iter().position(|&b| b == 0).unwrap_or(f.len());
+        std::str::from_utf8(&f[..n])
+            .map(str::to_string)
+            .map_err(|_| err("entry name is not UTF-8"))
+    };
+    let (prefix, name) = (field(&h[345..500])?, field(&h[..100])?);
+    Ok(if prefix.is_empty() {
+        name
+    } else {
+        format!("{prefix}/{name}")
+    })
+}
+
 /// The exact header [`ustar_write`] emits for one member.
 fn header_for(name_s: &str, size: u64, is_dir: bool) -> Result<[u8; BLOCK], RvpError> {
-    let name = name_s.as_bytes();
-    if name.is_empty() || name.len() > 100 {
-        return Err(err(format!(
-            "entry name is {} bytes, ustar allows 1..=100: {name_s}",
-            name.len()
-        )));
-    }
+    let (prefix, name) = split_name(name_s)?;
     let mut h = [0u8; BLOCK];
     h[..name.len()].copy_from_slice(name);
+    h[345..345 + prefix.len()].copy_from_slice(prefix);
     octal(&mut h[100..108], if is_dir { 0o755 } else { 0o644 })?;
     octal(&mut h[108..116], 0)?;
     octal(&mut h[116..124], 0)?;
@@ -140,13 +173,7 @@ pub fn ustar_read(buf: &[u8]) -> Result<Vec<UstarEntry>, RvpError> {
         if parse_octal(&h[148..156])? != checksum(h) {
             return Err(err("header checksum mismatch"));
         }
-        if h[345..500].iter().any(|&b| b != 0) {
-            return Err(err("ustar prefix field is not supported"));
-        }
-        let name_len = h[..100].iter().position(|&b| b == 0).unwrap_or(100);
-        let name = std::str::from_utf8(&h[..name_len])
-            .map_err(|_| err("entry name is not UTF-8"))?
-            .to_string();
+        let name = join_name(h)?;
         let is_dir = match h[156] {
             b'0' | 0 => false,
             b'5' => true,
@@ -204,10 +231,7 @@ pub fn ustar_stream(r: &mut dyn Read, on: &mut OnMember) -> Result<(), RvpError>
                 Err(e) => Err(err(format!("archive: {e}"))),
             };
         }
-        let name_len = h[..100].iter().position(|&b| b == 0).unwrap_or(100);
-        let name = std::str::from_utf8(&h[..name_len])
-            .map_err(|_| err("entry name is not UTF-8"))?
-            .to_string();
+        let name = join_name(&h)?;
         let size = parse_octal(&h[124..136])?;
         let is_dir = h[156] == b'5';
         if let Some(p) = &prev {

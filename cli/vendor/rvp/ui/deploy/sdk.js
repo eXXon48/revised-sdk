@@ -348,12 +348,24 @@
     loadScript(entry.base + entry.main, function () {
       if (pendingKey !== key) return;   // closed/superseded while loading
       pendingKey = null;
-      if (!registered[key]) { logMsg(key + ": main loaded but did not call RevisedHMI.register"); return; }
+      if (!registered[key]) { storeReport(key, "main loaded but did not call RevisedHMI.register"); logMsg(key + ": main loaded but did not call RevisedHMI.register"); return; }
+      storeReport(key, null);
       openOverlay(entry, key, registered[key]);
     }, function () {
       if (pendingKey === key) pendingKey = null;
+      storeReport(key, "FAILED to load " + entry.base + entry.main);
       logMsg(key + ": FAILED to load " + entry.base + entry.main);
     });
+  }
+
+  // the store's own page: did its UI load (confirms or rolls back a store update in trial).
+  // Once per page life; the daemon ignores it when no trial is armed.
+  var storeReported = false;
+  function storeReport(key, err) {
+    var d = window.__rvpDaemon;
+    if (storeReported || key !== FALLBACK.pkg + "/" + FALLBACK.id || !d) return;
+    storeReported = true;
+    try { d.send(err ? { control: "store", action: "ui-bad", value: { error: err } } : { control: "store", action: "ui-ok" }); } catch (e) {}
   }
 
   // ---- on-demand services (daemon WS via the injector's __rvpDaemon) ---------

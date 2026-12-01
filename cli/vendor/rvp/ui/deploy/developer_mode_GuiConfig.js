@@ -2,7 +2,7 @@
  * ----------------------------------------------------------------------------
  * Stock index.html loads  ../../data/integration/developer_mode_GuiConfig.js
  * if it exists. That is this file: the outward file of package `cmu-re-store`
- * (installed by the Revised daemon, the only file the package puts outside its jail).
+ * (installed by the Revised daemon; besides it the package only adds its SM service entry).
  * It is removed by uninstalling the package and by a tripwire restore.
  *
  * What it does, all client-side, no native cooperation:

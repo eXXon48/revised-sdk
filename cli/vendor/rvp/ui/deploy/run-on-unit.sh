@@ -19,18 +19,24 @@
 # exactly one each of cmu-re-sys-time-*.rvp, cmu-re-sys-trust-*.rvp, cmu-re-store-*.rvp and
 # s4/stockref.md5 (mk-store-pkg.sh drops them here), s4/keys.json + s4/keys.json.minisig,
 # s4/t2/t2-stock.paths, s4/t2/stock.md5.
-#   ssh ... 'CATALOG=http://<dev-pc>:8740/ sh /tmp/rvp-spike/run-on-unit.sh'
+#   ssh ... 'CATALOG=http://<dev-pc>:8780/v1 DL=http://<dev-pc>:8750/catalog sh /tmp/rvp-spike/run-on-unit.sh'
+# CATALOG = store api base, DL = keys.json host (the daemon defaults to the production hosts).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ST=/data_persist/cmu-re/store
 JAIL=/data_persist/cmu-re/pkg/cmu-re-store
-CATALOG=${CATALOG:?set CATALOG=http://<dev-pc>:8740/}
+CATALOG=${CATALOG:?set CATALOG=http://<dev-pc>:8780/v1}
 # dev-only: pause after each progress frame so the UI stages are readable (0 = off)
 DELAY=${RVP_STAGE_DELAY_MS:-300}
 DLOG=/tmp/revised-daemon.log
+# SM service of the store (cmu-re-store >= 0.8.0); SM knows it only after a reboot
+SMCTL="env LD_LIBRARY_PATH=/jci/lib:/usr/lib /jci/sm/smctl"
+sm_known() { $SMCTL -g -t info -n revised_store 2>&1 | grep -q STATUS_SUCCESS; }
 
 echo ">> stop old ws-logger spike; refuse if the daemon runs"
 kill $(pidof rvp-ws-logger) 2>/dev/null || true
+# a killed SM service is restarted by SM; a commanded stop is final
+if sm_known; then $SMCTL -s -w -n revised_store >/dev/null 2>&1 || true; fi
 if [ -n "$(pidof revised-daemon)" ]; then
   echo "stop the daemon first: kill $(pidof revised-daemon)"
   exit 1
@@ -72,9 +78,14 @@ for RVP in $RVPS; do
   "$HERE/revised-daemon-arm" --install-file "$RVP" --keys "$HERE/s4/keys.json"
 done
 
-echo ">> start jail daemon (catalog $CATALOG)"
-RVP_STAGE_DELAY_MS=$DELAY nohup "$JAIL/bin/revised-daemon" --listen 127.0.0.1:2777 --catalog "$CATALOG" \
+if sm_known; then
+  echo ">> start the SM service revised_store (its args; the catalog comes from $ST/config)"
+  $SMCTL -l -w -n revised_store
+else
+echo ">> start jail daemon (catalog $CATALOG; SM starts it from the next boot)"
+RVP_STAGE_DELAY_MS=$DELAY nohup "$JAIL/bin/revised-daemon" --listen 127.0.0.1:2777 --catalog "$CATALOG" ${DL:+--dl "$DL"} \
   --extra-stock "$ST/t2-stock.paths" --ctl /tmp/rvp-ctl > "$DLOG" 2>&1 < /dev/null &
+fi
 sleep 2
 echo ">> daemon pid(s): $(pidof revised-daemon)"
 cat "$DLOG"

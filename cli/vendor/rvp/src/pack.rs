@@ -122,6 +122,23 @@ pub(crate) fn check_name(what: &str, n: &str) -> Result<(), RvpError> {
     }
 }
 
+/// Each script is a jail `new` file of the package with an owner-exec mode.
+fn check_scripts(m: &Manifest, s: &crate::manifest::Scripts) -> Result<(), RvpError> {
+    let all = [s.install.as_deref(), s.uninstall.as_deref()];
+    if all.iter().all(Option::is_none) {
+        return Err(err("scripts: names no install or uninstall script"));
+    }
+    for p in all.into_iter().flatten() {
+        let f = m.files.iter().find(|f| f.live == p && f.r#type == FileType::New && !p.starts_with('/'));
+        let f = f.ok_or_else(|| err(format!("scripts: {p} is not a jail file of type new in files")))?;
+        let exec = u32::from_str_radix(&f.mode, 8).is_ok_and(|m| m & 0o100 != 0);
+        if !exec {
+            return Err(err(format!("scripts: {p} mode {} is not executable", f.mode)));
+        }
+    }
+    Ok(())
+}
+
 /// Manifest-level checks shared by pack and unpack; returns the referenced payload set.
 fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
     if m.format_version != FORMAT_VERSION {
@@ -145,8 +162,9 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
             m.target_cmu
         )));
     }
-    if m.files.is_empty() {
-        return Err(err("manifest lists no files"));
+    // a meta package has no files and only pulls its `depends`
+    if m.files.is_empty() && m.depends.trim().is_empty() {
+        return Err(err("manifest lists no files and no depends"));
     }
     let jailed_new: Vec<&str> = m
         .files
@@ -177,6 +195,9 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
     }
     if let Some(c) = &m.config {
         c.check(m)?;
+    }
+    if let Some(s) = &m.scripts {
+        check_scripts(m, s)?;
     }
     Ok(payloads)
 }

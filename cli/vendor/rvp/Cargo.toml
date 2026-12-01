@@ -72,6 +72,10 @@ name = "roundtrip"
 path = "tests/roundtrip.rs"
 
 [[test]]
+name = "scripts"
+path = "tests/scripts.rs"
+
+[[test]]
 name = "smsvc"
 path = "tests/smsvc.rs"
 

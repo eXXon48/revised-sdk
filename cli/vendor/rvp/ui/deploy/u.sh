@@ -11,15 +11,16 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 KEY=${CMU_KEY:?set CMU_KEY (unit ssh key) in local.env}
 HOST=${CMU_HOST:?set CMU_HOST=cmu@<unit-ip> in local.env}
 K="-o BatchMode=yes -i $KEY -p 36000 $HOST"
-LOG=/tmp/revised-daemon.log
+# the daemon writes the bridge's eval reply to <ctl>.eval (store 0.13.5+), whatever the log level
+EV=/tmp/rvp-ctl.eval
 strip() { sed 's/^VPFS[0-9A-F]\{12,\}//'; }   # the unit's login banner
 case "$1" in
 js)
   # a page reload in the HMI reboots the whole unit ~1 min later (bench 2026-11-16)
   case "$2" in *.reload\(*) echo "refused: reloading the HMI page reboots the unit; use SafeReboot" >&2; exit 1 ;; esac
-  # base64 so quotes/newlines survive ssh + FIFO; wait up to 6 s for the next "eval" log line
+  # base64 so quotes/newlines survive ssh + FIFO; wait up to 6 s for the reply file
   code=$(printf '%s' "$2" | base64 -w0)
-  ssh $K "n=\$(grep -c '\"eval\"' $LOG); echo 'js:eval(atob(\"$code\"))' > /tmp/rvp-ctl; i=0; while [ \$i -lt 30 ]; do [ \$(grep -c '\"eval\"' $LOG) -gt \$n ] && break; usleep 200000; i=\$((i+1)); done; [ \$i -lt 30 ] && grep '\"eval\"' $LOG | tail -1 | sed 's/.*\"action\"://' || echo 'no reply (dev bridge installed? HMI page started?)'" 2>&1 | strip ;;
+  ssh $K "rm -f $EV; echo 'js:eval(atob(\"$code\"))' > /tmp/rvp-ctl; i=0; while [ \$i -lt 30 ]; do [ -f $EV ] && break; usleep 200000; i=\$((i+1)); done; [ -f $EV ] && { sed 's/.*\"action\"://' $EV; echo; } || echo 'no reply (dev bridge installed? HMI page started? store >= 0.13.5?)'" 2>&1 | strip ;;
 sh) ssh $K "$2" 2>&1 | strip ;;
 helpers) sh "$0" js "$(cat "$DIR/rvp-helpers.js")" ;;
 ctl) ssh $K "echo '$2' > /tmp/rvp-ctl" 2>&1 | strip ;;

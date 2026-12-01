@@ -92,9 +92,11 @@ function section(t, name) {
   var d = t.frame.querySelectorAll(".rvp-ditem").filter(function (n) { return text(n) === name; });
   assert(d.length === 1, "drawer item " + name); d[0].onclick();
 }
-function card(t, title) { var c = t.host.querySelectorAll(".rvp-card").filter(function (n) { return text(n).indexOf(title) >= 0; }); return c[0]; }
+function card(t, title) { var c = t.host.querySelectorAll(".rvp-card").concat(t.host.querySelectorAll(".rvp-tile")).filter(function (n) { return text(n).indexOf(title) >= 0; }); return c[0]; }
 function openPage(t, title) { var c = card(t, title); assert(c, "card " + title); c.onclick(); }
-function btns(t) { return t.host.querySelectorAll(".rvp-btn").map(function (b) { return text(b); }); }
+// the action buttons; Rate (in the page header) is checked by rate_visibility
+function btns(t) { return t.host.querySelectorAll(".rvp-btn").filter(function (b) { return !hasCls(b, "rvp-rbtn"); }).map(function (b) { return text(b); }); }
+function hasRate(t) { return !!btn(t, "Rate"); }
 function btn(t, label, root) { return (root || t.host).querySelectorAll(".rvp-btn").filter(function (b) { return text(b) === label; })[0]; }
 function modalText(t) { var m = t.frame.querySelectorAll(".rvp-modal")[0]; return m && hasCls(m, "rvp-on") ? text(m) : ""; }
 function focusCls(t, cls) { for (var i = 0; i < 30; i++) { if (foc(t) && hasCls(foc(t), cls)) return foc(t); t.key(77); } assert.fail("no focusable " + cls); }
@@ -120,7 +122,7 @@ assert(text(t.slot).indexOf("DEV") < 0, "no DEV when devmode off");
 // ---- card_fields -----------------------------------------------------------------
 t = mk(C([I("a1", { rating: { avg: 4.6, count: 23 }, state: "update", installed: "0.9.0", icon: true }), I("a2")]));
 var cd = card(t, "T a1"), ct = text(cd);
-assert(ct.indexOf("T a1") >= 0 && ct.indexOf("sub a1") >= 0 && ct.indexOf("4.6") >= 0, ct);
+assert(ct.indexOf("T a1") >= 0 && ct.indexOf("sub a1") >= 0 && ct.indexOf("4.6") < 0, ct);   // the list shows no rating
 assert.strictEqual(cd.querySelectorAll(".rvp-bi-upd").length, 1, "update: icon");
 assert.strictEqual(cd.querySelectorAll(".rvp-btn").length, 0, "no button on the card");
 var icoReq = store(t).filter(function (e) { return e.action === "asset"; });
@@ -178,7 +180,7 @@ assert(pt.indexOf("Permissions: None") >= 0, pt);
 assert(pt.indexOf("Requires") < 0 && pt.indexOf("Conflicts") < 0, "empty depends/conflicts hidden");
 assert(pt.indexOf("2 KB") >= 0 && pt.indexOf("v1.0.0") >= 0, "stats: size, version");
 var accs = t.host.querySelectorAll(".rvp-acc").map(text);
-assert.deepStrictEqual(accs, ["About", "What's new", "What it changes"]);
+assert.deepStrictEqual(accs, ["About", "What's new", "Technical details"]);
 var bodies = t.host.querySelectorAll(".rvp-accb");
 assert.deepStrictEqual(bodies.map(function (b) { return b.style.display; }), ["block", "none", "none"], "About open, rest collapsed");
 focusCls(t, "rvp-acc"); t.key(77); t.key(13);   // About -> What's new
@@ -189,15 +191,15 @@ t.key(8); openPage(t, "T a2"); pt = text(t.host);
 assert(pt.indexOf("Requires: t-basic (>= 1.0)") >= 0 && pt.indexOf("Conflicts: t-x") >= 0, pt);
 assert(/Permissions: \w+, \w+/.test(pt), pt);
 t.key(8); openPage(t, "T a3");
-assert.deepStrictEqual(t.host.querySelectorAll(".rvp-acc").map(text), ["About"], "nothing new or changed: only About");
+assert.deepStrictEqual(t.host.querySelectorAll(".rvp-acc").map(text), ["About", "Technical details"], "nothing new: About + Technical details (permissions)");
 
 // ---- rate_visibility ---------------------------------------------------------------------------
-t = mk(C([I("a1", { everInstalled: true }), I("a2")]));
-openPage(t, "T a1"); assert(btns(t).indexOf("Rate") >= 0, "linked + everInstalled: Rate"); t.key(8);
-openPage(t, "T a2"); assert(btns(t).indexOf("Rate") < 0, "never installed: no Rate"); t.key(8);
-t.ctl.onDaemon(C([I("a1", { everInstalled: true })], { account: { linked: false } }));
-openPage(t, "T a1"); assert(btns(t).indexOf("Rate") < 0, "unlinked: no Rate"); t.key(8);
-t.ctl.onDaemon(C([I("a1", { everInstalled: true })]));
+t = mk(C([I("a1", { state: "installed", installed: "1.0.0" }), I("a2")]));
+openPage(t, "T a1"); assert(hasRate(t), "linked + installed: Rate"); t.key(8);
+openPage(t, "T a2"); assert(!hasRate(t), "not installed: no Rate"); t.key(8);
+t.ctl.onDaemon(C([I("a1", { state: "installed", installed: "1.0.0" })], { account: { linked: false } }));
+openPage(t, "T a1"); assert(!hasRate(t), "unlinked: no Rate"); t.key(8);
+t.ctl.onDaemon(C([I("a1", { state: "installed", installed: "1.0.0" })]));
 openPage(t, "T a1");
 assert(t.host.querySelectorAll(".rvp-phead")[0].querySelectorAll(".rvp-rbtn").length === 1, "Rate sits in the header");
 assert(text(t.host.querySelectorAll(".rvp-phead")[0]).indexOf("No reviews") >= 0, "no rating yet: No reviews");
@@ -300,6 +302,41 @@ t.key(77); assert.strictEqual(cfgRows(t)[1], "22", "knob moves focus again");
 t.key(13); for (ci = 0; ci < 9; ci++) t.key(77);
 assert.strictEqual(cfgRows(t)[2], "9", "number clamps at max, steps by 1");
 t.key(8); assert(!hasCls(foc(t), "rvp-edit") && hasCls(foc(t), "rvp-cfg"), "Back leaves edit mode first");
+// ---- config_range_tilt: on a focused slider left/right step it; up/down leave edit mode and move ----
+t = mk(C([cfgItem()]));
+openPage(t, "Skin"); btn(t, "Configuration").onclick();
+t.key(77); assert(text(foc(t)).indexOf("Font size") >= 0, "on the slider row");
+t.key(39); assert.strictEqual(cfgRows(t)[1], "18", "tilt right steps up without edit mode");
+t.key(37); t.key(37); assert.strictEqual(cfgRows(t)[1], "14", "tilt left steps down");
+assert(!t.host.querySelectorAll(".rvp-edit").length, "tilt does not enter edit mode");
+t.key(40); assert(text(foc(t)).indexOf("Rows") >= 0, "tilt down moves focus");
+t.key(38); assert(text(foc(t)).indexOf("Font size") >= 0, "tilt up moves focus");
+t.key(13); assert(hasCls(foc(t), "rvp-edit"), "Enter enters edit mode");
+t.key(77); assert.strictEqual(cfgRows(t)[1], "16", "knob steps the value in edit mode");
+t.key(39); assert.strictEqual(cfgRows(t)[1], "18", "tilt right steps in edit mode too");
+t.key(40); assert(!t.host.querySelectorAll(".rvp-edit").length, "tilt down leaves edit mode");
+assert(text(foc(t)).indexOf("Rows") >= 0, "and moves focus down");
+t.key(38); t.key(13); t.key(38);
+assert(!t.host.querySelectorAll(".rvp-edit").length && text(foc(t)).indexOf("Accent") >= 0, "tilt up leaves edit mode and moves up");
+t.key(77); t.key(13); t.key(13); assert(!t.host.querySelectorAll(".rvp-edit").length, "second Enter leaves edit mode");
+t.key(39); assert.strictEqual(cfgRows(t)[2], "3", "tilt right on a number row does nothing");
+// ---- config_range_touch: a tap on the row never enters edit mode; the track takes a finger drag ----
+t = mk(C([cfgItem()]));
+openPage(t, "Skin"); btn(t, "Configuration").onclick();
+var rrow = t.host.querySelectorAll(".rvp-cfg")[1];
+rrow.onclick({ stopPropagation: function () {} });
+assert(!t.host.querySelectorAll(".rvp-edit").length, "a tap on the slider row does not enter edit mode");
+var trk = t.host.querySelectorAll(".rvp-rng")[0], stopped = 0;
+trk._rect = { left: 100, width: 120, top: 0, bottom: 6 };
+var MEV = function (x) { return { clientX: x, stopPropagation: function () { stopped++; }, preventDefault: function () {} }; };
+trk.onmousedown(MEV(220));
+assert.strictEqual(cfgRows(t)[1], "24", "touch at the track end = max");
+assert(stopped > 0, "the drag does not reach the SDK scroll");
+docEv.mousemove(MEV(100)); assert.strictEqual(cfgRows(t)[1], "12", "drag to the start = min");
+docEv.mousemove(MEV(150)); assert.strictEqual(cfgRows(t)[1], "18", "snapped to the step (50/120 of 12..24 -> 17 -> 18)");
+docEv.mouseup(MEV(150));
+assert(!docEv.mousemove && !docEv.mouseup, "drag listeners removed on release");
+assert(!hasCls(btn(t, "Apply"), "dis"), "a drag change enables Apply");
 // ---- config_apply ----
 t = mk(C([cfgItem()]));
 openPage(t, "Skin"); btn(t, "Configuration").onclick();
@@ -410,7 +447,9 @@ assert(card(t, "Revised Store").querySelectorAll(".rvp-bi-info").length === 1 &&
 openPage(t, "Revised Store"); assert.deepStrictEqual(btns(t), [], "store: no Remove"); t.key(8);
 t.ctl.onDaemon(C([I("cmu-re-store", { title: "Revised Store", state: "update", installed: "0.9.0", pinned: true, locked: true }),
   I("st", { category: "System mods", state: "installed", installed: "1.0.0", locked: true })]));
-openPage(t, "Revised Store"); assert.deepStrictEqual(btns(t), ["Update with the update stick"]); t.key(8);
+openPage(t, "Revised Store"); assert.deepStrictEqual(btns(t), ["Update"], "store: updates from the catalog, still no Remove");
+btn(t, "Update").onclick();
+assert.deepStrictEqual([lastStore(t).action, lastStore(t).value], ["plan-update", { name: "cmu-re-store" }]); t.key(8);
 section(t, "SysMods");
 openPage(t, "T st"); assert.deepStrictEqual(btns(t), [], "locked: no Remove");
 
@@ -507,10 +546,9 @@ assert(bg._html.indexOf("M128") < 0, "back restores the menu glyph");
 assert(hasCls(foc(t), "rvp-card"), "focus back in the list");
 
 // ---- rating_stars_svg ----------------------------------------------------------------------------
-t = mk(C([I("s1", { rating: { avg: 3.2, count: 7 }, everInstalled: true, myStars: 2 })]));
+t = mk(C([I("s1", { rating: { avg: 3.2, count: 7 }, state: "installed", installed: "1.0.0", myStars: 2 })]));
 cd = card(t, "T s1");
-assert(text(cd).indexOf("3.2") >= 0 && text(cd).indexOf("★") < 0, "number stays, no glyph");
-assert.deepStrictEqual([stars(cd, "on"), stars(cd, "off")], [3, 2], "card: 3 filled, 2 empty");
+assert(text(cd).indexOf("3.2") < 0 && stars(cd, "on") + stars(cd, "off") === 0, "card: no rating");
 openPage(t, "T s1");
 var ph = t.host.querySelectorAll(".rvp-phead")[0];
 assert(text(ph).indexOf("3.2") >= 0 && text(ph).indexOf("7 reviews") >= 0, text(ph));
@@ -524,19 +562,39 @@ assert(all(t.frame).concat(all(t.slot)).every(function (n) { return n.tagName !=
 // ---- home_order ---------------------------------------------------------------------------------
 var NEWS = [{ date: "2026-11-01", title: "N old", text: "o" }, { date: "2026-11-10", title: "N new", text: "n", pkg: "f2" }];
 var UNL = { linked: false, name: null };
-t = mk(C([I("f1"), I("f2"), I("f3")], { featured: ["f3", "nope", "f1"], news: NEWS, account: UNL }));
+// unlinked: the whole Home is the link call, nothing else
+t = mk(C([I("f1"), I("f2"), I("f3")], { featured: ["f3", "f1"], popular: ["f2"], news: NEWS, account: UNL }));
 section(t, "Home");
-var h = text(t.host), bn = t.host.querySelectorAll(".rvp-banner");
-assert.strictEqual(bn.length, 1, "unlinked: banner");
-var ord = [text(bn[0]), "Featured", "T f3", "T f1", "News", "N new", "N old"].map(function (s) { return h.indexOf(s); });
-assert(ord.every(function (v, i) { return v >= 0 && (i === 0 || v > ord[i - 1]); }), "home order " + ord);
-assert(h.indexOf("T f2") < 0, "only featured packages are cards");
-bn[0].onclick();
-assert(t.host.querySelectorAll(".rvp-pair").length === 1 && lastStore(t).action === "pair-start", "banner opens Pair");
+var h = text(t.host);
+assert.strictEqual(t.host.querySelectorAll(".rvp-hero").length, 1, "unlinked: link screen");
+["Featured", "Popular", "News", "T f1", "N new"].forEach(function (s) { assert(h.indexOf(s) < 0, "unlinked hides " + s); });
+btn(t, "Link this car").onclick();
+assert(t.host.querySelectorAll(".rvp-pair").length === 1 && lastStore(t).action === "pair-start", "button opens Pair");
 t.key(8);
-t = mk(C([I("f1"), I("f2")], { featured: ["f1"], news: NEWS }));
+// linked: Featured, then Popular (minus Featured, unknown names dropped), then News
+t = mk(C([I("f1"), I("f2"), I("f3"), I("f4")], { featured: ["f3", "nope", "f1"], popular: ["f1", "f4", "gone", "f2"], news: NEWS }));
 section(t, "Home");
-assert.strictEqual(t.host.querySelectorAll(".rvp-banner").length, 0, "linked: no banner");
+h = text(t.host);
+assert.strictEqual(t.host.querySelectorAll(".rvp-hero").length, 0, "linked: no link screen");
+var ord = ["Featured", "T f3", "T f1", "Popular", "T f4", "T f2", "News", "N new", "N old"].map(function (s) { return h.indexOf(s); });
+assert(ord.every(function (v, i) { return v >= 0 && (i === 0 || v > ord[i - 1]); }), "home order " + ord);
+assert.strictEqual(h.split("T f1").length - 1, 1, "featured not repeated in Popular");
+t = mk(C([I("f1"), I("f2")], { popular: ["f2"], news: NEWS }));
+section(t, "Home");
+h = text(t.host);
+assert(h.indexOf("Featured") < 0 && h.indexOf("Popular") >= 0, "no Featured header when empty");
+// Home shows tiles, not list cards: cover = screenshot 0 when there is one, else the icon; tap opens the page
+t = mk(C([I("f1", { shots: 2, category: "Apps" }), I("f2")], { popular: ["f1", "f2"], news: [] }));
+section(t, "Home");
+assert.strictEqual(t.host.querySelectorAll(".rvp-card").length, 0, "no list cards on Home");
+assert.strictEqual(t.host.querySelectorAll(".rvp-tile").length, 2, "two tiles");
+assert(t.sent.some(function (m) { return m.action === "asset" && m.value.name === "f1" && m.value.kind === "shot" && m.value.i === 0; }), "f1 cover asks shot 0");
+assert(!t.sent.some(function (m) { return m.action === "asset" && m.value.name === "f2" && m.value.kind === "shot"; }), "f2 has no shot");
+assert(text(card(t, "T f1")).indexOf("Apps") >= 0, "category chip");
+card(t, "T f2").onclick();
+assert(text(t.host).indexOf("About") >= 0, "tile opens the page");
+t = mk(C([I("f1"), I("f2")], { news: NEWS }));
+section(t, "Home");
 t.host.querySelectorAll(".rvp-news").filter(function (n) { return text(n).indexOf("N new") >= 0; })[0].onclick();
 assert(text(t.host).indexOf("T f2") >= 0 && text(t.host).indexOf("About") >= 0, "news pkg opens the page");
 assert.strictEqual(t.titles[t.titles.length - 1], "Revised Store - Home");
@@ -821,6 +879,15 @@ t = mk(C([I("a1", { state: "update", installed: "0.9.0" })], DEV({ tripwire: { n
 openPage(t, "T a1"); btn(t, "Update").onclick();
 t.ctl.onDaemon({ t: "plan", name: "a1", install: ["a1"] });
 assert(text(t.host).indexOf(TWOFF) >= 0, "update confirm: warning");
+// confirm_lists_replaced_packages
+t = mk(C([I("a", { title: "Skin A", state: "installed", installed: "1.0.0" }), I("b")]));
+openPage(t, "T b"); btn(t, "Install").onclick();
+t.ctl.onDaemon({ t: "plan", name: "b", install: ["b"], replaces: ["a"] });
+assert(text(t.host).indexOf("Replaces: Skin A") >= 0, "confirm lists the replaced package: " + text(t.host));
+t = mk(C([I("a", { title: "Skin A", state: "installed", installed: "1.0.0" }), I("b")]));
+openPage(t, "T b"); btn(t, "Install").onclick();
+t.ctl.onDaemon({ t: "plan", name: "b", install: ["b"] });
+assert(text(t.host).indexOf("These packages") >= 0 && text(t.host).indexOf("Replaces") < 0, "no replaces: no line");
 // leave_modal_lists_and_warns
 var LV = [I("u-raw", { state: "installed", installed: "1.0.0", unsigned: true }), I("u-avail", { unsigned: true }), I("a1", { state: "installed", installed: "1.0.0" }),
   I("t-dev", { state: "installed", installed: "1.0.0", devOnly: true }), I("t-dev2", { devOnly: true }),
@@ -925,4 +992,25 @@ assert.strictEqual(t.host.querySelectorAll(".rvp-offs").length, 5, "five steps")
 assert(text(t.host).indexOf("next to the clock") >= 0, "says where the online status shows");
 t.ctl.onDaemon(C(three, { online: true, account: { linked: false } }));
 assert(text(t.host).indexOf("Please connect CMU") < 0, "gone when online");
+// ---- store_update_banner ------------------------------------------------------------------------
+t = mk(C([I("cmu-re-store", { title: "Revised Store", state: "update", installed: "0.9.0", pinned: true, locked: true })]));
+t.ctl.onDaemon({ t: "progress", name: "cmu-re-store", stage: "download", pct: 5 });
+assert(modalText(t).indexOf("Updating Revised Store") >= 0 && modalText(t).indexOf("Keep the ignition on") >= 0, modalText(t));
+assert(modalText(t).indexOf("Downloading… 5%") >= 0, modalText(t));
+assert.strictEqual(t.frame.querySelectorAll(".rvp-modal")[0].querySelectorAll(".rvp-btn").length, 0, "no buttons");
+t.ctl.onDaemon({ t: "progress", name: "cmu-re-store", stage: "apply", pct: 60 });
+assert(modalText(t).indexOf("Installing… 60%") >= 0, "banner follows progress");
+assert.strictEqual(t.key(8), true); assert(modalText(t).indexOf("Updating Revised Store") >= 0, "Back keeps the banner");
+t.ctl.onDaemon({ t: "result", name: "cmu-re-store", op: "update", ok: true, restart: true });
+assert(modalText(t).indexOf("Restart required") >= 0 && modalText(t).indexOf("Updating") < 0, "banner gives way to the restart modal");
+t = mk(C([I("cmu-re-store", { title: "Revised Store", state: "update", installed: "0.9.0", pinned: true, locked: true })]));
+t.ctl.onDaemon({ t: "progress", name: "cmu-re-store", stage: "download", pct: 5 });
+t.ctl.onDaemon({ t: "result", name: "cmu-re-store", op: "update", ok: false, error: "verify failed" });
+assert.strictEqual(modalText(t), "", "failure closes the banner");
+t.ctl.onDaemon({ t: "progress", name: "cmu-re-store", stage: "download", pct: 5 });
+t.ctl.onDaemon({ t: "offline" });
+assert.strictEqual(modalText(t), "", "link lost closes the banner");
+t = mk(C([I("a1", { title: "A" })]));
+t.ctl.onDaemon({ t: "progress", name: "a1", stage: "download", pct: 5 });
+assert.strictEqual(modalText(t), "", "other packages: no banner");
 console.log("ALL OK");

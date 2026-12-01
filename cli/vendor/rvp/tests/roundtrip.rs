@@ -50,10 +50,27 @@ fn test_reject_empty_files() {
     let d = pkg_copy("empty");
     let mut m = Manifest::parse(&std::fs::read(d.join("manifest.json")).unwrap()).unwrap();
     m.files.clear();
+    m.depends.clear();
     std::fs::write(d.join("manifest.json"), m.to_canonical_json().unwrap()).unwrap();
     std::fs::remove_dir_all(d.join("payload")).unwrap();
     let e = pack_dir(&d).unwrap_err().to_string();
     assert!(e.contains("no files"), "{e}");
+}
+
+#[test]
+fn test_meta_package_without_files() {
+    // a meta package carries no files, only `depends`
+    let d = pkg_copy("meta");
+    let mut m = Manifest::parse(&std::fs::read(d.join("manifest.json")).unwrap()).unwrap();
+    m.files.clear();
+    m.depends = "child-a, child-b (>= 1.0)".into();
+    std::fs::write(d.join("manifest.json"), m.to_canonical_json().unwrap()).unwrap();
+    std::fs::remove_dir_all(d.join("payload")).unwrap();
+    let core = pack_dir(&d).unwrap();
+    let (m2, entries) = unpack_mem(&core).unwrap();
+    assert!(m2.files.is_empty());
+    assert_eq!(m2.depends, "child-a, child-b (>= 1.0)");
+    assert!(entries.is_empty(), "no payload entries");
 }
 
 fn core_with_payload_path(payload: &str, live: &str) -> Vec<u8> {

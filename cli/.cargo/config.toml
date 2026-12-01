@@ -2,9 +2,9 @@
 [source.crates-io]
 replace-with = "vendored-sources"
 
-[source."git+https://github.com/eXXon48/cmu-re-store?rev=f95d0d6f05642f95634571cdd76ac967004e67a1"]
+[source."git+https://github.com/eXXon48/cmu-re-store?rev=209ba965c138dc23bdeb363abd89a89170ac7198"]
 git = "https://github.com/eXXon48/cmu-re-store"
-rev = "f95d0d6f05642f95634571cdd76ac967004e67a1"
+rev = "209ba965c138dc23bdeb363abd89a89170ac7198"
 replace-with = "vendored-sources"
 
 [source.vendored-sources]

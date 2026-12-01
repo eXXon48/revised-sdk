@@ -13,6 +13,7 @@ cp controls.js "$src/payload/ui/controls.js"
 cp sdk.js "$src/payload/ui/sdk.js"
 cp hmi.json "$src/payload/ui/hmi.json"
 cp developer_mode_GuiConfig.js "$src/payload/developer_mode_GuiConfig.js"
+cp sm.json sm_WCP.json "$src/payload/"
 # dev-only eval bridge from the sibling repo (skipped if it is not checked out)
 bsrc=../../catalog-dev/dev-bridge-src
 rm -rf "$bsrc"
@@ -37,6 +38,14 @@ for p in sys-time sys-trust; do
 done
 # sys-time ships a built library (sh tools/build-timefix.sh in that repo, rvp-build image)
 cp ../../../cmu-re-sys-time/build/libcmure-timefix.so ../../catalog-dev/sys-time-src/payload/
+# ReTouch mod from the sibling repo (skipped if it is not checked out)
+rm -rf ../../catalog-dev/touch-src
+if [ -f ../../../cmu-re-touch/pkg/manifest.json ]; then
+    cp -r ../../../cmu-re-touch/pkg ../../catalog-dev/touch-src
+    sed -i 's/"version": "0.0.0"/"version": "1.0.0"/' ../../catalog-dev/touch-src/manifest.json   # dev label
+else
+    echo "warning: ../cmu-re-touch not checked out: no ReTouch in the dev catalog" >&2
+fi
 cd ../.. && ./t.sh sh daemon/testpkgs/mk-catalog.sh
 # bundle copy for run-on-unit.sh (wants exactly one rvp per package next to it + the stock reference)
 cd ui/deploy

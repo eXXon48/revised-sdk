@@ -37,7 +37,7 @@ var RevisedTestApp = (function () {
 
   var STYLE_ID = "rvp-store-styles";
   var RESTART_NOTE = "Menu changes appear after an HMI restart";   // design 2a: menus are built at HMI start
-  var PINNED = "cmu-re-store";   // the store itself: listed in Apps, never removed here (updates: the update stick)
+  var PINNED = "cmu-re-store";   // the store itself: listed in Apps, never removed here (updates: the catalog)
   // rating stars: constant SVG markup only (the HMI font may lack U+2605); no data goes into it
   var STAR_SVG = ' viewBox="0 0 24 24" width="14" height="14" xmlns="http://www.w3.org/2000/svg"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
   var STAR_ON = '<svg class="rvp-star on"' + STAR_SVG, STAR_OFF = '<svg class="rvp-star off"' + STAR_SVG;
@@ -129,7 +129,6 @@ var RevisedTestApp = (function () {
     ".rvp-bi-warn .rvp-i{stroke:#FFC400;}" +
     ".rvp-chips{margin:0 0 10px;}" +
     ".rvp-chips .rvp-btn{height:32px;line-height:30px;padding:0 16px;font-size:14px;margin-right:8px;}" +
-    ".rvp-stars{position:absolute;right:14px;bottom:12px;font-size:13px;color:#CFCFCF;}" +
     ".rvp-strow{display:inline-block;vertical-align:middle;height:14px;line-height:14px;margin:0 4px;}" +
     ".rvp-star{display:inline-block;vertical-align:top;width:14px;height:14px;margin-right:1px;}" +
     ".rvp-star.on{fill:#E11218;}" +
@@ -148,7 +147,24 @@ var RevisedTestApp = (function () {
     ".rvp-p{font-size:15px;color:#8A8A8A;line-height:22px;margin-bottom:6px;}" +
     ".rvp-li{font-size:17px;color:#FFFFFF;line-height:28px;}" +
     ".rvp-news{margin:0 0 10px;padding:10px 14px;background:#141414;border:1px solid #1C1C1C;border-radius:6px;}" +
-    ".rvp-banner{margin:0 0 14px;padding:14px 16px;background:#1A0708;border:1px solid #3A0C0E;border-left:4px solid #E11218;border-radius:6px;cursor:pointer;}" +
+    ".rvp-hero{padding:96px 24px 0;text-align:center;}" +
+    /* Home tiles, three per row: cover = first screenshot at the 800x480 screen shape, else the icon on a dark band */
+    ".rvp-tiles{margin:0 0 6px;}" +
+    ".rvp-tile{position:relative;display:inline-block;vertical-align:top;width:246px;margin:0 12px 12px 0;background:#141414;border:1px solid #1C1C1C;border-radius:8px;overflow:hidden;cursor:pointer;}" +
+    ".rvp-tile.rvp-r{margin-right:0;}" +
+    ".rvp-cover{position:relative;height:148px;background:#0B0B0B;border-bottom:1px solid #1C1C1C;overflow:hidden;}" +
+    ".rvp-cover .rvp-ico{left:50%;top:50%;margin:-28px 0 0 -28px;width:56px;height:56px;border-radius:14px;}" +
+    ".rvp-cover .rvp-ico .rvp-i{left:12px;top:12px;width:32px;height:32px;}" +
+    ".rvp-cat{position:absolute;left:8px;top:8px;padding:2px 7px;border-radius:9px;background:#000000;color:#FFFFFF;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.75;}" +
+    ".rvp-tbody{position:relative;min-height:36px;padding:10px 10px 10px 56px;}" +
+    ".rvp-tbody .rvp-ico{left:10px;top:10px;margin-top:0;width:36px;height:36px;border-radius:8px;}" +
+    ".rvp-tbody .rvp-ico .rvp-i{left:6px;top:6px;}" +
+    ".rvp-tbody .rvp-nm{font-size:16px;line-height:20px;}" +
+    ".rvp-tbody .rvp-bi{right:6px;top:8px;margin-top:0;}" +
+    ".rvp-tbody .rvp-nm{padding-right:34px;white-space:nowrap;overflow:hidden;-o-text-overflow:ellipsis;text-overflow:ellipsis;}" +
+    ".rvp-hero .rvp-h1{font-size:28px;}" +
+    ".rvp-hero .rvp-p{margin:12px 0 36px;}" +
+    ".rvp-hero .rvp-btn{height:60px;line-height:58px;padding:0 56px;font-size:19px;margin:0;}" +
     /* Pair screen (design/pair-qr-mockup.html): screen y minus the 48px header */
     ".rvp-pair{position:relative;width:800px;height:432px;background:#0C0C0C;overflow:hidden;}" +
     ".rvp-qr{position:absolute;left:0;top:0;width:800px;height:432px;}" +
@@ -176,7 +192,8 @@ var RevisedTestApp = (function () {
     ".rvp-rng{position:relative;height:6px;margin:16px 10px 6px;border-radius:3px;background:#3A3D46;}" +
     ".rvp-rngf{height:6px;border-radius:3px;background:#E11218;}" +
     ".rvp-rngk{position:absolute;top:-6px;width:18px;height:18px;margin-left:-9px;border-radius:9px;background:#FFFFFF;}" +
-    ".rvp-cfg.rvp-edit .rvp-rngk{top:-8px;width:22px;height:22px;margin-left:-11px;border-radius:11px;}" +
+    ".rvp-cfg.rvp-edit .rvp-rng,.rvp-cfg.rvp-edit .rvp-rngf{height:10px;border-radius:5px;}" +   // edit mode: thick track
+    ".rvp-cfg.rvp-edit .rvp-rngk{top:-10px;width:24px;height:24px;margin-left:-15px;border-radius:15px;border:3px solid #E11218;}" +
     ".rvp-num{margin:-6px 0;}" +
     ".rvp-numb,.rvp-numv{display:inline-block;height:32px;line-height:32px;border:1px solid #3A3D46;text-align:center;color:#FFFFFF;}" +
     ".rvp-numb{width:36px;background:#1A1C22;font-weight:600;}" +
@@ -572,12 +589,6 @@ var RevisedTestApp = (function () {
     function progText(p) { return (STAGE[p.stage] || "Working") + "\u2026 " + p.pct + "%"; }
 
     // --- views (one per screen kind) --------------------------------------------
-    function rating(cls, it, more) {
-      var r = el("div", cls);
-      r.appendChild(stars(it.rating.avg, 5));
-      r.appendChild(document.createTextNode(String(it.rating.avg) + more));
-      return r;
-    }
     // catalog item, or a USB item (has `path`: manifest fields only)
     function card(it) {
       var cd = el("div", "rvp-card rvp-act"), n = it.name;
@@ -587,11 +598,30 @@ var RevisedTestApp = (function () {
       subs[n] = sub;
       cd.appendChild(sub);
       if (prog[n] && !errs[n]) bar(cd, prog[n]);
-      if (it.rating) cd.appendChild(rating("rvp-stars", it, ""));
       var st = it.unsigned ? "warn" : it.state === "update" ? "upd" : it.state === "installed" ? "info" : "";   // no text, an icon
       if (st) cd.appendChild(el("div", "rvp-bi rvp-bi-" + st)).innerHTML = svg(st);
       cd.onclick = function () { if (it.path) openUsbPage(it); else openPage(n); };
       return cd;
+    }
+    // Home tile: cover (shot 0, or the icon), category chip, then icon + title + author, subtitle, state badge
+    function tile(it, right) {
+      var t = el("div", "rvp-tile rvp-act" + (right ? " rvp-r" : "")), n = it.name, cv, b, st;
+      cv = t.appendChild(el("div", "rvp-cover"));
+      if (it.shots > 0) asset(cv, n, "shot", 0);
+      else cv.appendChild(icon(it));
+      if (it.category) cv.appendChild(el("div", "rvp-cat", it.category));
+      b = t.appendChild(el("div", "rvp-tbody"));
+      b.appendChild(icon(it));
+      b.appendChild(el("div", "rvp-nm", it.title || n));
+      if (it.author) b.appendChild(el("div", "rvp-sub", it.author));
+      var sub = el("div", "rvp-sub" + (errs[n] ? " rvp-err" : ""), errs[n] || (prog[n] ? progText(prog[n]) : it.subtitle || ""));
+      subs[n] = sub;
+      b.appendChild(sub);
+      if (prog[n] && !errs[n]) bar(b, prog[n]);
+      st = it.state === "update" ? "upd" : it.state === "installed" ? "info" : "";
+      if (st) b.appendChild(el("div", "rvp-bi rvp-bi-" + st)).innerHTML = svg(st);
+      t.onclick = function () { openPage(n); };
+      return t;
     }
     // filter chips on every list: All / Installed (incl. updates) / Available
     function chips(list) {
@@ -625,18 +655,31 @@ var RevisedTestApp = (function () {
       if (!n) list.appendChild(el("div", "rvp-empty", "Nothing here yet."));
       return list;
     }
-    // Home: sign-in banner (unlinked), Featured cards in `featured` order, News newest first
+    // Home: unlinked = only the link call (the catalog needs a linked car); linked = Featured cards in
+    // `featured` order, Popular in `popular` order (server ranked, minus Featured), News newest first
     function homeView() {
-      var p = el("div", "rvp-list"), f = cat.featured || [], news = [], feat = [], i, it, ni, bn;
+      var p, news = [], seen = {}, i, it, ni;
       if (!linked()) {
-        bn = p.appendChild(el("div", "rvp-banner rvp-act"));
-        bn.appendChild(el("div", "rvp-nm", "Sign in to install"));
-        bn.appendChild(el("div", "rvp-sub", "Link this car to install and update packages"));
-        bn.onclick = openPair;
+        p = el("div", "rvp-hero");
+        p.appendChild(el("div", "rvp-h1", "Link this car"));
+        p.appendChild(el("div", "rvp-p", "Link it to your account to browse, install and update packages"));
+        p.appendChild(btn("Link this car", openPair));
+        return p;
       }
-      for (i = 0; i < f.length; i++) { it = item(f[i]); if (it && it.name !== PINNED && !it.devOnly) feat.push(it); }
-      if (feat.length) p.appendChild(el("div", "rvp-h2", "Featured"));
-      for (i = 0; i < feat.length; i++) p.appendChild(card(feat[i]));
+      p = el("div", "rvp-list");
+      function cards(h, names) {
+        var a = [], j;
+        for (j = 0; j < (names || []).length; j++) {
+          it = item(names[j]);
+          if (it && it.name !== PINNED && !it.devOnly && !seen[it.name]) { seen[it.name] = 1; a.push(it); }
+        }
+        if (!a.length) return;
+        p.appendChild(el("div", "rvp-h2", h));
+        var row = p.appendChild(el("div", "rvp-tiles"));
+        for (j = 0; j < a.length; j++) row.appendChild(tile(a[j], j % 3 === 2));
+      }
+      cards("Featured", cat.featured);
+      cards("Popular", cat.popular);
       for (i = 0; i < (cat.news || []).length; i++) news.push({ n: cat.news[i], i: i });
       // note: dates compare as strings (ISO yyyy-mm-dd); index keeps the sort stable
       news.sort(function (a, b) { var x = String(a.n.date || ""), y = String(b.n.date || ""); return x < y ? 1 : x > y ? -1 : a.i - b.i; });
@@ -783,16 +826,25 @@ var RevisedTestApp = (function () {
         if (!linked()) return btn("Sign in to " + op, openPair);
         return btn(label, function () { plan(n, op); });
       }
-      if (it.pinned) {   // the store: no Remove; the daemon refuses its ops (no OTA yet)
-        if (it.state === "update") r.appendChild(btn("Update with the update stick", null));
+      if (it.pinned) {   // the store: no Remove (the daemon refuses it); updates from the catalog
+        if (it.state === "update") r.appendChild(gated("Update", "update"));
         return r;
       }
       if (it.state === "available") r.appendChild(gated("Install", "install"));
       if (it.state === "update") r.appendChild(gated("Update", "update"));
       // locked: an installed package needs it (sys-time, sys-trust); the daemon refuses the uninstall too
       if (it.state !== "available" && it.config) r.appendChild(btn("Configuration", function () { openConfig(n); }));
-      if (it.state !== "available" && !it.locked) r.appendChild(btn("Remove", function () { act(n, "uninstall"); }, true));
+      if (it.state !== "available" && !it.locked) r.appendChild(btn("Remove", function () { removePkg(it); }, true));
       return r;
+    }
+    // Remove: auto-installed deps nothing else needs (orphans) are offered along, apt autoremove style
+    function removePkg(it) {
+      var o = it.orphans || [], l = ["Also installed for it and not needed by anything else:"], i, d;
+      if (!o.length) return act(it.name, "uninstall");
+      for (i = 0; i < o.length; i++) { d = item(o[i]); l.push([d ? d.title : o[i]]); }
+      openModal({ kind: "ask", h: "Remove " + it.title + "?", lines: l, ok: "Remove all",
+        fn: function () { closeModal(); act(it.name, "uninstall", { name: it.name, also: o }); },
+        alt: { label: "Only this", fn: function () { closeModal(); act(it.name, "uninstall"); } } }, 0);
     }
     // package settings: one row per field; select/switch change on Enter, range/number on the
     // knob while in edit mode (Enter toggles it); Apply sends the whole set once something changed
@@ -805,6 +857,25 @@ var RevisedTestApp = (function () {
       var f = item(s.name).config.fields[i == null ? s.edit : i], st = f.type === "range" ? f.step : 1;
       s.vals[f.key] = Math.max(f.min, Math.min(f.max, s.vals[f.key] + d * st));
       show();
+    }
+    // finger on a slider track: the value follows X, snapped to the step. Touch arrives as
+    // mouse events on the HMI. The rect is taken once: show() rebuilds the track on each change.
+    function rangeDrag(s, f, rc, e) {
+      function at(x) {
+        var v = f.min + Math.round((x - rc.left) * (f.max - f.min) / rc.width / f.step) * f.step;
+        v = Math.max(f.min, Math.min(f.max, v));
+        if (v !== s.vals[f.key]) { s.vals[f.key] = v; show(); }   // repaint only on a step change
+      }
+      function move(ev) { at(ev.clientX); }
+      function up() {
+        document.removeEventListener("mousemove", move, false);
+        document.removeEventListener("mouseup", up, false);
+      }
+      if (e.stopPropagation) e.stopPropagation();   // not an SDK drag-scroll
+      if (e.preventDefault) e.preventDefault();
+      at(e.clientX);
+      document.addEventListener("mousemove", move, false);
+      document.addEventListener("mouseup", up, false);
     }
     function configView(s) {
       var it = item(s.name), c = it.config, p = el("div", "rvp-page"), changed = false, i;
@@ -825,8 +896,10 @@ var RevisedTestApp = (function () {
             var tr = r.appendChild(el("div", "rvp-rng")), pc = Math.round((s.vals[f.key] - f.min) * 100 / (f.max - f.min)) + "%";
             tr.appendChild(el("div", "rvp-rngf")).style.width = pc;
             tr.appendChild(el("span", "rvp-rngk")).style.left = pc;
+            r.rvpStep = function (d) { cfgStep(s, d, i); };   // tilt left/right on the focused row
+            tr.onmousedown = function (e) { rangeDrag(s, f, tr.getBoundingClientRect(), e); };
           }
-          r.onclick = function () {
+          r.onclick = function (e) {
             var o = f.options, j;
             if (f.type === "select") {   // own screen: a long list (timezones) must not cycle
               for (j = 0; j < o.length && o[j].value !== s.vals[f.key]; j++) {}
@@ -835,6 +908,7 @@ var RevisedTestApp = (function () {
               return;
             }
             if (f.type === "switch") s.vals[f.key] = !s.vals[f.key];
+            else if (e && f.type === "range") return;   // a tap: the track takes the finger, edit mode is knob-only
             else s.edit = s.edit === i ? -1 : i;
             show();
           };
@@ -916,14 +990,14 @@ var RevisedTestApp = (function () {
       if (it.size) stat(row, sizeText(it.size), "Size");
       if (it.version) stat(row, "v" + it.version, it.state === "update" && it.installed ? "You have v" + it.installed : "Version");
       // rating next to the version: average + stars + votes, then Rate (own stars once rated)
-      rate = linked() && it.everInstalled;
+      rate = linked() && !!it.installed;   // only an installed package can be rated
       if (it.rating || rate) {
         v = el("div", "rvp-stv", it.rating ? String(it.rating.avg) : "-");
         v.appendChild(stars(it.rating ? it.rating.avg : 0, 5));
         stat(row, v, it.rating ? it.rating.count + (it.rating.count === 1 ? " review" : " reviews") : "No reviews");
       }
       if (rate) {
-        d = row.appendChild(btn(it.myStars ? "" : "Rate", online() ? function () { openModal({ kind: "rate", name: n }, it.myStars ? it.myStars - 1 : 0); } : null));
+        d = row.appendChild(btn(it.myStars ? "" : "Rate", function () { openModal({ kind: "rate", name: n }, it.myStars ? it.myStars - 1 : 0); }));
         d.className += " rvp-rbtn";
         if (it.myStars) { d.className += " ghost"; d.appendChild(stars(it.myStars, 5)); }   // red stars vanish on the red button
       }
@@ -938,7 +1012,6 @@ var RevisedTestApp = (function () {
       about = el("div");
       d = (it.description || "").split("\n");
       for (i = 0; i < d.length; i++) if (d[i]) about.appendChild(el("div", "rvp-p", d[i]));
-      about.appendChild(el("div", "rvp-line", permLine(it)));
       accs = p.appendChild(el("div", "rvp-accs"));
       accordion(accs, s, "about", "About", about);
       // `changes`: the release notes, newest first ("2.0.0: ...")
@@ -947,18 +1020,17 @@ var RevisedTestApp = (function () {
         for (i = 0; i < it.changes.length; i++) news.appendChild(el("div", null, it.changes[i]));
         accordion(accs, s, "news", "What's new", news);
       }
-      // what it does to the unit: relations + the stock files it overrides (installed: registry;
+      // what it does to the unit: permissions, relations + the stock files it overrides (installed: registry;
       // USB: manifest). ponytail: catalog entries carry no file list yet; add one to the api release if wanted
       files = it.files || [];
       if (it.path) { files = []; for (i = 0; i < (it.overrides || []).length; i++) files.push(it.overrides[i].live); }
-      if (it.depends || it.conflicts || files.length) {
-        chg = el("div", "rvp-chg");
-        if (it.depends) chg.appendChild(el("div", "rvp-line", "Requires: " + it.depends));
-        if (it.conflicts) chg.appendChild(el("div", "rvp-line", "Conflicts: " + it.conflicts));
-        if (files.length) chg.appendChild(el("div", "rvp-line", "Overrides " + files.length + (files.length === 1 ? " stock file:" : " stock files:")));
-        for (i = 0; i < files.length; i++) chg.appendChild(el("div", null, files[i]));
-        accordion(accs, s, "chg", "What it changes", chg);
-      }
+      chg = el("div", "rvp-chg");
+      chg.appendChild(el("div", "rvp-line", permLine(it)));
+      if (it.depends) chg.appendChild(el("div", "rvp-line", "Requires: " + it.depends));
+      if (it.conflicts) chg.appendChild(el("div", "rvp-line", "Conflicts: " + it.conflicts));
+      if (files.length) chg.appendChild(el("div", "rvp-line", "Overrides " + files.length + (files.length === 1 ? " stock file:" : " stock files:")));
+      for (i = 0; i < files.length; i++) chg.appendChild(el("div", null, files[i]));
+      accordion(accs, s, "chg", "Technical details", chg);
       return p;
     }
     function verLine(n) {
@@ -971,11 +1043,19 @@ var RevisedTestApp = (function () {
       var verb = s.op === "update" ? "Update" : "Install", it = s.usb || item(s.name);
       var p = pane(verb + " " + (it && it.title || s.name) + "?", "These packages will be installed:"), i, b, o;
       for (i = 0; i < s.list.length; i++) p.appendChild(el("div", "rvp-li", verLine(s.list[i])));
+      if (s.replaces.length) {
+        o = [];
+        for (i = 0; i < s.replaces.length; i++) o.push(title(s.replaces[i]));
+        p.appendChild(el("div", "rvp-line", "Replaces: " + o.join(", ")));
+      }
       if (s.usb && s.usb.unsigned) p.appendChild(el("div", "rvp-msg", "NOT SIGNED. No guarantees. A bad package can brick the unit."));
       if (it) p.appendChild(el("div", "rvp-line", permLine(it)));
       o = s.usb && s.usb.overrides || [];
       if (o.length) p.appendChild(el("div", "rvp-line", "Overrides:"));
       for (i = 0; i < o.length; i++) p.appendChild(el("div", "rvp-line", o[i].live + " (" + o[i].type + "): " + o[i].reason));
+      o = s.usb && s.usb.services || [];
+      if (o.length) p.appendChild(el("div", "rvp-line", "Stock services:"));
+      for (i = 0; i < o.length; i++) p.appendChild(el("div", "rvp-line", o[i]));
       if (cat && cat.tripwire && !cat.tripwire.all) p.appendChild(el("div", "rvp-msg", TW_OFF));
       b = p.appendChild(el("div", "rvp-btns"));
       b.appendChild(btn(verb, function () {
@@ -1077,6 +1157,10 @@ var RevisedTestApp = (function () {
         b = modalEl.appendChild(el("div", "rvp-btns"));
         b.appendChild(btn("Later", closeModal, true));
         b.appendChild(btn("Restart", function () { modal.busy = true; modal.err = ""; store("reboot", null); showModal(); paint(); }));
+      } else if (modal.kind === "selfupd") {   // the store updating itself: no buttons, Back keeps it
+        modalEl.appendChild(el("div", "rvp-h1", "Updating Revised Store"));
+        modalEl.appendChild(el("div", "rvp-p", prog[PINNED] ? progText(prog[PINNED]) : "Working..."));
+        modalEl.appendChild(el("div", "rvp-p", "Keep the ignition on until the update finishes."));
       } else if (modal.kind === "offline") {
         modalEl.appendChild(offlineHelp(true));
         modalEl.appendChild(el("div", "rvp-btns")).appendChild(btn("Close", closeModal));
@@ -1098,6 +1182,7 @@ var RevisedTestApp = (function () {
         if (modal.gate) modalEl.appendChild(dragGate(modal.gate, modal.fn));
         b = modalEl.appendChild(el("div", "rvp-btns"));
         b.appendChild(btn("Cancel", closeModal, true));
+        if (modal.alt) b.appendChild(btn(modal.alt.label, modal.alt.fn, true));
         if (!modal.gate) b.appendChild(btn(modal.ok, modal.fn));
       } else if (modal.kind === "shot") {   // full-screen screenshot viewer: knob/tap flips, Back closes
         modalEl.className += " rvp-mshot";
@@ -1179,6 +1264,7 @@ var RevisedTestApp = (function () {
       var cs = !modal && !drawerOpen && top().kind === "config" && top().edit >= 0 ? top() : null;
       if (cs && (k === 77 || k === 78)) { cfgStep(cs, k === 77 ? 1 : -1); fire("knob", "intercept", { key: k }); return true; }   // edit mode: knob = value
       if (cs && k === 8) { cs.edit = -1; show(); fire("knob", "intercept", { key: k }); return true; }
+      if (cs && (k === 38 || k === 40)) { cs.edit = -1; show(); }   // tilt up/down leaves edit mode, then moves
       if (k === 77) move(1);                 // CW
       else if (k === 78) move(-1);           // CCW
       else if (k === 13) activate();         // press
@@ -1186,7 +1272,10 @@ var RevisedTestApp = (function () {
         if (pop()) return true;
         if (!ctx) fire("back", "press", null);   // desktop host closes
         return false;
-      } else if ((k === 37 || k === 39) && f && f.rvpFlip) f.rvpFlip(k === 39 ? 1 : -1);   // tilt: screenshot strip only
+      } else if (k === 38) move(-1);         // tilt up
+      else if (k === 40) move(1);            // tilt down
+      else if ((k === 37 || k === 39) && f && f.rvpStep) f.rvpStep(k === 39 ? 1 : -1);   // tilt on a slider row
+      else if ((k === 37 || k === 39) && f && f.rvpFlip) f.rvpFlip(k === 39 ? 1 : -1);   // tilt: screenshot strip
       else return false;
       fire("knob", "intercept", { key: k });
       return true;
@@ -1242,17 +1331,19 @@ var RevisedTestApp = (function () {
       } else if (t === "offline") {
         cat = null; asked = null;
         topMsg = ""; errs = {}; prog = {}; keepErr = false;
+        if (modal && modal.kind === "selfupd") closeModal();
       } else if (t === "plan") {
         if (!asked || n !== asked.name) return;   // another client's plan
         op = asked.op; asked = null;
         if (msg.error) errs[n] = msg.error;       // refused (conflict, cycle, ...): no confirm
         else if (!modal && !drawerOpen && top().kind === "page" && top().name === n) {
-          push({ kind: "confirm", name: n, op: op, usb: top().usb, list: msg.install || [] });
+          push({ kind: "confirm", name: n, op: op, usb: top().usb, list: msg.install || [], replaces: msg.replaces || [] });
           return;
         } else topMsg = (op === "update" ? "Update" : "Install") + " of " + n + " not started: page was closed";
       } else if (t === "progress") {
         first = !prog[n];
         prog[n] = msg;
+        if (n === PINNED) { if (modal && modal.kind === "selfupd") showModal(); else openModal({ kind: "selfupd", busy: true }, 0); }
         s = subs[n];
         if (first || !s) { show(); return; }
         s.className = "rvp-sub"; s.innerHTML = ""; s.appendChild(document.createTextNode(progText(msg)));
@@ -1260,6 +1351,7 @@ var RevisedTestApp = (function () {
         return;                               // in place: no re-render per frame
       } else if (t === "result") {
         delete prog[n];
+        if (n === PINNED && modal && modal.kind === "selfupd") closeModal();
         if (msg.op === "devmode-leave") {   // failures come as an error frame
           if (modal && modal.leave) closeModal();
           if (msg.restart) { if (pending.indexOf("Developer mode") < 0) pending.push("Developer mode"); openRestart(); }
@@ -1276,7 +1368,7 @@ var RevisedTestApp = (function () {
         }
       } else if (t === "error") {
         asked = null;
-        if (modal && modal.busy) {   // reboot refused / dbus failed: buttons back
+        if (modal && modal.busy && modal.kind !== "selfupd") {   // reboot refused / dbus failed: buttons back
           modal.busy = false; modal.err = msg.error || "error";
           showModal(); idx = 1; paint(); return;
         }

@@ -1,7 +1,7 @@
 mod common;
 use common::fixture;
 use rvp::manifest::Manifest;
-use rvp::smsvc::{service_names, sm_services, SmService};
+use rvp::smsvc::{service_names, sm_services, stock_edits, SmService};
 use rvp::ustar::UstarEntry;
 use rvp::RvpError;
 
@@ -109,4 +109,115 @@ fn service_name_outside_charset_refused() {
 fn service_names_lists_every_service() {
     let doc = format!("<sm><services>{}{}</services><x name=\"no\"/></sm>", svc("a", "yes"), svc("b", "no"));
     assert_eq!(service_names(&doc).unwrap().into_iter().collect::<Vec<_>>(), ["a", "b"]);
+}
+
+fn set(xpath: &str, value: &str) -> Vec<u8> {
+    serde_json::json!({"ops":[{"set":{"xpath":xpath,"value":value,"reason":"r"}}]}).to_string().into_bytes()
+}
+
+#[test]
+fn set_without_reason_refused() {
+    for op in [
+        serde_json::json!({"set":{"xpath":"//service[@name='a']/@autorun","value":"no"}}),
+        serde_json::json!({"set":{"xpath":"//service[@name='a']/@autorun","value":"no","reason":"  "}}),
+    ] {
+        let p = serde_json::json!({"ops":[op]}).to_string().into_bytes();
+        let r = both(p.clone(), p);
+        assert!(matches!(&r, Err(RvpError::Package(m)) if m.contains("reason missing")), "{r:?}");
+    }
+}
+
+#[test]
+fn stock_autorun_reset_board_and_dependency_sets_allowed() {
+    for p in [
+        set("//service[@name='blm_ira_pandora']/@autorun", "no"),
+        set("//service[@name='blm_ira_pandora']/@autorun", "yes"),
+        set("//service[@name='blm_ira_pandora']/@reset_board", "no"),
+        set("//service[@name='stage_wifi']/dependency[@value='blm_ira_aha']/@value", "stage_ir"),
+        set("//service[@name='jciVBS']/@affinity_mask", "0x01"),
+        set("//service[@name='jciVBS']/@affinity_mask", "0x02"),
+        set("//service[@name='jciVBS']/@affinity_mask", "0x03"),
+    ] {
+        assert_eq!(both(p.clone(), p).unwrap(), vec![]);
+    }
+}
+
+#[test]
+fn insert_and_set_together_give_the_inserted_service() {
+    let mut v: serde_json::Value = serde_json::from_slice(&payload(&svc("a", "yes"))).unwrap();
+    v["ops"].as_array_mut().unwrap().push(serde_json::json!({"set":{"xpath":"//service[@name='b']/@autorun","value":"no","reason":"r"}}));
+    let p = v.to_string().into_bytes();
+    assert_eq!(both(p.clone(), p).unwrap(), vec![SmService { name: "a".into(), on_demand: false }]);
+}
+
+#[test]
+fn other_sm_edits_refused() {
+    for p in [
+        set("//service[@name='a']/@path", "/bin/sh"),
+        set("//service[@name='a']/@args", "x"),
+        set("//service[@name='a']/@autorun", "maybe"),
+        set("//service[@name='a']/@reset_board", "1"),
+        set("//service[@name='a']/@retry_count", "0"),
+        set("//service[@name='a']/@affinity_mask", "0x00"),
+        set("//service[@name='a']/@affinity_mask", "0x04"),
+        set("//service[@name='a']/@affinity_mask", "3"),
+        set("//service[@name='a']/@affinity_mask", "0x02 "),
+        set("//service/@autorun", "no"),
+        set("//service[@name='a b']/@autorun", "no"),
+        set("//service[@name='a']/dependency[@value='b']/@value", "c;d"),
+        set("//service[@name='a']/dependency[@value='b']/@type", "x"),
+        set("//service[@name='a']/@autorun/x", "no"),
+        serde_json::json!({"ops":[{"remove":{"xpath":"//service[@name='a']"}}]}).to_string().into_bytes(),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+#[test]
+fn sets_differ_between_sm_and_wcp_refused() {
+    let r = both(set("//service[@name='a']/@autorun", "no"), set("//service[@name='a']/@autorun", "yes"));
+    assert!(matches!(r, Err(RvpError::Package(_))));
+    let other = serde_json::json!({"ops":[{"set":{"xpath":"//service[@name='a']/@autorun","value":"no","reason":"x"}}]});
+    let r = both(set("//service[@name='a']/@autorun", "no"), other.to_string().into_bytes());
+    assert!(matches!(r, Err(RvpError::Package(_))), "reasons must match too");
+    let r = both(set("//service[@name='a']/@autorun", "no"), payload(&svc("x", "yes")));
+    assert!(matches!(r, Err(RvpError::Package(_))));
+}
+
+#[test]
+fn stock_edits_warn_once_per_set() {
+    let v = serde_json::json!({"ops":[
+        {"set":{"xpath":"//service[@name='a']/@autorun","value":"no","reason":"a is dead"}},
+        {"set":{"xpath":"//service[@name='a']/@reset_board","value":"no","reason":"a may not reset"}},
+        {"set":{"xpath":"//service[@name='s']/dependency[@value='a']/@value","value":"b","reason":"s waited for a"}},
+        {"insert":{"xpath":"//services","position":"into","node":svc("own", "yes")}}]});
+    let p = v.to_string().into_bytes();
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![
+        "SM service a: autorun=\"no\" (SM will not start this stock service at boot). Reason: a is dead".to_string(),
+        "SM service a: reset_board=\"no\" (its failure will no longer reset the head unit). Reason: a may not reset".to_string(),
+        "SM service s: dependency a -> b (changes when this stock service starts). Reason: s waited for a".to_string(),
+    ]);
+    let (m, e) = pkg(&[(SM, payload(&svc("own", "yes"))), (WCP, payload(&svc("own", "yes")))]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), Vec::<String>::new());
+}
+
+const TRANLOGO_60: &str = "-q -r 60 -p /var/run/tranlogo_ready_flag -t TRANLOGO_SURFACE -z 700 /jci/resources/TranLogo.ivf";
+
+#[test]
+fn tranlogo_60fps_args_is_the_only_args_edit_allowed() {
+    let p = set("//service[@name='tranlogo']/@args", TRANLOGO_60);
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![
+        "SM service tranlogo: args=\"-q -r 60 -p /var/run/tranlogo_ready_flag -t TRANLOGO_SURFACE -z 700 /jci/resources/TranLogo.ivf\" (boot logo animation plays at 60 fps). Reason: r".to_string(),
+    ]);
+    for p in [
+        set("//service[@name='tranlogo']/@args", "-q -r 60 /tmp/x.ivf"),
+        set("//service[@name='tranlogo']/@args", &format!("{TRANLOGO_60};reboot")),
+        set("//service[@name='tranlogo']/@path", "/bin/sh"),
+        set("//service[@name='splashlogo']/@args", TRANLOGO_60),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
 }

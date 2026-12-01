@@ -298,4 +298,26 @@ fw._contextChange({ ctxtId: "Home" }); nl = logs.length; window.RevisedHMI.servi
 assert(logs.slice(nl).some(function (l) { return /service\("x"\): no app open/.test(l); }), "pkg-less service warns");
 delete window.__rvpDaemon;
 
+// store_ui_report: the store page tells the daemon once per page life whether it loaded (OTA trial)
+function storeRun(app, failLoad) {
+  load(); reg([STORE]); var out = [];
+  window.__rvpDaemon = { send: function (e) { out.push(e); }, onFrame: function () { return function () {}; } };
+  fw.sendEventToMmui("system", "RvpOpen:cmu-re-store/store");
+  var s = scripts()[scripts().length - 1];
+  if (app) window.RevisedHMI.register("cmu-re-store/store", app);
+  if (failLoad) s.onerror(); else s.onload();
+  delete window.__rvpDaemon;
+  return out;
+}
+assert.deepStrictEqual(storeRun({ open: function () {} }), [{ control: "store", action: "ui-ok" }]);
+assert.deepStrictEqual(storeRun(null), [{ control: "store", action: "ui-bad", value: { error: "main loaded but did not call RevisedHMI.register" } }]);
+assert.deepStrictEqual(storeRun(null, true), [{ control: "store", action: "ui-bad", value: { error: "FAILED to load /data_persist/cmu-re/pkg/cmu-re-store/ui/controls.js" } }]);
+// a second open in the same page life sends nothing; other apps never report
+load(); reg([STORE, P1]); var o2 = [];
+window.__rvpDaemon = { send: function (e) { o2.push(e); }, onFrame: function () { return function () {}; } };
+openApp(STORE, { open: function () {} }); fw._contextChange({ ctxtId: "Home" });
+window.RevisedHMI.open("cmu-re-store/store"); openApp(P1, { open: function () {} });
+assert.deepStrictEqual(o2, [{ control: "store", action: "ui-ok" }]);
+delete window.__rvpDaemon;
+
 console.log("check-sdk ok");

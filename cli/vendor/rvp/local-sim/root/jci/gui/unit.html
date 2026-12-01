@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HMI sim (800x480)</title>
+<!-- The HMI page in an iframe the size of the head unit screen. Overlays use position:fixed
+     against the viewport, so inside the frame they see exactly 800x480 whatever the window size.
+     The sim buttons and the log of index.html sit below the visible area, so they are mirrored here. -->
+<style>
+body { margin:0; background:#000; color:#ddd; font:16px Arial, sans-serif; }
+#unit { display:block; width:800px; height:480px; border:0; outline:1px solid #333; }
+#bar { width:800px; padding:6px 0; }
+#bar button { margin-right:6px; }
+#log { width:800px; height:180px; overflow:auto; font:12px monospace; color:#9c9; background:#050505; white-space:pre; }
+</style>
+</head>
+<body>
+<iframe id="unit" src="index.html" scrolling="no"></iframe>
+<div id="bar">
+<button onclick="go('Applications')">Applications</button>
+<button onclick="go('Entertainment')">Entertainment</button>
+<button onclick="go('Home')">Home</button>
+</div>
+<div id="log"></div>
+<script type="text/javascript">
+var frame = document.getElementById("unit"), out = document.getElementById("log"), last = "";
+function go(ctx) { frame.contentWindow.simGo(ctx); frame.contentWindow.focus(); }
+// keep the knob keys going to the HMI page
+frame.onload = function () { frame.contentWindow.focus(); };
+setInterval(function () {
+  var d = frame.contentWindow && frame.contentWindow.document, src = d && d.getElementById("log"), t;
+  if (!src) return;
+  t = src.textContent;
+  if (t !== last) { last = t; out.textContent = t; out.scrollTop = out.scrollHeight; }
+}, 500);
+</script>
+</body>
+</html>

@@ -1,12 +1,13 @@
 {
   "formatVersion": 1,
   "name": "cmu-re-store",
-  "version": "0.6.0",
+  "version": "0.13.6",
   "author": "CMU-Revised",
   "targetCMU": "74.00.324A",
   "category": "System mods",
   "description": "Revised Store: on-HMI package store (daemon + UI)",
   "minDaemon": "0.6.0",
+  "restart": true,
   "depends": "cmu-re-sys-time, cmu-re-sys-trust",
   "conflicts": "",
   "files": [
@@ -14,6 +15,8 @@
     { "live": "ui/controls.js", "payload": "payload/ui/controls.js", "mode": "0644", "owner": "1000:1000", "type": "new", "apply": "whole-file" },
     { "live": "ui/sdk.js", "payload": "payload/ui/sdk.js", "mode": "0644", "owner": "1000:1000", "type": "new", "apply": "whole-file" },
     { "live": "ui/hmi.json", "payload": "payload/ui/hmi.json", "mode": "0644", "owner": "1000:1000", "type": "new", "apply": "whole-file" },
-    { "live": "/data/integration/developer_mode_GuiConfig.js", "payload": "payload/developer_mode_GuiConfig.js", "mode": "0644", "owner": "1000:1000", "type": "new", "apply": "whole-file", "reason": "stock index.html loads this exact path; it is the only HMI hook" }
+    { "live": "/data/integration/developer_mode_GuiConfig.js", "payload": "payload/developer_mode_GuiConfig.js", "mode": "0644", "owner": "1000:1000", "type": "new", "apply": "whole-file", "reason": "stock index.html loads this exact path; it is the only HMI hook" },
+    { "live": "/jci/sm/sm.conf", "payload": "payload/sm.json", "mode": "0755", "owner": "1000:1000", "type": "modify", "apply": "xml-node", "reason": "system manager starts and supervises the store daemon at boot" },
+    { "live": "/jci/sm/sm_WCP.conf", "payload": "payload/sm_WCP.json", "mode": "0755", "owner": "1000:1000", "type": "modify", "apply": "xml-node", "reason": "system manager starts and supervises the store daemon at boot" }
   ]
 }
