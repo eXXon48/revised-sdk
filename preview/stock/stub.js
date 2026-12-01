@@ -159,7 +159,7 @@ http.createServer(function (req, res) {
         play(M.jump(m[1] + "/" + m[2]));
       } else if (req.url === "/ev") {
         o = JSON.parse(b);
-        play(M.event({ msgType: "event", uiaId: o.uia, eventId: o.id, payload: o.payload || {} }));
+        play(M.event({ msgType: "event", uiaId: o.uia, eventId: o.id, params: { payload: o.payload || {} } }));
       } else if (req.url === "/send") {
         [].concat(JSON.parse(b)).forEach(sendMmui);
       } else { res.writeHead(404); return res.end(); }
