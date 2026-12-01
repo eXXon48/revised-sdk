@@ -21,10 +21,10 @@
 //            returns to the list without it and the Communication menu shows the lower counter. An id that is not a message is ignored.
 // Not emulated: the retry dialog (NotificationListRetry), which only a failed list request opens, and the missed call row
 // (SelectMissedCall), which the msg service never lists.
-// Display off. The Display tab rows SelectDisplayOff and SelectDisplayClock (syssettings) open system/DisplayOff, the stock off screen of the
-// system app. Pick: the stock app also has a clock-less variant that no row names, so both rows open the same screen. The stock off screen
-// sends DisplayOffGUIActivity on a touch or key anywhere, and the handler below leaves it with Back. Only on that screen: the event does
-// nothing anywhere else. The simulator takes a click on the page as the touch. IdleStandby and WaitForEnding (no exit) are never shown.
+// Display off. The two Display tab rows of Settings (TurnDisplayOff and TurnDisplayOffShowClock in the stock app) both open the one stock off
+// screen, system/DisplayOff (template OffScreenTmplt, with its clock always shown). Any touch or key on that screen makes the stock GUI send
+// DisplayOffGUIActivity, and the handler below leaves it with Back. It acts only on that screen and does nothing anywhere else. The simulator
+// takes a click on the page as the touch. IdleStandby and WaitForEnding (no exit) are never shown.
 // Communication menu: its Settings item sends SelectSettings, the same event as the Home Settings coin. The stock Communication menu is the
 // place that opens the Communication settings screen, so there the event opens syssettings/CommunicationSettings; from anywhere else it
 // opens the Display tab (routes.json).
