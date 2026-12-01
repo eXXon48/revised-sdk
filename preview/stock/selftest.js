@@ -4401,4 +4401,26 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   console.log("home_long_press_and_tune_dial_centre_press_have_an_outcome");
 })();
 
+
+// ---- fix round: the alerts and the phone search leave with Back and Cancel ----
+(function () {
+  var F, r, CONN = "mobile911/Active911CallConnected", SEARCH = "mobile911/SearchingFor911Phone", RETRYING = "mobile911/NoConnectionRetryingAlert";
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  [[SEARCH, "Global.Cancel"], [SEARCH, "Global.GoBack"], [RETRYING, "Global.GoBack"], [RETRYING, "Global.Cancel"]].forEach(function (c) {
+    // opened over the screen it came from, with a call up below it: the call and the screen below are left as they were
+    F = fresh(); ev(F.M, "system", "SelectApplications"); F.M.jump(CONN); F.M.jump(c[0]);
+    assert.strictEqual(F.M.top(), c[0]); var keep = JSON.stringify(F.st);
+    r = ev(F.M, "common", c[1]);
+    assert.strictEqual(lastCtx(r), CONN, c.join(" ")); assert.strictEqual(F.M.top(), CONN, c.join(" "));
+    assert.strictEqual(JSON.stringify(F.st), keep, c.join(" "));
+    // a second press leaves the call screen below (and ends its call), a third goes Home: no dead end
+    assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), "system/Applications", c.join(" ")); assert.strictEqual(F.st.mobile911.call, null);
+    assert.strictEqual(lastCtx(ev(F.M, "common", "Global.GoBack")), HOME, c.join(" "));
+    // opened on its own: it goes Home
+    F = fresh(); F.M.jump(c[0]); assert.strictEqual(lastCtx(ev(F.M, "common", c[1])), HOME, c.join(" "));
+    assert.strictEqual(F.st.mobile911.call, null, c.join(" "));
+  });
+  console.log("phone_search_and_retry_alert_leave_with_back_and_cancel");
+})();
+
 console.log("ok");
