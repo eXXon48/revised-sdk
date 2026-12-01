@@ -30,7 +30,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `preview shot <file.png>` | Screenshot, saved inside the project. |
 | `preview key <name>` | Sends a key: `up down left right enter back home`. |
 | `preview logs [n]` | Last `n` lines of the preview log (default 30). |
-| `preview ctx <uiaId> <ctxtId>` | Opens a stock screen (only with `--stock`). |
+| `preview ctx <uiaId> <ctxtId>` | Opens a stock screen (only with `--stock`). The trigger console on `http://127.0.0.1:8761/` does the same from a browser, with every screen and every event as a button. |
 | `push [--unit cmu@<ip>] [--key <file>]` | Builds, copies the `.rvp` to the unit, installs it as unsigned. |
 | `unit logs [n]` | Last `n` log lines that mention your package or an `[rvp-sdk` tag. |
 | `unit shot <file.png>` | Screenshot of the unit's screen. The path must not start with `-` or contain `:`. |

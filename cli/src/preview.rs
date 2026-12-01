@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 pub const CONTAINER: &str = "revised-sdk-preview";
 pub const URL: &str = "http://127.0.0.1:8750/jci/gui/index.html";
+/// The trigger console of the stock simulator: every screen and event of the loaded model, as buttons.
+pub const CONSOLE_URL: &str = "http://127.0.0.1:8761/";
 /// Local deadline for one ctl write (the in-container `timeout` is 3 s; `exec` itself can take seconds).
 const CTL_SECS: u64 = 15;
 const EVAL_SECS: u64 = 6;
@@ -138,6 +140,9 @@ pub fn run_args(tag: &str, project: &str, rvp_rel: &str, o: &UpOpts) -> Vec<Stri
         s("127.0.0.1:2777:2777"),
         s("-p"),
         s("127.0.0.1:8750:8750"),
+        s("-p"),
+        // the trigger console; it drives the simulator, so loopback only
+        s("127.0.0.1:8761:8761"),
         s("-v"),
         format!("{project}:/work"),
         s("-v"),
@@ -238,7 +243,7 @@ pub fn up(e: &Engine, project: &Path, o: &UpOpts) -> Result<String, String> {
     let (ok, out) = engine_out(e, &args.iter().map(String::as_str).collect::<Vec<_>>())?;
     if !ok {
         return Err(format!(
-            "{ENV}cannot start {CONTAINER} (is another sim on 127.0.0.1:2777 or :8750?): {}",
+            "{ENV}cannot start {CONTAINER} (is another sim on 127.0.0.1:2777, :8750 or :8761?): {}",
             out.trim()
         ));
     }

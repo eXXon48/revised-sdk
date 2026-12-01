@@ -208,9 +208,15 @@ fn preview_command(rest: &[String], json: bool, eng: Option<&str>, project: &std
     let arg = arg.unwrap_or("");
     // (text for plain mode, data for --json)
     let r: Result<(String, serde_json::Value), String> = match sub {
-        "up" => preview::up(&e, project, &preview::UpOpts { opera: true, stock: stock_src, vnc }).map(|u| match vnc {
-            Some(p) => (format!("{u}\n{}", preview::vnc_line(p)), json!({"url": u, "vnc": format!("vnc://127.0.0.1:{p}")})),
-            None => (u.clone(), json!({"url": u})),
+        "up" => preview::up(&e, project, &preview::UpOpts { opera: true, stock: stock_src, vnc }).map(|u| {
+            let c = format!("triggers: {}", preview::CONSOLE_URL);
+            match vnc {
+                Some(p) => (
+                    format!("{u}\n{}\n{c}", preview::vnc_line(p)),
+                    json!({"url": u, "vnc": format!("vnc://127.0.0.1:{p}"), "console": preview::CONSOLE_URL}),
+                ),
+                None => (format!("{u}\n{c}"), json!({"url": u, "console": preview::CONSOLE_URL})),
+            }
         }),
         "ctx" => preview::ctx(&e, arg, &rest[3]).map(|_| (format!("ctx {arg} {}", rest[3]), json!({"uiaId": arg, "ctxtId": rest[3]}))),
         "restart" => preview::restart(&e, project).map(|_| ("preview restart".into(), json!({}))),

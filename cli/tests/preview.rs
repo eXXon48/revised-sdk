@@ -54,7 +54,9 @@ fn run_args_bind_loopback_only_and_mount_project_and_opera() {
     let a = run_args("revised-sdk:0.1.0", "C:/p q/proj", "dist/a-0.1.0.rvp", &opts(true, None)).join(" ");
     assert!(a.contains("--name revised-sdk-preview"), "{a}");
     assert!(
-        a.contains("-p 127.0.0.1:2777:2777") && a.contains("-p 127.0.0.1:8750:8750"),
+        a.contains("-p 127.0.0.1:2777:2777")
+            && a.contains("-p 127.0.0.1:8750:8750")
+            && a.contains("-p 127.0.0.1:8761:8761"),
         "{a}"
     );
     assert!(!a.contains("0.0.0.0"), "{a}");
