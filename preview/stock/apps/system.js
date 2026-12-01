@@ -21,7 +21,8 @@
 //            returns to the list without it and the Communication menu shows the lower counter. An id that is not a message is ignored.
 // Not emulated: the retry dialog (NotificationListRetry), which only a failed list request opens, and the missed call row
 // (SelectMissedCall), which the msg service never lists.
-// Display off. The two Display tab rows of Settings (TurnDisplayOff and TurnDisplayOffShowClock in the stock app) both open the one stock off
+// Display off. The two Display tab rows of Settings send SelectDisplayOff and SelectDisplayClock (their stock labels are TurnDisplayOff and
+// TurnDisplayOffShowClock); both open the one stock off
 // screen, system/DisplayOff (template OffScreenTmplt, with its clock always shown). Any touch or key on that screen makes the stock GUI send
 // DisplayOffGUIActivity, and the handler below leaves it with Back. It acts only on that screen and does nothing anywhere else. The simulator
 // takes a click on the page as the touch. IdleStandby and WaitForEnding (no exit) are never shown.
