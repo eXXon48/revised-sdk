@@ -3956,6 +3956,7 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   // reset: the dialog opens; No leaves everything; Yes puts the defaults back, returns to the tab and the stack below it is intact
   hudTab();
   click("vehsettings", "SetHudHeight", { evData: 7 }); click("vehsettings", "SetHudOpenClose", { evData: 2 });
+  click("vehsettings", "SetHudNavigation", { evData: 2 });   // the snapshot holds the default (1), so move it off the default first
   r = click("vehsettings", "GoHUDReset"); assert.strictEqual(lastCtx(r), "vehsettings/HUDReset");
   var keep = JSON.stringify(F.st);
   assert.strictEqual(lastCtx(click("common", "Global.No")), "vehsettings/HUDTab"); assert.strictEqual(JSON.stringify(F.st), keep);
@@ -4072,6 +4073,12 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   // reset: the dialog opens; No leaves the settings; Yes puts the simulator defaults back, returns to the screen and the dialog is off the stack
   comm();
   click("syssettings", "SetSMSNotify", { evData: "Off" }); click("syssettings", "SetCallVolume", { callVolume: 7 });
+  // the snapshot holds the default (On) for these four, so move them off it first
+  click("syssettings", "SetIncomingCallNotify", { incomingCallNotify: "Off" }); click("syssettings", "SetAutoDownloadCallHistory", { autoDownloadCallHistory: "Off" });
+  click("syssettings", "SetAutoDownloadText", { autoDownloadText: "Off" }); click("syssettings", "SetAutoDownloadEmail", { autoDownloadEmail: "Off" });
+  ["IncomingCallNotification", "AutoDownloadCallHistory", "AutoDownloadText", "AutoDownloadEmail"].forEach(function (id) {
+    assert.ok(JSON.stringify(F.st.syssettings[id]).indexOf("Off") > 0, id + " is off before the reset");
+  });
   r = click("syssettings", "ResetComSettingsConf"); assert.strictEqual(lastCtx(r), "syssettings/CommunicationSettingsReset");
   var keep = JSON.stringify(F.st);
   assert.strictEqual(lastCtx(click("common", "Global.No")), "syssettings/CommunicationSettings"); assert.strictEqual(JSON.stringify(F.st), keep);
