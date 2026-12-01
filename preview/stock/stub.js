@@ -47,6 +47,7 @@ apps = require("./loader").loadApps(path.join(__dirname, "apps"));
 var M = model.create(JSON.parse(JSON.stringify(state0)), rules, apps);
 
 var mmui = null, seq = 0, ctxSeq = 100;
+var gen = 0;   // bumped on every mmui socket: the later frames of a page that went away are dropped
 var SEQUENCED = { ctxtChg: 1, focusStack: 1, transition: 1 };
 
 function sendMmui(m) {
