@@ -3,9 +3,9 @@
 //
 // Contract ids (names only), read from the stock favorites app:
 //   appsdk  fav/GetFavoriteList   request params { requestId, deviceId, category, startIndex, maxItems }   category 0 = radio, 1 = communication
-//                                 reply   params { return_category, favList { arr_fav [{ id, name, type, stationName, frequency }] } }   type 1 = FM, 0 = AM
+//                                 reply   params { return_category, favList { arr_fav [{ id, name, type, stationName, frequency }] } }   type 1 = FM, 0 = AM, 3 = DAB
 //   favorites  ActiveFavId           payload { favId, favPlayStatus }          the tuned preset gets the now playing icon
-//   favorites  AudioStatusRadioPlay  payload { radioPlay: "FM" | "AM" | "None", displayName, stationName }   the station that Store adds
+//   favorites  AudioStatusRadioPlay  payload { radioPlay: "FM" | "AM" | "DAB" | "None", displayName, stationName }   the station that Store adds
 //   screens    FavoritesRadioTab, AddEditFavoritesRadio, EditFavoritesRadio (payload { favoritesTab, favId, position })
 //   events     SelectFavoriteList        payload { favoritesTab, favId, position, selection }   preset row: tune and show now playing
 //   events     SelectFavoriteListLong    payload { favoritesTab, favId, position }              preset row long press: opens the edit screen

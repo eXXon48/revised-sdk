@@ -97,7 +97,7 @@ module.exports = {
     Settings: function (s) { return { settingsEnableDisable: "ENABLED", endingScreen: s.ecoenergy.endingScreen, sync: s.ecoenergy.sync }; }
   },
   events: {
-    SelectSwitchView: function (s) { var n = NEXT[s.ecoenergy.view]; return n ? { go: "ecoenergy/" + n } : {}; },
+    SelectSwitchView: function (s) { var n = NEXT[s.ecoenergy.view]; return n ? { go: "ecoenergy/" + n, replace: true } : {}; },
     SetEndingScreenOnOff: function (s, p) {
       var v = p && p.endingScreen;
       if (v === "ON" || v === "OFF") s.ecoenergy.endingScreen = v;

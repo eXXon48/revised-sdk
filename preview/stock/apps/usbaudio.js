@@ -209,6 +209,14 @@ function enter(screen) {
   };
 }
 
+// One level of a folder tree. Folders of every depth share one screen, and usbaudio.trail already holds the
+// levels above the open one, so a move that stays on the same screen replaces it rather than stacking a copy of
+// it: Back then leaves the tree instead of redrawing the same folder once per level.
+function level(top, screen) {
+  var target = "usbaudio/" + screen;
+  return { go: target, replace: target === top };
+}
+
 // a row of the open list was pressed: go one level down
 function open(eventId) {
   return function (s, p, top) {
@@ -219,7 +227,7 @@ function open(eventId) {
     if (!n) return {};
     u.trail.push(v);
     u.view = n;
-    return { go: "usbaudio/" + browse.screenOf(n) };
+    return level(top, browse.screenOf(n));
   };
 }
 
@@ -231,7 +239,7 @@ function menuUp(s, p, top) {
   viewOf(u, screen);
   if (!u.trail.length) return { go: "usbaudio/USBAudio" };
   u.view = u.trail.pop();
-  return { go: "usbaudio/" + browse.screenOf(u.view) };
+  return level(top, browse.screenOf(u.view));
 }
 
 function setState(state) {

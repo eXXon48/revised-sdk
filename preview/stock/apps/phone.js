@@ -198,6 +198,6 @@ var phone = {
 };
 
 // the Active Call item of the status bar opens the screen of the calls that are up
-var system = { events: { SelectActiveCall: function (s) { return { go: callScreen(s) }; } } };
+var system = { events: { SelectActiveCall: function (s) { return s.phone.call ? { go: callScreen(s) } : {}; } } };
 
 module.exports = { apps: { phone: phone, system: system }, startCall: startCall, numbersOf: numbersOf };

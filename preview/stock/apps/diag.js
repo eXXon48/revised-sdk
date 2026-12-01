@@ -108,7 +108,7 @@ module.exports = {
       var d = s.diag;
       if (!ok(d) || d.mode !== JCI || d.running !== null) return {};
       d.mode = NORMAL; d.status = ""; d.data = "";
-      return { frames: [mode(d), info(d), gui(d)] };
+      return { frames: [msg("ClearScreen", {}), mode(d), info(d), gui(d)] };
     }
   },
   // the screen keeps what it was told while it is open; a left session (Deactivation) drops the test list, so the whole screen is sent on every entry, as on connect

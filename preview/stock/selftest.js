@@ -1138,8 +1138,13 @@ function nofr(r, what) { assert.strictEqual(r.now.length, 0, what); }
   F.st.phone.call = { callId: 1, number: "555-0142", type: "ActiveCall", mute: "off" };
   assert.deepStrictEqual(pl(F.M.show("system/Communication").later, "StatusPhoneCall"), { phoneCallStatus: "ActiveCall" });
   var routes = { SelectPhone: "phone/DialPad", SelectCallHistory: "phone/RecentCalls", SelectContacts: "contacts/Contacts",
-    SelectSms: "sms/SMSInbox", SelectEmail: "email/EmailInbox", SelectActiveCall: "phone/ActiveCall" };
+    SelectSms: "sms/SMSInbox", SelectEmail: "email/EmailInbox" };
   Object.keys(routes).forEach(function (k) { assert.strictEqual(target(ev(fresh().M, "system", k).now[0]), routes[k], k); });
+  // the Active Call item opens the call screen only while a call is up: with none it would be built from empty state
+  assert.deepStrictEqual(ev(fresh().M, "system", "SelectActiveCall").now, []);
+  var withCall = fresh();
+  withCall.st.phone.call = { callId: 1, number: "555-0142", type: "ActiveCall", mute: "off" };
+  assert.strictEqual(target(ev(withCall.M, "system", "SelectActiveCall").now[0]), "phone/ActiveCall");
   assert.strictEqual(target(ev(fresh().M, "syssettings", "SelectBluetooth").now[0]), "btpairing/BTConnectionManager");
   // the List2 apps load under their parent screen
   ["phone/RecentCalls", "contacts/Contacts", "sms/SMSInbox", "email/EmailInbox"].forEach(function (t) {
@@ -4461,6 +4466,48 @@ console.log("phone_end_last_call_leaves_every_call_screen");
     assert.strictEqual(F.st.mobile911.call, null, c.join(" "));
   });
   console.log("phone_search_and_retry_alert_leave_with_back_and_cancel");
+})();
+
+// ---- final review: the screen stack and the payloads the fixes changed ----
+(function () {
+  // a folder level keeps one screen on the stack, so Back leaves the tree instead of redrawing the same folder
+  var U = usb(), r;
+  ev(U.M, "usbaudio", "BrowseFolders");
+  press(U, "BrowseFolder", { folderId: 2, folderName: "Albums" }, "Folders", "FolderSongs");
+  press(U, "BrowseFolder", { folderId: 5, folderName: "Long Road Home" }, "Folders", "FolderSongs");
+  assert.strictEqual(U.M.top(), "usbaudio/Folders");
+  r = ev(U.M, "common", "Global.GoBack");
+  assert.strictEqual(target(ctxtOf(r)), "usbaudio/NowPlaying");   // the screen the browse list was opened from
+  console.log("usb_folder_levels_share_one_screen_on_the_stack");
+})();
+
+(function () {
+  // the view button of a two-view app swaps the screen instead of growing the Back stack
+  [["ecoenergy", "ecoenergy/FuelConsumption"], ["idm", "idm/Simple"]].forEach(function (c) {
+    var F = fresh(), r;
+    ev(F.M, "system", "SelectApplications");
+    F.M.jump(c[1]);
+    var below = "system/Applications";
+    ev(F.M, c[0], "SelectSwitchView"); ev(F.M, c[0], "SelectSwitchView"); ev(F.M, c[0], "SelectSwitchView");
+    r = ev(F.M, "common", "Global.GoBack");
+    assert.strictEqual(target(ctxtOf(r)), below, c[0]);
+  });
+  console.log("view_button_swaps_the_screen_and_keeps_the_back_stack");
+})();
+
+(function () {
+  // leaving JCI test mode clears the screen, as entering it does, and the inbox payload names the account it lists
+  var F = fresh(), r;
+  F.M.jump("diag/Diagnostics");
+  ev(F.M, "diag", "ActivateJCITest");
+  r = ev(F.M, "diag", "DeactivateJCITest");
+  assert.strictEqual(fids(r.now.concat(r.later))[0], "ClearScreen");
+  F = fresh();
+  ev(F.M, "system", "SelectEmail");
+  F.st.email.account = F.st.email.accounts[0].id;
+  r = ev(F.M, "email", "SelectImportEmail");
+  assert.strictEqual(pl(r.now.concat(r.later), "AppDownloadedMessagesPayload").messageList.instanceID, F.st.email.accounts[0].id);
+  console.log("jci_test_exit_clears_the_screen_and_the_inbox_payload_names_its_account");
 })();
 
 console.log("ok");

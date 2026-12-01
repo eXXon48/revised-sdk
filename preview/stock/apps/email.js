@@ -93,7 +93,7 @@ function sent(s) {
   return { frames: [msg("SBNMessageSentStatus", { MessageSentstate: true })], go: "back" };
 }
 
-function downloaded() { return msg("AppDownloadedMessagesPayload", { messageList: { instanceID: ALL, sender: { typeMask: 0, contactID: 0 } } }); }
+function downloaded(s) { return msg("AppDownloadedMessagesPayload", { messageList: { instanceID: s.email.account, sender: { typeMask: 0, contactID: 0 } } }); }
 
 function title(s) {
   var a = account(s, s.email.account);
@@ -141,7 +141,7 @@ module.exports = {
     // the control panel button opens the confirmation; the same event from its Delete button closes it
     SelectDelete: function (s, p, top) { return { go: top === "email/EmailDeleteConfirm" ? "back" : "email/EmailDeleteConfirm" }; },
     // the update row: the list is already current, so the answer repeats the downloaded-messages message, which ends the Updating state
-    SelectImportEmail: function () { return { frames: [downloaded()] }; },
+    SelectImportEmail: function (s) { return { frames: [downloaded(s)] }; },
     SelectEmailItem: function (s, p) {
       var m = whole(p.emailItem) && find(s, p.emailItem);
       if (!m) return {};
@@ -164,7 +164,7 @@ module.exports = {
     connect: function (s) {
       return [
         msg("NotificationPayload", { NotifyPayload: { NotificationType: "NOTIFICATION_TYPE_MAP_CONNECTED" } }),
-        downloaded(),
+        downloaded(s),
         title(s)
       ];
     }

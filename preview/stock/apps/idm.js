@@ -59,7 +59,7 @@ module.exports = {
     Settings: function (s) { return { endingScreen: s.idm.endingScreen, ambMeterDspl: s.idm.ambient }; }
   },
   events: {
-    SelectSwitchView: function (s) { var v = s.idm.view; return v === "Simple" ? { go: "idm/Training" } : v === "Training" ? { go: "idm/Simple" } : {}; },
+    SelectSwitchView: function (s) { var v = s.idm.view; return v === "Simple" ? { go: "idm/Training", replace: true } : v === "Training" ? { go: "idm/Simple", replace: true } : {}; },
     SetEndingScreenOnOff: setter("endingScreen", "endingScreen", "EndScrn", "EndScrnSet"),
     SetMeterAmbientDisplayOnOff: setter("ambient", "meterAmbientDisplay", "MeterAmbSetting", "AmbSetting")
   },
