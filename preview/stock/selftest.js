@@ -698,7 +698,7 @@ var NET = net(); M = NET.M;
 r = ev(M, "syssettings", "SelectNetworkManagement");
 assert.strictEqual(target(r.now[0]), "netmgmt/NetworkOptionsOffAP");
 assert.ok(fids(r.now).indexOf("ScannedNetworksList") < 0 && fids(r.later).indexOf("ScannedNetworksList") >= 0 && fids(r.later).indexOf("WifiMode") >= 0);
-assert.ok(!r.now.concat(r.later).some(function (f) { return /List2Ctrl/.test(JSON.stringify(f)); }));   // ruling R3: the parent loads the list control
+assert.ok(!r.now.concat(r.later).some(function (f) { return /List2Ctrl/.test(JSON.stringify(f)); }));   // the parent loads the list control
 var scanned = payloadOfMsg(r.later, "ScannedNetworksList");
 assert.ok(scanned.list.length === scanned.size && scanned.size >= 3);
 assert.ok(scanned.list.some(function (n) { return n.connectionState === 1; }));
@@ -2240,7 +2240,7 @@ console.log("wave_e_apps_without_data");
 })();
 console.log("about_rows_open");
 
-// Ruling R29: every dialog the simulator opens can be closed with each of its buttons. A button only dismisses (the screen before the
+// Every dialog the simulator opens can be closed with each of its buttons. A button only dismisses (the screen before the
 // dialog comes back and the state is as it was), except where the module already has a setter for the value the button would change.
 (function () {
   // open() puts the dialog on screen; each button is [uiaId, eventId, payload] and must return to the screen that was open before
@@ -2509,7 +2509,7 @@ console.log("dab_radio_text_switch");
 })();
 console.log("native_surface_standin_rules");
 
-// ---- text typed on the stock keyboard (task 19): each answer lands in state, is echoed, and survives leaving the screen ----
+// Text typed on the stock keyboard: each answer lands in state, is echoed, and survives leaving the screen.
 function lastCtxt(r) { return r.now.filter(function (f) { return f.msgType === "ctxtChg"; }).map(target).pop(); }
 function pickMsg(frames, uia, id) { return ef(frames, uia, id)[0]; }
 function presetList(F, type) { return F.M.appsdk({ serviceName: "msg", methodName: "GetPresetMessageList", params: { connection_in: 1, context_in: 0, type: type } }).params.list; }
@@ -2876,7 +2876,7 @@ console.log("syssettings_preset_message_edit_and_save");
 })();
 console.log("favorites_rename_from_keyboard");
 
-// ---- task 20: radio depth (genre seek, HD tuner, DAB station list, add to favorites) ----
+// Radio depth: genre seek, HD tuner, DAB station list, add to favorites.
 function msgIds(frames) { return frames.filter(function (f) { return f.msgType === "msg"; }).map(function (f) { return f.msgId; }); }
 function favRows(F) { return favList(F).favList.arr_fav; }
 
@@ -3575,7 +3575,7 @@ console.log("cd_scan_and_seek");
 })();
 console.log("btaudio_hold_seeks_one_step");
 
-// ---- task 23: favorites move, replace and delete; the shared communication tab; contacts import ----
+// Favorites move, replace and delete; the shared communication tab; contacts import.
 var COMM = "favorites/FavoritesCommTab";
 function commList(F) { return F.M.appsdk({ serviceName: "fav", methodName: "GetFavoriteList", reqId: 1, params: { category: 1, startIndex: 0, maxItems: 50 } }).params.favList.arr_fav; }
 function commNames(F) { return commList(F).map(function (f) { return f.name; }); }

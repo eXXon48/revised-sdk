@@ -29,7 +29,7 @@
 //                                          the sender of the open message, the subject is the original behind "Re: " and the body starts empty.
 //                                          Both buttons get the same recipient: the snapshot messages have one sender and no copies.
 //   events   SelectDelete   opens EmailDeleteConfirm; the dialog sends the same event from its Delete button, which closes the
-//                           dialog (ruling R29), so no message is deleted. Its Back button is common Global.GoBack (routes.json).
+//                           dialog, so no message is deleted. Its Back button is common Global.GoBack (routes.json).
 // The text of a reply is not typed. The stock email app has no keyboard screen: the Message row (SelectMessage) opens the PresetMessages
 // list, which the app fills from the appsdk call msg/GetPresetMessageList (msg.js, state.presetMessages), and a row sends
 //   events   SelectPreset { presetMessage }   the text of the row. The answer is DraftMessageData with the compose payload and that body,

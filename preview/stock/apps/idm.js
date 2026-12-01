@@ -32,7 +32,7 @@
 //
 // Variants. The ending screens (EndingSimple, EndingTraining) appear on ignition off and are not reachable. The Loading and
 // IdmPreparing screens are not shown. The ambient setting NOT_ADPT (feature not fitted) is not shown.
-// Inert (deep flows, ruling R15): SelectRetry, EndingTimeout, and the AmbientRetry dialog. The dialog opens only when the MMUI reports a
+// Inert (deep flows): SelectRetry, EndingTimeout, and the AmbientRetry dialog. The dialog opens only when the MMUI reports a
 // failed ambient setting, which no control causes. Cancel dismisses it through the common Global.Cancel route; SelectRetry is not mapped.
 // Rejected: a setting value other than ON or OFF leaves the state as it was.
 

@@ -21,7 +21,7 @@
 //                      recipients { count, contacts: [{ type, name, photoPath, addressList { count, addresses } }] }, body }. The recipient is
 //                      the sender of the open message; the body starts empty.
 //   events   Delete    opens SMSDeleteConfirm; the dialog sends the same event from its Delete button, which closes the dialog
-//                      (ruling R29), so no message is deleted. Its Back button is common Global.GoBack (routes.json).
+//                     , so no message is deleted. Its Back button is common Global.GoBack (routes.json).
 // The text of a reply is not typed. The stock sms app has no keyboard screen: the Message row (SelectBody) opens the PresetMessages
 // list, which the app fills from the appsdk call msg/GetPresetMessageList (msg.js, state.presetMessages), and a row sends
 //   events   SelectPresetBody { body }   the text of the row. The answer is the compose msg again with that body, which the screen needs

@@ -55,7 +55,7 @@
 // the wireless CarPlay row of the Devices tab (SelectAppleCarPlay) opens carplay DeviceList. The status bar clock long press followed by a
 // Home long press sends SelectDiagnostics, which opens diag Diagnostics. The stock app names no screen for the last two; the simulator picks
 // them. The three dialogs (No and Yes are common Global.No and Global.Yes) close and change nothing, so no value is reset, no language
-// is set and no factory reset happens (ruling R29).
+// is set and no factory reset happens.
 // Communication settings (screens CommunicationSettings, ContactsSortOrder, PresetMessages, CommunicationSettingsReset). The stock Communication
 // menu item Settings sends system/SelectSettings, which system.js turns into CommunicationSettings while that menu is open. Rows (stock order):
 // Bluetooth (SelectBluetooth, routes.json), incoming call notifications, download call text, SMS notifications, download call email, email

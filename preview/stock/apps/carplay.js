@@ -24,12 +24,12 @@
 //
 // Variants. One entry event opens either CarPlayUI (a session is running) or DeviceList; DeviceList is shown. CarPlayUI is
 // the native projection surface; no control opens it, only `preview ctx` does. Connect modes 3 and 4 are not used.
-// Dialog buttons (ruling R29): both buttons of ConfirmRemove close the dialog and nothing else. Cancel is carplay CancelDialog and OK is
+// Dialog buttons: both buttons of ConfirmRemove close the dialog and nothing else. Cancel is carplay CancelDialog and OK is
 // common Global.Yes (routes.json), so the device is never removed and the state does not change.
 // Add. The stock app names no outcome. The simulator adds an invented paired device (Guest Phone, numbered after the highest client id) with the
 // enable switch off and stays on DeviceList, which shows the new row. No session starts and the projection surface stays the placeholder. Nothing
 // is added while the speed threshold is exceeded, where stock disables the row. The simulated Bluetooth pairing list is separate: it is not changed.
-// Inert (deep flows, ruling R15): SelectActiveDevice (disabled without a session), PrecheckSelectDevice (Connect), and every
+// Inert (deep flows): SelectActiveDevice (disabled without a session), PrecheckSelectDevice (Connect), and every
 // other dialog (NoteOnUseData, StartUSBCP, ConnectingDevice, ErrorCondition, the Wi-Fi and Bluetooth notices, the terminate dialogs).
 // No control opens these screens: only ConfirmRemove is reached.
 

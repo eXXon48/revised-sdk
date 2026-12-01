@@ -23,7 +23,7 @@
 //   Screens that read their screen payload: Connect, Disconnect, DeleteConfirmation (networkName, bssid),
 //   SecurityOptions (currentSecurityType).
 // The lists are sent after the screen is up: the app clears its caches when a network screen becomes ready.
-// Dialog buttons (ruling R29): both buttons of DeleteConfirmation close the dialog. Cancel is common Global.Cancel and changes nothing;
+// Dialog buttons: both buttons of DeleteConfirmation close the dialog. Cancel is common Global.Cancel and changes nothing;
 // Delete is SelectDelete and removes the network (see Remembered networks below).
 // The keyboard. The Other network rows SelectNameSSID and SelectPassword, and the Password row of Connect (SelectPassword { bssid }), open it.
 // The stock keyboard screens send nothing from the OK button unless their screen payload is set, so the screen is shown with

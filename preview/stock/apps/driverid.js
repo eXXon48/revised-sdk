@@ -17,7 +17,7 @@
 //
 // Nickname. The Keyboard screen fills its field from the app's own cache, so it needs no msg. Its OK button checks the name against the other
 // drivers inside the GUI, updates the GUI's own copy and sends NickNameData { nickname }; a name that is already taken goes out as an empty
-// nickname, which the car answers with the Nickname dialog (its OK button is common Global.Yes, routes.json, ruling R29). Otherwise the answer
+// nickname, which the car answers with the Nickname dialog (its OK button is common Global.Yes, routes.json). Otherwise the answer
 // is the new name in state.driverid.drivers for the current driver (DriverList and CurrentDriverDataAsync, as on connect) and Back to
 // DriverMenu. The name is at most 8 characters, the keyboard's limit. The keyboard's Cancel button is common Global.GoBack.
 // Variants. Driver 0 (no driver identified) is not shown.

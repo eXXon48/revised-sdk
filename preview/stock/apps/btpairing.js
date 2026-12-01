@@ -42,7 +42,7 @@
 //   - ChangePairCodeYes with a typed code of 4 to 6 digits makes it the passkey Discoverable shows; with anything else the passkey stays. Both leave the dial pad.
 //   - AddNewDevice opens Discoverable with the passkey. Pairing never completes: Cancel is the only way out.
 //
-// Dialog buttons (ruling R29): Cancel of Discoverable and Cancel of the ChangePairCode dial pad (common Global.Cancel, routes.json) and the OK
+// Dialog buttons: Cancel of Discoverable and Cancel of the ChangePairCode dial pad (common Global.Cancel, routes.json) and the OK
 // of BluetoothInformation (common Global.Yes) close the screen and nothing else.
 // Turning Bluetooth off only changes the status; the stock list then hides the paired devices and disables Add New Device, and the phone link reports
 // no phone. The battery and signal values of the stock screens stay as they were.

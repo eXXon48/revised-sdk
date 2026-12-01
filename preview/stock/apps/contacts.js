@@ -20,7 +20,7 @@
 // The pb call history calls belong to the phone module.
 //
 // A number on the details screen starts a call (phone module). RemoveContact opens RemoveContactConfirmation (routes.json). Its Remove
-// button (SelectRemove) closes the dialog and removes nothing (ruling R29); its Back button is common Global.GoBack.
+// button (SelectRemove) closes the dialog and removes nothing; its Back button is common Global.GoBack.
 // Import. The stock import runs in steps (Importing, Parsing, Sorting, Done) and shows a progress row with a Cancel row on EditContacts.
 // The simulator finishes inside the event: the contacts of state.contacts.importable (invented names) move into the list and
 // ImportedContactsStatus payload.importedContactsDetails { importedEntries, totalEntries, importStatus: "Done" } follows. No progress

@@ -36,12 +36,12 @@
 // Variants. The list rows depend on the market (Disp_distance, Oil_setting_disp) and on the model type; the rich side is shown
 // (distance, time and oil rows, flexible oil change). The other markets and models are not shown. The Manual mode of the
 // scheduled maintenance is not shown.
-// Dialog buttons (ruling R29): every button of ConfirmReset and ConfirmOff closes the dialog. Back (Global.GoBack) and Reset
+// Dialog buttons: every button of ConfirmReset and ConfirmOff closes the dialog. Back (Global.GoBack) and Reset
 // (Global.Yes) of ConfirmReset only dismiss: nothing is reset. Back of ConfirmOff only dismisses. Turn Off (Global.Yes of ConfirmOff)
 // also changes state: it writes Off to the setting whose switch opened the dialog, as SetSchedMaintOnOff, SetTireRotationOnOff and
 // SetOilChange write it elsewhere, and echoes it. The dialog does not know which switch opened it, so the open detail (state.schedmaint.view)
 // says which setting it is. Global.Yes is shared by all apps; it acts only while ConfirmOff is open.
-// Inert (deep flows, ruling R15): SetTimeValue, SelectRetry, and the retry, flexible and fixed oil dialogs (ResetRetry, OffRetry,
+// Inert (deep flows): SetTimeValue, SelectRetry, and the retry, flexible and fixed oil dialogs (ResetRetry, OffRetry,
 // OilChangeFlexible, FlexibleRetry, ConfirmFixed, FixedRetry), which no control opens. SchMntSettingStatus, SchedMaintDue and
 // SettingMessage are not sent.
 // Rejected: a distance outside the step and range of the unit or without an open detail, and any mode outside its set, leave the

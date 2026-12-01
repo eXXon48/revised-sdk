@@ -40,9 +40,9 @@
 // Variants. The feature set decides the views: the shown side is ISTOP_IELOOP (control status and effectiveness for both features).
 // The hybrid views (EnergyFlow, HEVFuelConsumption, EndingHEV), the iStop modes TIME and ERROR, the ending screens
 // (EndingFuelConsumption, EndingEffectiveness) and the Loading and EcoPreparing screens are not shown. FuelType is not sent.
-// Dialog buttons (ruling R29): both buttons of ResetConfirm close the dialog and nothing else. Back is common Global.Cancel and Confirm is
+// Dialog buttons: both buttons of ResetConfirm close the dialog and nothing else. Back is common Global.Cancel and Confirm is
 // SelectReset (routes.json), so the cumulative history is never reset and the state does not change.
-// Inert (deep flows, ruling R15): SelectRetry, and the ResetRetry and SettingsRetry dialogs, which no control opens.
+// Inert (deep flows): SelectRetry, and the ResetRetry and SettingsRetry dialogs, which no control opens.
 // The two setting events write state and return no frames. The stock app updates its own cache when the control is pressed, and
 // the only echo msg (SetSyncStatusAndTripA) encodes "ON" as 0, unlike the event (2 = on), so no echo is sent: a mapping would be invented.
 // Rejected: an ending screen value other than ON or OFF and a sync value other than 1 or 2 leave the state as it was.

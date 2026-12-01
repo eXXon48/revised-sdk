@@ -25,7 +25,7 @@
 //
 // Variants. The stock app hides the transfer row until the EOL setting allows it; the shown side is allowed. The My Doctor
 // transfer row is not driven by any control. The ProtectionError and RetryDelete dialogs are not reachable.
-// Dialog buttons (ruling R29): every button of the two confirmations closes the dialog. Cancel and Delete of
+// Dialog buttons: every button of the two confirmations closes the dialog. Cancel and Delete of
 // ConfirmClearDriveChartData only dismiss: a log is never deleted. Back of ConfirmONPhoneDataTransfer only dismisses. Turn On also
 // changes state: it writes transfer.driveChart, as SelectCDCSetting writes it when the transfer is turned off, and echoes HVD_Setting.
 // Drive recording. SelectStartRecording and SelectStopRecording are a pair over state.vdt.recordingOn. The stock screen counts the
@@ -37,7 +37,7 @@
 // Simulator picks (the stock GUI names no limit and no outcome for a lost page): the file is complete at once, with no timer; a new GUI
 // page knows nothing of a recording its predecessor started, so a page reload closes it (the log stays); the log being written
 // can be neither locked nor deleted, as its row is greyed on the screen.
-// Inert (deep flows, ruling R15): the retry and error dialogs, which no control opens.
+// Inert (deep flows): the retry and error dialogs, which no control opens.
 // Rejected: a log number that is not a row, a request id other than the ones above, and a transfer value other than the two above
 // leave the state as it was.
 
