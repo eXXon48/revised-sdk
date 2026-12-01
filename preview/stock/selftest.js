@@ -4292,4 +4292,79 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   console.log("camera_mini_view_pair_answers_and_state_sticks");
 })();
 
+// ---- last dead controls (B23): the emergency call ----
+(function () {
+  var F, r, CONN = "mobile911/Active911CallConnected", CONNING = "mobile911/Active911CallConnecting", HAND = "mobile911/CallOnMobileDevice",
+    NOTICE = "mobile911/CollisionDetectedDialog", RETRY = "mobile911/NoConnectionUsePhoneAlert";
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function click(id, p) { return sendTo(F.M, "mobile911", id, p); }
+  function m9(frames, id) { return frames.filter(function (f) { return f.uiaId === "mobile911" && f.msgId === id; }).length; }
+  function back() { return lastCtx(ev(F.M, "common", "Global.GoBack")); }
+  function empty() { assert.strictEqual(ev(F.M, "common", "Global.GoBack").now.length, 0, "nothing below Home"); }
+
+  // the call screens put the call up at once, and the elapsed counter starts with it
+  F = fresh(); r = F.M.jump(CONN);
+  assert.strictEqual(F.M.top(), CONN); assert.deepStrictEqual(F.st.mobile911.call, { audio: "Vehicle", barged: false });
+  assert.strictEqual(m9(r.now.concat(r.later), "StartElapsedTimeCount"), 1);
+  assert.strictEqual(m9(F.M.show(CONN).later, "StartElapsedTimeCount"), 0);   // a second look does not restart it
+  // Barge in records itself and answers nothing; the screen stays and a repeat changes nothing
+  nofr(click("BargeIntoCall"), "barge frames"); assert.strictEqual(F.st.mobile911.call.barged, true); assert.strictEqual(F.M.top(), CONN);
+  var keep = JSON.stringify(F.st); click("BargeIntoCall"); assert.strictEqual(JSON.stringify(F.st), keep);
+  // Transfer moves the call to the phone and the handset screen replaces the call screen; the other direction undoes it
+  r = click("TransferToHandset");
+  assert.strictEqual(lastCtx(r), HAND); assert.strictEqual(F.M.top(), HAND); assert.strictEqual(F.st.mobile911.call.audio, "Handset");
+  nofr(click("BargeIntoCall"), "barge on the handset screen"); nofr(click("TransferToHandset"), "to the handset from the handset screen");
+  r = click("TransferFromHandset");
+  assert.strictEqual(lastCtx(r), CONN); assert.strictEqual(F.st.mobile911.call.audio, "Vehicle"); assert.strictEqual(F.st.mobile911.call.barged, true);
+  nofr(click("TransferFromHandset"), "from the handset on the call screen");
+  // the second read: the screens come back from the state, with no new call and the audio as it was left
+  click("TransferToHandset");
+  assert.strictEqual(m9(F.M.show(HAND).later, "StartElapsedTimeCount"), 0); assert.strictEqual(F.st.mobile911.call.audio, "Handset");
+  // Hang up from the handset screen: the call ends, every screen is gone, and the stack below is clean
+  r = click("HangUp");
+  assert.strictEqual(F.st.mobile911.call, null); assert.strictEqual(m9(r.now, "EndElapsedTimeCount"), 1);
+  assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(F.M.top(), HOME); empty();
+  click("HangUp"); assert.strictEqual(F.M.top(), HOME); assert.strictEqual(F.st.mobile911.call, null);   // a repeat ends nothing
+
+  // from deep in the stack, with the notice and a transfer between: one HangUp lands on the screen the call was opened from
+  F = fresh(); ev(F.M, "system", "SelectApplications"); F.M.jump(NOTICE); F.M.jump(CONNING);
+  assert.strictEqual(F.M.top(), CONNING); assert.strictEqual(F.st.mobile911.call.audio, "Vehicle");
+  click("TransferToHandset"); assert.strictEqual(F.M.top(), HAND);
+  click("TransferFromHandset");
+  r = click("HangUp");
+  assert.strictEqual(lastCtx(r), "system/Applications"); assert.strictEqual(F.M.top(), "system/Applications");
+  assert.strictEqual(back(), HOME); empty();
+
+  // Back on a call screen ends the call as well, so no call is left without a screen
+  F = fresh(); F.M.jump(CONN); r = ev(F.M, "common", "Global.GoBack");
+  assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(F.st.mobile911.call, null); assert.strictEqual(m9(r.now, "EndElapsedTimeCount"), 1); empty();
+  F = fresh(); F.M.jump(HAND); assert.strictEqual(back(), HOME); assert.strictEqual(F.st.mobile911.call, null);
+
+  // the handset screen with no call, or a call on the other audio: the screen shown is the truth
+  F = fresh(); r = F.M.jump(HAND); assert.deepStrictEqual(F.st.mobile911.call, { audio: "Handset", barged: false }); assert.strictEqual(m9(r.now.concat(r.later), "StartElapsedTimeCount"), 1);
+  F = fresh(); F.M.jump(CONN); F.M.jump(HAND); assert.strictEqual(F.st.mobile911.call.audio, "Handset");
+
+  // the notice: Cancel Call closes it and starts no call; a call up under it is ended too
+  F = fresh(); F.M.jump(NOTICE); keep = JSON.stringify(F.st);
+  r = click("HangUp"); assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(JSON.stringify(F.st), keep); assert.strictEqual(m9(r.now, "EndElapsedTimeCount"), 0);
+  F = fresh(); F.M.jump(NOTICE); F.M.jump(CONN); click("HangUp"); assert.strictEqual(F.M.top(), HOME); empty();
+
+  // Retry: the alert is replaced by the call screen, which is leaveable
+  F = fresh(); F.M.jump(RETRY); assert.strictEqual(F.st.mobile911.call, null);
+  assert.strictEqual(back(), HOME); assert.strictEqual(F.st.mobile911.call, null);   // the alert's Back button
+  F = fresh(); F.M.jump(RETRY); r = click("SelectRetry");
+  assert.strictEqual(lastCtx(r), CONN); assert.strictEqual(F.M.top(), CONN); assert.deepStrictEqual(F.st.mobile911.call, { audio: "Vehicle", barged: false });
+  assert.strictEqual(m9(r.now, "StartElapsedTimeCount"), 1);
+  assert.strictEqual(lastCtx(click("HangUp")), HOME); empty();
+  F = fresh(); F.M.jump(CONN); nofr(click("SelectRetry"), "retry from the call screen");
+  F = fresh(); nofr(click("SelectRetry"), "retry from Home");
+  F = fresh(); nofr(click("TransferToHandset"), "transfer from Home"); nofr(click("BargeIntoCall"), "barge from Home"); assert.strictEqual(F.st.mobile911.call, null);
+
+  // the other alerts and dialogs hang up too, and a stored value that is unusable falls back to the plain Back
+  F = fresh(); F.M.jump("mobile911/PhoneNotFound"); assert.strictEqual(lastCtx(click("HangUp")), HOME);
+  F = fresh(); F.st.mobile911 = null; F.M.jump(NOTICE); assert.strictEqual(lastCtx(click("HangUp")), HOME);
+  F = fresh(); F.st.mobile911.call = { audio: "Moon" }; F.M.jump(NOTICE); assert.strictEqual(lastCtx(click("HangUp")), HOME);
+  console.log("emergency_call_answers_at_once_transfers_and_every_end_leaves_a_clean_stack");
+})();
+
 console.log("ok");
