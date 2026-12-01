@@ -150,12 +150,12 @@ module.exports = {
       var name = p && p.deviceName;
       if (top !== "btpairing/ConnectionType" || indexOf(s, name) < 0) return {};
       remove(s, name);
-      return { frames: changed(s), go: "btpairing/BTConnectionManager", unwind: true };
+      return { frames: changed(s), go: "btpairing/BTConnectionManager", unwind: "btpairing/BTConnectionManager" };
     },
     SelectAllDevices: function (s, p, top) {
       if (top !== "btpairing/DeleteWhichDevice" || !s.btpairing.devices.length) return {};
       s.btpairing.devices = [];
-      return { frames: changed(s), go: "btpairing/BTConnectionManager", unwind: true };
+      return { frames: changed(s), go: "btpairing/BTConnectionManager", unwind: "btpairing/BTConnectionManager" };
     },
     ChangePairCodeYes: function (s, p, top) {
       if (top !== "btpairing/ChangePairCode") return {};

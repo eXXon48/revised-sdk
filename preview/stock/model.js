@@ -7,8 +7,9 @@
 // An app module (apps[uiaId]) has the optional members
 //   ctx:    { <ctxtId>: function (state) -> Frame[] }              data frames after a screen is shown
 //   events: { <eventId>: function (state, payload, top) -> { frames?, go? } }   top is the open screen "<uiaId>/<ctxtId>"; go is a screen "<uiaId>/<ctxtId>", "back" or "home"; return {} on invalid input (the route table then applies)
-//           A handler may also return unwind: a screen name (back to the nearest such screen on the Back stack, the go target in its place) or, with go "back", a list of screens to leave (the go target, or with go "back" the first screen below them or Home, is shown with every one of those screens gone from the stack).
-//   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect")
+//           A handler may also return unwind: a screen name (back to the nearest such screen on the Back stack, the go target in its place) or, with go "back", a list of screens to leave (the go target, or with go "back" the first screen below them or Home, is shown with every one of those screens gone from the stack). A screen name is spelled out even when it is the go target.
+//   after:  { <trigger>: function (state) -> Frame[] }              frames sent right after the trigger (an event id, "ctx:<uiaId>/<ctxtId>" or "connect").
+//           An event-id trigger is not scoped to an app: every module that registered that id runs, whatever app sent the event.
 //   payload: { <ctxtId>: object | function (state) -> object }     params.payload of that screen's ctxtChg
 //   reset:  function (state)                                       the GUI page is new: forget what was sent to it
 //   dbapi:  { "<api>/<method>": function (state, params) -> params }
@@ -59,23 +60,23 @@ function create(state, rules, apps) {
   }
 
   // "home" clears the Back stack; "back" pops it (on Home it does nothing)
-  function go(target, replace, out) {
+  function go(target, how, out) {
     var i;
     if (target === "home") { stack = []; show(HOME, out); return; }
-    if (Array.isArray(replace)) {  // unwind out of a set of screens; the target (or, for "back", the first screen below them, or Home) is shown
-      stack = stack.filter(function (x) { return replace.indexOf(x) < 0; });   // every listed screen leaves the stack, not only the top run
+    if (Array.isArray(how)) {  // unwind out of a set of screens; the target (or, for "back", the first screen below them, or Home) is shown
+      stack = stack.filter(function (x) { return how.indexOf(x) < 0; });   // every listed screen leaves the stack, not only the top run
       show(target !== "back" ? target : stack.length ? stack.pop() : HOME, out);
       return;
     }
     if (target === "back") { if (stack.length) show(stack.pop(), out); return; }
-    if (typeof replace === "string") {  // an anchor: the screen to unwind to
+    if (typeof how === "string") {  // an anchor: the screen to unwind to
       // back to the nearest earlier screen of that name on the stack, and the target in its place;
       // with that screen not on the stack, the target is pushed like any other
-      i = stack.lastIndexOf(replace);
+      i = stack.lastIndexOf(how);
       if (i >= 0) { stack.length = i; show(target, out); return; }
-      replace = false;
+      how = false;
     }
-    if (!replace && cur) stack.push(cur);
+    if (!how && cur) stack.push(cur);
     show(target, out);
   }
 
@@ -133,7 +134,7 @@ function create(state, rules, apps) {
       catch (e) { console.log("[preview] event handler failed: " + o.uiaId + "/" + o.eventId + ": " + String(e.message || e)); res = null; }
       if (res) out.now = out.now.concat(res.frames || []);
     }
-    if (res && res.go) go(res.go, res.unwind ? (res.unwind === true ? res.go : res.unwind) : !!res.replace, out); else route(o, out);
+    if (res && res.go) go(res.go, res.unwind || !!res.replace, out); else route(o, out);
     out.now = out.now.concat(after(o.eventId));
     return out;
   };

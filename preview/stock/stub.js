@@ -62,14 +62,16 @@ function sendMmui(m) {
   mmui.send(s);
 }
 
-// Send the model's frames: "now" at once, "later" once the screen's template is up.
+// Send the model's frames: "now" at once, "later" once the screen's template is up. The timer is tied to the
+// socket that asked for them: a page that went away does not have its frames delivered to the next one.
 function play(r) {
+  var g = gen;
   r.now.forEach(sendMmui);
-  if (r.later.length) setTimeout(function () { r.later.forEach(sendMmui); }, 1500);
+  if (r.later.length) setTimeout(function () { if (g === gen) r.later.forEach(sendMmui); }, 1500);
 }
 
 ws.listen(2700, "ihu-guiifm-protocol", function (c) {
-  mmui = c; seq = 0; log("open", "mmui", null);
+  mmui = c; seq = 0; gen++; log("open", "mmui", null);
   c.on("msg", function (o) {
     log("in", "mmui", o);
     if (o.msgType !== "event") return;

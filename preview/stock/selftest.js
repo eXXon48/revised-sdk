@@ -93,7 +93,7 @@ console.log("handler_throw_is_contained");
   function back(Mx) { var f = ev(Mx, "common", "Global.GoBack").now[0]; return f && target(f); }
   var Mh = model.create({}, [{ on: "common/Global.GoBack", go: "back" }], { fm: { events: {
     Rep: function () { return { go: "x/B", replace: true }; },
-    Unw: function () { return { go: "x/A", unwind: true }; },
+    Unw: function () { return { go: "x/A", unwind: "x/A" }; },   // the anchor is spelled out, even as its own target
     Anchor: function () { return { go: "x/Z", unwind: "x/B" }; },
     Push: function () { return { go: "x/C" }; }
   } } });
@@ -406,8 +406,9 @@ var st6 = fix("state.json"), before6 = JSON.stringify(st6.syssettings);
 });
 M = model.create(st6, fix("routes.json"), APPS); M.show(HOME);
 var logged = [], log6 = console.log; console.log = function (m) { logged.push(m); };
-["{bad", "7", "null"].forEach(function (p) { assert.strictEqual(M.event({ msgType: "event", uiaId: "syssettings", eventId: "SetBrightness", params: p }).now.length, 0); });
-console.log = log6;
+try {
+  ["{bad", "7", "null"].forEach(function (p) { assert.strictEqual(M.event({ msgType: "event", uiaId: "syssettings", eventId: "SetBrightness", params: p }).now.length, 0); });
+} finally { console.log = log6; }
 assert.strictEqual(logged.length, 0);
 assert.strictEqual(JSON.stringify(st6.syssettings), before6);
 console.log("null_payload_ignored");
@@ -474,10 +475,11 @@ console.log("favorite_station_validated");
 
 // a throwing dbapi or after handler is contained like an event handler
 var logged2 = [], log2 = console.log; console.log = function (m) { logged2.push(m); };
-M = model.create({}, [], { x: { dbapi: { "a/m": function () { throw new Error("d"); } }, after: { Go: function () { throw new Error("f"); } } } });
-assert.strictEqual(M.dbapi({ api: "a", methodName: "m" }), null);
-assert.deepStrictEqual(M.event({ uiaId: "y", eventId: "Go" }), { now: [], later: [] });
-console.log = log2;
+try {
+  M = model.create({}, [], { x: { dbapi: { "a/m": function () { throw new Error("d"); } }, after: { Go: function () { throw new Error("f"); } } } });
+  assert.strictEqual(M.dbapi({ api: "a", methodName: "m" }), null);
+  assert.deepStrictEqual(M.event({ uiaId: "y", eventId: "Go" }), { now: [], later: [] });
+} finally { console.log = log2; }
 assert.strictEqual(logged2.length, 2);
 console.log("dbapi_and_after_throws_are_contained");
 
@@ -3338,7 +3340,7 @@ console.log("usb_menu_up_walks_the_trail");
   ev(U.M, "usbaudio", "BrowseGenres");
   press(U, "BrowseGenre", { genreName: "Indie Folk", genreId: 0 }, "Artists", "GenreArtists");
   press(U, "BrowseArtistGUI", { artistName: "Lena Hart", artistId: 0 }, "Albums", "Genre_ArtistAlbums");
-  assert.ok(U.s.usbaudio.trail.length > 0);
+  assert.strictEqual(U.s.usbaudio.trail.length, 2);   // the two folder levels that were opened
   assert.strictEqual(target(ev(U.M, "usbaudio", "SelectRootFolder").now[0]), "usbaudio/USBAudio");
   ev(U.M, "usbaudio", "BrowseGenres");
   assert.strictEqual(target(ev(U.M, "common", "Global.MenuUp").now[0]), "usbaudio/USBAudio");
@@ -4508,6 +4510,16 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   r = ev(F.M, "email", "SelectImportEmail");
   assert.strictEqual(pl(r.now.concat(r.later), "AppDownloadedMessagesPayload").messageList.instanceID, F.st.email.accounts[0].id);
   console.log("jci_test_exit_clears_the_screen_and_the_inbox_payload_names_its_account");
+})();
+
+(function () {
+  // Home, the most visited screen: its ctx sends the clock and the now playing source
+  var F = fresh(), r = F.M.show(HOME);
+  assert.deepStrictEqual(plu(r.later, "syssettings", "SendCurrentTimeEpoch"), { u32TimestampSec: F.st.system.clock });
+  assert.ok(plu(r.later, "system", "StatusUpdateAudioSource"));
+  F.st.system.clock = F.st.system.clock + 3600;
+  assert.deepStrictEqual(plu(F.M.show(HOME).later, "syssettings", "SendCurrentTimeEpoch"), { u32TimestampSec: F.st.system.clock });
+  console.log("home_screen_sends_the_clock_and_the_audio_source");
 })();
 
 console.log("ok");

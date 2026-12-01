@@ -72,6 +72,7 @@
 
 var link = require("../phonelink");
 var radio = require("./radio");
+var phone = require("./phone");
 
 var BANDS = { fmradio: { type: 1, source: "FMRadio", unit: 1000 }, amradio: { type: 0, source: "AMRadio", unit: 1 }, dab: { type: 3, source: "DAB" } };
 
@@ -229,7 +230,7 @@ var favorites = {
       if (top === "favorites/SelectFavoriteToDelete") return startDelete(s, tab, f);
       if (tab === "Communication") {
         // a number is dialled; a contact opens the details screen of its numbers and address
-        if (f.kind === "number") return require("./phone").startCall(s, f.number);
+        if (f.kind === "number") return phone.startCall(s, f.number);
         s.favorites.detail = f.id;
         return { go: "favorites/FavoritesContactDetails" };
       }
@@ -292,7 +293,7 @@ var favorites = {
     // the edit screen's Replace row: the favorite takes the tuned station and keeps its slot. Not done: no station tuned, or a station
     // that another slot holds already.
     // a number of a contact favorite, on its details screen
-    SelectDetailsNumber: function (s, p) { return p && typeof p.phoneNumber === "string" ? require("./phone").startCall(s, p.phoneNumber) : {}; },
+    SelectDetailsNumber: function (s, p) { return p && typeof p.phoneNumber === "string" ? phone.startCall(s, p.phoneNumber) : {}; },
     SelectDetailsAddress: function (s, p) { return p && p.streetAddress ? { go: "emnavi/Active" } : {}; },
     SelectEditReplace: function (s, p) {
       var e = edited(s, p), band = playing(s), entry = band && entryOf(s, band);

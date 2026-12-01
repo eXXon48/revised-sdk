@@ -80,6 +80,8 @@ function seek(band, s, dir, pty) {
   setFreq(r, dir > 0 ? (up.length ? up[0] : f[0]) : (down.length ? down[down.length - 1] : f[f.length - 1]));
 }
 
+// GenreSeek is not answered with PtyInfo, which the stock tuner sends from the air, so the genre label of the
+// screen keeps its default.
 function msg(band, msgId, payload) { return { msgType: "msg", msgId: msgId, uiaId: band, params: { payload: payload } }; }
 function scan(band, s) { return msg(band, "ScanStatus", { ScanOn: !!s[band].scan }); }
 function hd(s) { return msg("amradio", "HdStatusInfo", { hdStatus: s.amradio.hd ? "HD_ON" : "HD_OFF" }); }

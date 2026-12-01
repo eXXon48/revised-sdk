@@ -170,7 +170,8 @@ var events = {
     out = [];
     if (gone.connectionState === 1) { setConnected(s, null); out = frames(s, ["WifiStatus"]); }
     if (s.netmgmt.RememberedNetworksList.list.length) return { frames: out, go: "back" };
-    return { frames: out, go: "netmgmt/" + ((s.netmgmt.WifiMode || {}).mode === 1 ? "NetworkOptionsStation" : "NetworkOptionsOffAP"), unwind: true };
+    var target = "netmgmt/" + ((s.netmgmt.WifiMode || {}).mode === 1 ? "NetworkOptionsStation" : "NetworkOptionsOffAP");
+    return { frames: out, go: target, unwind: target };
   },
   SelectDisconnect: function (s, p, top) {
     if (top !== "netmgmt/Disconnect") return {};

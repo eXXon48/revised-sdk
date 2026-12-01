@@ -152,7 +152,7 @@ function transport(fn) {
 function skip(n) {
   return transport(function (u, s) {
     var q = queueOf(u);
-    if (!u.tracks.length) return {};
+    if (!u.tracks.length || !q.length) return {};
     u.queue = q;
     start(u, q[(q.indexOf(u.playing) + n + q.length) % q.length]);
     return { frames: track(s) };

@@ -63,6 +63,8 @@ function current(d) { return d.services[d.service]; }
 function ensemble(d, ensId) { return d.ensembles.filter(function (e) { return e.ensId === ensId; })[0]; }
 
 // the tuned service and the request for its names
+// The staged load always succeeds: FULL_LIST_NOT_SUCCESSFUL, which the stock tuner sends when the ensemble list
+// is incomplete, is never sent.
 function channel(d) {
   var c = current(d);
   return [
