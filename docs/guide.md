@@ -474,6 +474,13 @@ that conversation, so you can put the screen you are skinning in front of you wi
   left empty. The payload is the object the GUI itself would send, so `{"phoneNumber": "555-0142"}` is a number for
   a call and `{"volume": 20}` a volume for a slider; an event whose handler reads nothing ignores whatever you type.
 - The box at the bottom sends a raw MMUI frame, for a message no event of the model produces.
+- **Volume knob and mute** is the amplifier, which is the car and not the GUI: the buttons send the message the
+  car sends and the screen answers with its own notification. The source selector picks which volume the knob
+  turns (the audio volume, the in-call volume, the guidance volume, which stops at 62, the ringtone, and the TV,
+  disc and auxiliary volumes), the slider and the two buttons move the level between 0 and 63, and the mute button
+  switches the mute overlay. The level is the knob's, so it is the console's and not the model's: a reloaded page
+  starts again at 32, and nothing on the screen remembers it either, because the stock GUI only shows the
+  notification.
 
 **Driving it from a script.** The same four routes answer `curl`, which is how the CLI itself opens a screen:
 

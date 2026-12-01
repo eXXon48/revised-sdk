@@ -27,6 +27,10 @@
   .ev button { margin: 0; min-width: 240px; text-align: left; }
   .ev input { flex: 1; min-width: 120px; padding: 3px 6px; font-family: ui-monospace, monospace;
               background: #15171a; color: inherit; border: 1px solid #2c3036; border-radius: 4px; }
+  .ev select, .ev span { padding: 3px 6px; }
+  #vdown, #vup, #vmute, #vaa { min-width: 0; }
+  #vlevel { min-width: 28px; text-align: center; font-family: ui-monospace, monospace; }
+  #vslider { flex: 0 1 180px; }
   textarea { width: 100%; box-sizing: border-box; height: 64px; padding: 6px;
              font-family: ui-monospace, monospace; background: #15171a; color: inherit;
              border: 1px solid #2c3036; border-radius: 4px; }
@@ -44,6 +48,29 @@
   <section>
     <h2>Quick triggers</h2>
     <div class="body" id="quick"></div>
+  </section>
+  <section>
+    <h2>Volume knob and mute</h2>
+    <div class="body">
+      <div class="label">the amplifier, which is the car and not the GUI: the screen only shows the notification</div>
+      <div class="ev">
+        <select id="vsrc" title="which volume the knob turns">
+          <option value="VOLUME">VOLUME (audio)</option>
+          <option value="BTHF">BTHF (in call)</option>
+          <option value="NAVI">NAVI (guidance)</option>
+          <option value="RINGTONE">RINGTONE</option>
+          <option value="TV">TV</option>
+          <option value="DVD">DVD</option>
+          <option value="AUX">AUX</option>
+        </select>
+        <button id="vdown">Volume &minus;</button>
+        <span id="vlevel">32</span>
+        <button id="vup">Volume +</button>
+        <input id="vslider" type="range" min="0" max="63" value="32">
+        <button id="vmute">Mute</button>
+        <button id="vaa">Android Auto mute</button>
+      </div>
+    </div>
   </section>
   <div id="apps"></div>
   <section>
@@ -145,6 +172,37 @@ function render(cat) {
     apps.appendChild(s);
   });
 }
+
+// The volume knob and the mute button are the amplifier, not the GUI: they send the message the car sends, and
+// the screen answers with its notification. The level is the knob's own, so it lives here and not in the model.
+var VMAX = { NAVI: 62 }, level = 32, muted = false;
+
+function vmax() { return VMAX[document.getElementById("vsrc").value] || 63; }
+
+function volume(v) {
+  level = Math.max(0, Math.min(vmax(), v));
+  document.getElementById("vlevel").textContent = level;
+  document.getElementById("vslider").value = level;
+  post("/send", { msgType: "msg", msgId: "AmplifierVolumeSetting", uiaId: "audiosettings",
+    params: { payload: { volumeAmplifier: level, source: document.getElementById("vsrc").value } } });
+}
+
+function mute(status) {
+  post("/send", { msgType: "msg", msgId: "Global.StatusUpdateVolumeOnOff", uiaId: "common",
+    params: { payload: { volumeOnOffStatus: status } } });
+}
+
+document.getElementById("vup").onclick = function () { volume(level + 1); };
+document.getElementById("vdown").onclick = function () { volume(level - 1); };
+document.getElementById("vslider").onchange = function () { volume(+this.value); };
+document.getElementById("vsrc").onchange = function () { volume(level); };
+document.getElementById("vmute").onclick = function () {
+  muted = !muted;
+  this.textContent = muted ? "Unmute" : "Mute";
+  mute(muted ? "VolumeOff" : "VolumeOn");
+};
+// The stock GUI winks the mute overlay for this one without tracking a state of its own.
+document.getElementById("vaa").onclick = function () { mute("AndroidAutoVolumeOff"); };
 
 document.getElementById("send").onclick = function () {
   var f = parse(document.getElementById("raw").value, "the frame");
