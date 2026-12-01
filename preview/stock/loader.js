@@ -23,6 +23,8 @@ function merge(apps, uiaId, m, from) {
       t[k][key] = m[k][key];
     }
   });
+  // Screens an app has but no handler for: the ones only the control port opens. The trigger console lists them.
+  if (m.screens) t.screens = (t.screens || []).concat(m.screens);
   if (m.reset) {
     var prev = t.reset;
     t.reset = prev ? function (s) { prev(s); m.reset(s); } : m.reset;

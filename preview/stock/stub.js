@@ -107,19 +107,64 @@ ws.listen(2700, "ihu-guiifm-protocol", function (c) {
   });
 });
 
+// Every screen and every event the loaded model knows, for the trigger console. Built from the app modules
+// and the route table, so the console can never offer a trigger the simulator does not have.
+var catalog = (function () {
+  var by = {};
+  function app(u) { return by[u] || (by[u] = { screens: {}, events: {} }); }
+  Object.keys(apps).forEach(function (u) {
+    Object.keys(apps[u].ctx || {}).forEach(function (c) { app(u).screens[c] = 1; });
+    (apps[u].screens || []).forEach(function (c) { app(u).screens[c] = 1; });
+    Object.keys(apps[u].events || {}).forEach(function (e) { app(u).events[e] = 1; });
+  });
+  rules.forEach(function (r) {
+    var on = String(r.on).split("/"), go = String(r.go).split("/");
+    if (on.length === 2) app(on[0]).events[on[1]] = 1;
+    if (go.length === 2) app(go[0]).screens[go[1]] = 1;
+  });
+  return Object.keys(by).sort().map(function (u) {
+    return { uia: u, screens: Object.keys(by[u].screens).sort(), events: Object.keys(by[u].events).sort() };
+  });
+})();
+
+var CONSOLE = path.join(__dirname, "console.html");
+
+function readBody(req, cb) {
+  var b = "";
+  req.on("data", function (d) { b += d; });
+  req.on("end", function () { cb(b); });
+}
+
+function json(res, o) {
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(o));
+}
+
+// The trigger console and the CLI share one port: GET serves the page and the catalog, POST fires a trigger.
 http.createServer(function (req, res) {
-  var body = "";
-  req.on("data", function (d) { body += d; });
-  req.on("end", function () {
-    var m = req.url.match(/^\/ctx\/(\w+)\/(\w+)$/);
+  var m = req.url.match(/^\/ctx\/(\w+)\/(\w+)$/), o;
+  if (req.method === "GET") {
+    if (req.url === "/" || req.url === "/console.html") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end(fs.readFileSync(CONSOLE));
+    }
+    if (req.url === "/catalog") return json(res, catalog);
+    if (req.url === "/top") return json(res, { top: M.top(), mmui: !!mmui });
+    res.writeHead(404);
+    return res.end();
+  }
+  readBody(req, function (b) {
     try {
       if (m) {
         play(M.jump(m[1] + "/" + m[2]));
+      } else if (req.url === "/ev") {
+        o = JSON.parse(b);
+        play(M.event({ msgType: "event", uiaId: o.uia, eventId: o.id, payload: o.payload || {} }));
       } else if (req.url === "/send") {
-        [].concat(JSON.parse(body)).forEach(sendMmui);
+        [].concat(JSON.parse(b)).forEach(sendMmui);
       } else { res.writeHead(404); return res.end(); }
       res.end(mmui ? "ok\n" : "no mmui\n");
     } catch (e) { res.writeHead(400); res.end(String(e) + "\n"); }
   });
-}).listen(8761, "127.0.0.1");
-console.log("[preview] stock stubs up: mmui 2700, appsdk 2800, dbapi 2766, control 8761, rules " + rules.length);
+}).listen(8761, "0.0.0.0");
+console.log("[preview] stock stubs up: mmui 2700, appsdk 2800, dbapi 2766, console and control 8761, rules " + rules.length);

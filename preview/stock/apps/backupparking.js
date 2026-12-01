@@ -41,6 +41,7 @@ function set(on) {
 }
 
 module.exports = {
+  screens: ["NoVideoSignalNotification", "BUCAndPSMDisplay"],
   events: { MiniViewOn: set(true), MiniViewOff: set(false) },
   after: {
     connect: function (s) { return s.backupparking && typeof s.backupparking.miniView === "boolean" ? [status(s.backupparking.miniView)] : []; }

@@ -1,0 +1,168 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>MMUI simulator triggers</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #15171a; color: #d8dbe0; }
+  header { position: sticky; top: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           padding: 10px 14px; background: #1d2024; border-bottom: 1px solid #2c3036; }
+  header b { font-size: 14px; }
+  #top { font-family: ui-monospace, monospace; color: #7fd4a0; }
+  #top.off { color: #e0796b; }
+  #q { flex: 1; min-width: 160px; padding: 5px 8px; background: #15171a; color: inherit;
+       border: 1px solid #343a42; border-radius: 4px; }
+  main { padding: 12px 14px 40px; }
+  section { margin: 0 0 16px; border: 1px solid #2c3036; border-radius: 6px; overflow: hidden; }
+  h2 { margin: 0; padding: 7px 10px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+       background: #22262b; color: #9aa2ad; }
+  .body { padding: 8px 10px; }
+  .label { font-size: 11px; color: #7d848e; margin: 2px 0 5px; }
+  button { font: inherit; padding: 4px 9px; margin: 0 5px 5px 0; cursor: pointer;
+           background: #2a2f36; color: #d8dbe0; border: 1px solid #3a414a; border-radius: 4px; }
+  button:hover { background: #343b44; }
+  button.quick { background: #2f3b4a; border-color: #44566b; }
+  .ev { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .ev button { margin: 0; min-width: 240px; text-align: left; }
+  .ev input { flex: 1; min-width: 120px; padding: 3px 6px; font-family: ui-monospace, monospace;
+              background: #15171a; color: inherit; border: 1px solid #2c3036; border-radius: 4px; }
+  textarea { width: 100%; box-sizing: border-box; height: 64px; padding: 6px;
+             font-family: ui-monospace, monospace; background: #15171a; color: inherit;
+             border: 1px solid #2c3036; border-radius: 4px; }
+  #log { font-family: ui-monospace, monospace; color: #9aa2ad; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <b>MMUI simulator</b>
+  <span id="top">...</span>
+  <input id="q" placeholder="filter apps, screens and events">
+</header>
+<main>
+  <section>
+    <h2>Quick triggers</h2>
+    <div class="body" id="quick"></div>
+  </section>
+  <div id="apps"></div>
+  <section>
+    <h2>Raw MMUI frame</h2>
+    <div class="body">
+      <textarea id="raw">{"msgType":"msg","msgId":"StatusPhoneCall","uiaId":"system","params":{"payload":{"phoneCallStatus":"ActiveCall"}}}</textarea>
+      <button id="send">Send frame</button>
+      <span id="log"></span>
+    </div>
+  </section>
+</main>
+<script>
+// Quick triggers: the external events a car would raise, which the stock GUI itself offers no way to reach.
+var QUICK = [
+  ["Reverse gear (camera)", "ctx", "backupparking/NoVideoSignalNotification"],
+  ["Incoming call", "ev", "phone/CallRecent", { phoneNumber: "555-0142" }],
+  ["Parking sensors (mini view)", "ctx", "backupparking/BUCAndPSMDisplay"],
+  ["Collision detected (911)", "ctx", "mobile911/CollisionDetectedDialog"],
+  ["Home", "ev", "common/Global.IntentHome"],
+  ["Back", "ev", "common/Global.GoBack"]
+];
+
+var log = document.getElementById("log"), topEl = document.getElementById("top");
+
+function say(t) { log.textContent = t; }
+
+function post(url, body) {
+  var x = new XMLHttpRequest();
+  x.open("POST", url);
+  x.onload = function () { say(x.status + " " + x.responseText.trim()); refresh(); };
+  x.onerror = function () { say("request failed"); };
+  x.send(body === undefined ? "" : JSON.stringify(body));
+}
+
+function fire(kind, target, payload) {
+  var p = target.split("/");
+  if (kind === "ctx") return post("/ctx/" + p[0] + "/" + p[1]);
+  post("/ev", { uia: p[0], id: p[1], payload: payload || {} });
+}
+
+function parse(text, where) {
+  if (!text.trim()) return {};
+  try { return JSON.parse(text); }
+  catch (e) { say("bad JSON in " + where + ": " + e.message); return null; }
+}
+
+function refresh() {
+  var x = new XMLHttpRequest();
+  x.open("GET", "/top");
+  x.onload = function () {
+    var r = JSON.parse(x.responseText);
+    topEl.textContent = (r.top || "(no screen yet)") + (r.mmui ? "" : "  (GUI not connected)");
+    topEl.className = r.mmui ? "" : "off";
+  };
+  x.send();
+}
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function render(cat) {
+  var quick = document.getElementById("quick"), apps = document.getElementById("apps");
+  QUICK.forEach(function (q) {
+    var b = el("button", "quick", q[0]);
+    b.onclick = function () { fire(q[1], q[2], q[3]); };
+    quick.appendChild(b);
+  });
+  cat.forEach(function (a) {
+    var s = el("section"), body = el("div", "body"), i;
+    s.appendChild(el("h2", null, a.uia));
+    if (a.screens.length) {
+      body.appendChild(el("div", "label", "screens (jump straight to one)"));
+      a.screens.forEach(function (c) {
+        var b = el("button", null, c);
+        b.onclick = function () { fire("ctx", a.uia + "/" + c); };
+        body.appendChild(b);
+      });
+    }
+    if (a.events.length) {
+      body.appendChild(el("div", "label", "events (payload is optional JSON)"));
+      a.events.forEach(function (e) {
+        var row = el("div", "ev"), b = el("button", null, e), inp = el("input");
+        inp.placeholder = '{"key": "value"}';
+        b.onclick = function () {
+          var p = parse(inp.value, e);
+          if (p) fire("ev", a.uia + "/" + e, p);
+        };
+        row.appendChild(b);
+        row.appendChild(inp);
+        body.appendChild(row);
+      });
+    }
+    s.appendChild(body);
+    s.dataset.search = (a.uia + " " + a.screens.join(" ") + " " + a.events.join(" ")).toLowerCase();
+    apps.appendChild(s);
+  });
+}
+
+document.getElementById("send").onclick = function () {
+  var f = parse(document.getElementById("raw").value, "the frame");
+  if (f) post("/send", f);
+};
+
+document.getElementById("q").oninput = function () {
+  var q = this.value.toLowerCase(), all = document.querySelectorAll("#apps section"), i;
+  for (i = 0; i < all.length; i++) {
+    all[i].className = all[i].dataset.search.indexOf(q) < 0 ? "hide" : "";
+  }
+};
+
+var cx = new XMLHttpRequest();
+cx.open("GET", "/catalog");
+cx.onload = function () { render(JSON.parse(cx.responseText)); refresh(); };
+cx.send();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

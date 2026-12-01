@@ -63,6 +63,7 @@ function end(s) {
 }
 
 var mobile911 = {
+  screens: ["CollisionDetectedDialog"],
   ctx: { Active911CallConnecting: ctxOf("Vehicle"), Active911CallConnected: ctxOf("Vehicle"), CallOnMobileDevice: ctxOf("Handset") },
   events: {
     HangUp: function (s) { return usable(s.mobile911) ? end(s) : {}; },
