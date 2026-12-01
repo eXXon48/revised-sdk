@@ -4274,13 +4274,14 @@ console.log("phone_end_last_call_leaves_every_call_screen");
   r = click("MiniViewOn");
   assert.strictEqual(F.st.backupparking.miniView, true); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOn" }]);
   assert.strictEqual(F.M.top(), SCR); assert.strictEqual(lastCtx(r), null);
-  nofr(click("MiniViewOn"), "open twice");
+  // a repeat changes nothing but is still answered: the screen waits for the status after MiniViewOff
+  r = click("MiniViewOn"); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOn" }]); assert.strictEqual(F.st.backupparking.miniView, true);
   // the second read: a new page is told the open state
   assert.deepStrictEqual(mv(F.M.connect().now), [{ miniViewPSD: "miniViewOn" }]);
   r = click("MiniViewOff");
   assert.strictEqual(F.st.backupparking.miniView, false); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOff" }]);
   assert.strictEqual(F.M.top(), SCR);
-  nofr(click("MiniViewOff"), "close twice");
+  r = click("MiniViewOff"); assert.deepStrictEqual(mv(r.now), [{ miniViewPSD: "miniViewOff" }]); assert.strictEqual(F.st.backupparking.miniView, false);
   assert.deepStrictEqual(mv(F.M.connect().now), [{ miniViewPSD: "miniViewOff" }]);
   // the state survives leaving the screen and coming back
   click("MiniViewOn");

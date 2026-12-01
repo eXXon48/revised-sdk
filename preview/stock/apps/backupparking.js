@@ -23,7 +23,8 @@
 // (R19 and R20), and the display screens, VideoSettings and the TVM variants are not reachable: they have nothing to draw
 // without the surface, and the labelled placeholder from surfaces.js is the only picture they get when opened with `preview ctx`.
 // Inert: SelectVideoSettings, the slider events and AdjustAvailable: no GUI-driven change, so there is no state to change.
-// Rejected: MiniViewOn and MiniViewOff from a screen that has no mini view button, and a repeat of the state already set.
+// Rejected: MiniViewOn and MiniViewOff from a screen that has no mini view button. A repeat of the state already set changes nothing but
+// is still answered with MiniViewStatus, because the screen waits for it after MiniViewOff.
 
 var SCREENS = ["backupparking/NoVideoSignalNotification", "backupparking/BUCAndPSMDisplay"];
 
@@ -33,7 +34,7 @@ function status(on) {
 function set(on) {
   return function (s, p, top) {
     var c = s.backupparking;
-    if (!c || typeof c.miniView !== "boolean" || c.miniView === on || SCREENS.indexOf(top) < 0) return {};
+    if (!c || typeof c.miniView !== "boolean" || SCREENS.indexOf(top) < 0) return {};
     c.miniView = on;
     return { frames: [status(on)] };
   };
