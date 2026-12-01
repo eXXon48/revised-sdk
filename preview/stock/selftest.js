@@ -4402,6 +4402,26 @@ console.log("phone_end_last_call_leaves_every_call_screen");
 })();
 
 
+// ---- fix round: the emergency call ends when a call screen is left by Home ----
+(function () {
+  var F, r, CONN = "mobile911/Active911CallConnected", HAND = "mobile911/CallOnMobileDevice";
+  function lastCtx(x) { var c = x.now.concat(x.later).filter(function (f) { return f.msgType === "ctxtChg"; }); return c.length ? target(c[c.length - 1]) : null; }
+  function ends(frames) { return frames.filter(function (f) { return f.uiaId === "mobile911" && f.msgId === "EndElapsedTimeCount"; }).length; }
+  ["Global.IntentHome", "Global.IntentHomeLongPress"].forEach(function (id) {
+    [CONN, HAND].forEach(function (scr) {
+      F = fresh(); ev(F.M, "system", "SelectApplications"); F.M.jump(scr);
+      assert.notStrictEqual(F.st.mobile911.call, null, scr);
+      r = ev(F.M, "common", id);
+      assert.strictEqual(lastCtx(r), HOME, id + " " + scr); assert.strictEqual(F.st.mobile911.call, null, id + " " + scr);
+      assert.strictEqual(ends(r.now), 1, id + " " + scr);
+    });
+  });
+  // Home from a screen that is not a call screen touches no call and sends nothing of this app
+  F = fresh(); F.M.jump("mobile911/CollisionDetectedDialog"); r = ev(F.M, "common", "Global.IntentHome");
+  assert.strictEqual(lastCtx(r), HOME); assert.strictEqual(ends(r.now), 0);
+  console.log("emergency_call_ends_when_a_call_screen_is_left_by_home");
+})();
+
 // ---- fix round: the diagnostics screen comes back whole ----
 (function () {
   var F, r;

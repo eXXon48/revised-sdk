@@ -26,8 +26,10 @@
 //   - HangUp, from any screen of this app, ends the call (if any) and leaves every screen of the app at once: the Back stack is unwound with
 //     go "back" and unwind set to the screens of the app, so the screen below them (or Home) is shown and no screen built from the ended
 //     call is left to go back to. Without a call it only closes the notice or the alert, as before.
-//   - Back (common Global.GoBack) on a call screen ends the call the same way: the call exists only on its screens, so leaving one
-//     while the call stayed up would strand it.
+//   - Leaving a call screen by Back (common Global.GoBack), Home or a Home long press (common Global.IntentHome, Global.IntentHomeLongPress)
+//     ends the call: the call exists only on its screens, so leaving one while the call stayed up would strand it. Back unwinds the screens
+//     as HangUp does; Home and the long press end the call and then go Home by their own routes. Menu up (common Global.MenuUp) does not
+//     leave a call screen, so it does not end the call.
 //   - SelectRetry, on NoConnectionUsePhoneAlert, answers the call at once and Connected replaces the alert. The alerts are reached by the
 //     control port only: nothing in the simulator fails a call.
 //   - StartElapsedTimeCount is sent when a call is put up and EndElapsedTimeCount when it ends. They only start and stop the screen's own
@@ -86,9 +88,19 @@ var mobile911 = {
   }
 };
 
+// Home leaves through its route row, so this only ends the call and sends the counter's end
+function hangUpAtHome(s, p, top) {
+  if (CALL.indexOf(top) < 0 || !usable(s.mobile911)) return {};
+  var had = s.mobile911.call !== null;
+  s.mobile911.call = null;
+  return { frames: had ? [msg("EndElapsedTimeCount")] : [] };
+}
+
 var common = {
   events: {
-    "Global.GoBack": function (s, p, top) { return CALL.indexOf(top) >= 0 && usable(s.mobile911) ? end(s) : {}; }
+    "Global.GoBack": function (s, p, top) { return CALL.indexOf(top) >= 0 && usable(s.mobile911) ? end(s) : {}; },
+    "Global.IntentHome": hangUpAtHome,
+    "Global.IntentHomeLongPress": hangUpAtHome
   }
 };
 
