@@ -21,9 +21,15 @@ const SKIN: Files = &[
     ("mod.yaml", include_bytes!("../../templates/skin/mod.yaml")),
     ("README.md", include_bytes!("../../templates/skin/README.md")),
     (".gitignore", include_bytes!("../../templates/skin/.gitignore")),
+    (".gitattributes", include_bytes!("../../templates/skin/.gitattributes")),
+    (".github/workflows/build.yml", include_bytes!("../../templates/skin/.github/workflows/build.yml")),
+    ("assets.tsv", include_bytes!("../../templates/skin/assets.tsv")),
     ("src/background.svg", include_bytes!("../../templates/skin/src/background.svg")),
-    ("skin/background.png", include_bytes!("../../templates/skin/skin/background.png")),
-    ("skin/List2Ctrl.css.diff", include_bytes!("../../templates/skin/skin/List2Ctrl.css.diff")),
+    ("skin/common/images/background.png", include_bytes!("../../templates/skin/skin/common/images/background.png")),
+    (
+        "skin/common/controls/List2/css/List2Ctrl.css.diff",
+        include_bytes!("../../templates/skin/skin/common/controls/List2/css/List2Ctrl.css.diff"),
+    ),
     ("tools/render.sh", include_bytes!("../../templates/skin/tools/render.sh")),
 ];
 

@@ -1,0 +1,79 @@
+name: build
+
+on:
+  push:
+    branches: [ main, develop ]
+    # v* = release (on main); dev/v* = prerelease (on develop)
+    tags: [ 'v*', 'dev/v*' ]
+  pull_request:
+    branches: [ main, develop ]
+
+permissions:
+  contents: read
+
+env:
+  # The revised-sdk revision that lints and builds the package. Pin it to a commit for reproducible builds.
+  REVISED_SDK_REF: develop
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # release upload on tags
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # branch heads for the tag-on-branch check
+
+      - name: Checkout revised-sdk
+        uses: actions/checkout@v4
+        with:
+          repository: eXXon48/revised-sdk
+          ref: ${{ env.REVISED_SDK_REF }}
+          path: sdk
+          persist-credentials: false
+
+      - name: Build revised-sdk
+        working-directory: sdk/cli
+        run: |
+          rustup toolchain install
+          cargo build --release --offline --bin revised-sdk
+
+      # Without a stock baseline, lint skips the diff-apply check and warns (no-baseline).
+      - name: Lint and build the package
+        run: |
+          sdk/cli/target/release/revised-sdk lint
+          sdk/cli/target/release/revised-sdk build
+
+      - name: Tag sits on its branch and matches mod.yaml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev/v*) branch=develop; ver=${GITHUB_REF_NAME#dev/v} ;;
+            *)      branch=main;    ver=${GITHUB_REF_NAME#v} ;;
+          esac
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "::error::tag $GITHUB_REF_NAME is not on $branch"
+            exit 1
+          fi
+          if ! grep -qx "version: $ver" mod.yaml; then
+            echo "::error::tag version $ver does not match mod.yaml"
+            exit 1
+          fi
+          echo "VER=$ver" >> "$GITHUB_ENV"
+
+      - name: Checksum
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          mv "dist/{{name}}-$VER.rvp" .
+          sha256sum "{{name}}-$VER.rvp" | tee "{{name}}-$VER.rvp.sha256"
+
+      - name: Attach package to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ startsWith(github.ref, 'refs/tags/dev/v') }}
+          files: |
+            {{name}}-${{ env.VER }}.rvp
+            {{name}}-${{ env.VER }}.rvp.sha256

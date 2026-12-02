@@ -4,10 +4,10 @@ targetCMU: "74.00.324A"
 category: Skins
 changes:
   - live: /jci/gui/common/images/background.png
-    file: skin/background.png
+    file: skin/common/images/background.png
     apply: whole-file
     reason: dark screen background
   - live: /jci/gui/common/controls/List2/css/List2Ctrl.css
-    file: skin/List2Ctrl.css.diff
+    file: skin/common/controls/List2/css/List2Ctrl.css.diff
     apply: three-way
     reason: list item text colour

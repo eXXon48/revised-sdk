@@ -243,13 +243,26 @@ const LIST_CSS: &str = "/jci/gui/common/controls/List2/css/List2Ctrl.css";
 #[test]
 fn new_skin_writes_the_template_with_the_name() {
     let p = new_project(&tmp("skintpl"), "skin", "demo").unwrap();
-    for f in ["mod.yaml", "README.md", ".gitignore", "src/background.svg", "skin/background.png", "skin/List2Ctrl.css.diff", "tools/render.sh"] {
+    for f in [
+        "mod.yaml",
+        "README.md",
+        ".gitignore",
+        ".gitattributes",
+        ".github/workflows/build.yml",
+        "assets.tsv",
+        "src/background.svg",
+        "skin/common/images/background.png",
+        "skin/common/controls/List2/css/List2Ctrl.css.diff",
+        "tools/render.sh",
+    ] {
         let b = std::fs::read(p.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
         assert!(!String::from_utf8_lossy(&b).contains("{{name}}"), "{f} still has {{{{name}}}}");
     }
     let y = std::fs::read_to_string(p.join("mod.yaml")).unwrap();
     assert!(y.starts_with("name: demo\n") && y.contains("category: Skins"), "{y}");
     assert!(!p.join("ui").exists() && !p.join("AGENTS.md").exists());
+    let ci = std::fs::read_to_string(p.join(".github/workflows/build.yml")).unwrap();
+    assert!(ci.contains("dist/demo-$VER.rvp") && ci.contains("${{ env.VER }}"), "{ci}");
 }
 
 #[test]

@@ -22,13 +22,21 @@ Without a recorded baseline, `lint` and `build` do not apply diffs: they only wa
 
 ### Asset workflow
 
-1. Measure: `revised-sdk baseline png-size <live>` for each PNG you replace.
-2. Draw: keep the art as SVG in `src/`, at that size (`width`, `height` and `viewBox`).
-3. Render: `sh tools/render.sh` in the SDK image (it has `rsvg-convert`) writes the PNG at the stock size.
+1. Measure: `revised-sdk baseline png-size <live>` for each PNG you replace, and add a row to `assets.tsv`: live path, width, height, the screens it shows on, its role.
+2. Draw: keep the art as SVG in `src/<name>.svg` (or `src/<control>_<name>.svg` when two controls share the file name), at that size (`width`, `height` and `viewBox`).
+3. Render: `sh tools/render.sh` in the SDK image (it has `rsvg-convert`) renders every row of `assets.tsv` to `skin/<path under /jci/gui/>` at the stock size. Add a `whole-file` entry for each new PNG to `changes:` in `mod.yaml`.
 4. Check: `revised-sdk lint`. With a baseline recorded by `baseline check`, lint also applies every diff.
 5. Build: `revised-sdk build`.
 6. Look: `revised-sdk preview up --accept-opera-license --stock`, then `preview ctx` to open a screen and `preview shot` to save it.
 7. Look again: edit the project, then run `revised-sdk preview restart` (no separate `build`). It builds, installs the package into the running preview and restarts Opera, because Opera caches images and a changed PNG only shows after a restart. The same screen comes back, with the same station or tab.
+
+### Publishing
+
+The template comes with `.github/workflows/build.yml`. On every push it builds `revised-sdk` from source, then runs `lint` and `build`; CI has no stock baseline, so diffs are applied only by your local `lint`. A tag `v<version>` on `main`, or `dev/v<version>` on `develop` for a prerelease, attaches `<name>-<version>.rvp` and its sha256 to a GitHub release; the tag must match `version` in `mod.yaml`. Set `REVISED_SDK_REF` in the workflow to a commit for reproducible builds.
+
+The template's `.gitattributes` turns off line-ending conversion. Some stock CSS files have CRLF line endings and a diff against them must keep them; a checkout that converts line endings breaks those diffs and `tools/render.sh`.
+
+The template is under MIT No Attribution, so your skin can use any license. Choose one before you publish, and list third-party art (icon sets, fonts) with its license in the project.
 
 ### Preview against the stock GUI
 
