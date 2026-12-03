@@ -54,6 +54,21 @@ Turn it on in the store on the unit to test unsigned packages.
   stick, then press `Enable SSH` and restart. The screen shows the `ssh` command with the
   unit's current Wi-Fi address. `Disable SSH` removes the key. To change the key, disable,
   then enable again with the new file on the stick.
+- **Screen recording.** Install `Screen recorder` from the `Developer` section (it needs SSH).
+  It records the HMI screen (800x480) to H.264 at 24 fps. The hardware does the colour
+  conversion and the encoding, so the HMI keeps its speed while you record. From your computer:
+
+  ```sh
+  ssh -i cmu_key -p 36000 cmu@<ip> screen-record -t 20 > demo.h264
+  ```
+
+  `-t SECS` stops after that many seconds; without it, recording runs until Ctrl-C or the ssh
+  session ends. `-o /tmp/demo.h264` writes on the unit instead (use it on a weak Wi-Fi link,
+  then copy the file with `scp -P 36000`). `-b BITRATE` (bit/s, default 4000000) and `-r FPS`
+  (default 24) tune the output. At the end it prints `frames=N dropped=D fps=X` to stderr.
+  The output is a raw H.264 stream without timestamps, so give players the frame rate:
+  `ffplay -framerate 24 demo.h264`, or make an MP4 with
+  `ffmpeg -fflags +genpts -r 24 -i demo.h264 -c copy demo.mp4`.
 - **Unsigned installs** work only while Developer mode is on. Each USB install shows its own
   consent screen with the permissions and the stock files it touches.
 - **Leave Developer mode** removes SSH and every unsigned package, and turns the recovery
