@@ -51,11 +51,10 @@ ROOT=/web CATALOG=/nonexistent node /opt/revised/sim/serve.js &
 # install-push of the built package (install.sh is also what `preview restart` runs)
 sh $P/install.sh "$RVP" || exit 3
 
-# Opera 12.10 has no kiosk mode on Linux and fullscreen needs a window manager. Instead the X screen is
-# taller than the HMI and the Opera window hangs above the top edge, so its tab/address bars are off
-# screen and the page viewport is exactly 800x480 at (0,0). 61 = chrome above the page, 22 = status bar
-# below it (Opera 12.10 default skin); `shot` crops to 800x480.
-Xvfb :99 -screen 0 800x563x24 -nolisten tcp &
+# The X screen has the unit's size. Opera 12.10 ignores -kioskmode and -fullscreen on Linux, so a
+# minimal window manager runs and opera.sh switches Opera to fullscreen once its window shows.
+Xvfb :99 -screen 0 800x480x24 -nolisten tcp &
+(sleep 1; DISPLAY=:99 matchbox-window-manager -use_titlebar no -use_cursor no) &
 if [ "${VNC:-0}" = 1 ]; then
   # no -viewonly: mouse and keyboard reach Opera
   (sleep 1; x11vnc -display :99 -forever -shared -nopw -rfbport 5900 -quiet) &
@@ -63,7 +62,30 @@ fi
 if [ "${START_OPERA:-1}" = 1 ]; then
   # START_OPERA=1 means the developer accepted Opera's license on the command line
   # (`preview up --accept-opera-license`); this only records it in the throwaway profile.
-  printf '[State]\nAccept License=1\n' > /tmp/operaprofile/operaprefs.ini
+  # Update checks and the first-run welcome tab are off: they reach opera.com, and the dialogs they
+  # raise would cover the HMI. Show Menu=1: fullscreen hides the classic menu bar, which opera.sh
+  # also uses to enter fullscreen, but not the default menu button.
+  cat > /tmp/operaprofile/operaprefs.ini <<'EOF'
+[State]
+Accept License=1
+Country Check=0
+
+[User Prefs]
+Show Menu=1
+Check For New Opera=0
+Disable Opera Package AutoUpdate=1
+Enable Usage Statistics=0
+
+[Auto Update]
+Level Of Update Automation=0
+
+[Security Prefs]
+SSL Autoupdate=0
+
+[Install]
+Newest Used Version=12.10.1652
+First Used Version=12.10.1652
+EOF
   sleep 1
   sh $P/opera.sh start
 fi

@@ -17,8 +17,18 @@ opera_pids() {
 start() {
   out=/proc/1/fd/1
   [ -w "$out" ] || out=/dev/null
-  DISPLAY=:99 OPERA_PERSONALDIR=$PROFILE setsid /opera/*/opera -nosession -geometry 800x563+0-61 \
+  DISPLAY=:99 OPERA_PERSONALDIR=$PROFILE setsid /opera/*/opera -nosession \
     http://127.0.0.1:8750/jci/gui/index.html < /dev/null >> "$out" 2>&1 &
+  # Opera's fullscreen: no tab, address or status bar. F11 sent through xdotool has no effect on
+  # Opera 12.10, so this opens View > Full Screen from the keyboard (Alt+V, F) in the classic menu
+  # bar. Opera ignores the menu while it is still starting. setsid keeps this running after
+  # `opera.sh restart` returns.
+  setsid sh -c '
+    export DISPLAY=:99
+    xdotool search --sync --onlyvisible --name " - Opera\$" > /dev/null
+    sleep 5
+    xdotool key alt+v sleep 0.2 key f
+  ' < /dev/null > /dev/null 2>&1 &
 }
 
 mmui_opens() { grep -c '"dir":"open","sock":"mmui"' "$STUBLOG" 2>/dev/null || true; }
