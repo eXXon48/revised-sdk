@@ -7,6 +7,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const OPERA_MANIFEST: &str = include_str!("../../container/opera.sha256");
+
+/// The cmu-re-store revision `cli/Cargo.toml` pins for the rvp crate. The image takes the HMI SDK
+/// from its vendored copy (`cli/vendor/rvp/ui/deploy/sdk.js`), so it is read from there and never
+/// written down twice.
+pub fn rvp_rev() -> &'static str {
+    const MANIFEST: &str = include_str!("../Cargo.toml");
+    MANIFEST
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("rvp = ")?.split("rev = \"").nth(1)?.split('"').next())
+        .expect("cli/Cargo.toml pins rvp by rev")
+}
 pub const OPERA_VOLUME: &str = "revised-sdk-opera";
 
 pub struct Entry {
@@ -235,6 +246,22 @@ pub fn setup(o: &SetupOpts) -> i32 {
         Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).trim().to_string(),
         _ => return env_error_in(o.json, CMD, &format!("{} is not a git checkout", store.display())),
     };
+    // revised-daemon comes from this checkout, the HMI SDK from the vendored rvp revision: an
+    // older checkout writes HMI registry entries without the keys that SDK reads.
+    let has_rev = Command::new("git")
+        .arg("-C")
+        .arg(store)
+        .args(["merge-base", "--is-ancestor", rvp_rev(), "HEAD"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !has_rev {
+        let m = format!(
+            "{} does not contain {}, the rvp revision cli/Cargo.toml pins: check out a revision that has it (`git -C <store> fetch && git -C <store> checkout <branch>`)",
+            store.display(),
+            rvp_rev()
+        );
+        return env_error_in(o.json, CMD, &m);
+    }
     let (sdk_s, store_s) = match abs_host_path(&sdk).and_then(|s| abs_host_path(store).map(|t| (s, t))) {
         Ok(p) => p,
         Err(m) => return env_error_in(o.json, CMD, &m),

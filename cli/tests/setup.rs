@@ -140,3 +140,9 @@ fn setup_build_args() {
     assert!(s.contains("-f /sdk/container/Containerfile"), "{s}");
     assert!(s.ends_with("/sdk"), "{s}");
 }
+
+#[test]
+fn rvp_rev_is_read_from_the_manifest() {
+    let rev = revised_sdk::setup::rvp_rev();
+    assert!(rev.len() == 40 && rev.chars().all(|c| c.is_ascii_hexdigit()), "{rev}");
+}

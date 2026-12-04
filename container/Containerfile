@@ -46,6 +46,9 @@ COPY --from=build /store/target/release/revised-daemon /opt/revised/bin/revised-
 COPY --from=build /store/serve.js /opt/revised/sim/serve.js
 COPY --from=build /src/cli/target/release/revised-sdk /usr/local/bin/revised-sdk
 COPY preview /opt/revised/preview
+# The preview runs the unit's HMI SDK itself, from the vendored store crate: one source, so the
+# overlay, the registry options (chrome, takeover) and RevisedHMI.service behave as on the unit.
+COPY cli/vendor/rvp/ui/deploy/sdk.js /opt/revised/preview/stub/preview/sdk.js
 # stock md5 list (hashes and paths only) for `preview up --stock`
 COPY baseline/*.md5 /opt/revised/baseline/
 ENV PATH=/opt/revised/bin:$PATH

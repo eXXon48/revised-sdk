@@ -46,6 +46,15 @@ if [ -f ../../../cmu-re-touch/pkg/manifest.json ]; then
 else
     echo "warning: ../cmu-re-touch not checked out: no ReTouch in the dev catalog" >&2
 fi
+# Navigation app from the sibling repo (skipped if it or its engine build is missing), dev only for now
+rm -rf ../../catalog-dev/navi-src
+if [ -f ../../../cmu-re-navi/build/cmu_map ]; then
+    sh ../../../cmu-re-navi/tools/assemble.sh ../../catalog-dev/navi-src
+    sed -i 's/"version": "0.0.0"/"version": "1.0.0"/' ../../catalog-dev/navi-src/manifest.json   # dev label
+    printf ', "devOnly": true\n' >>../../catalog-dev/navi-src/catalog.frag
+else
+    echo "warning: ../cmu-re-navi or its build/ missing: no Navigation in the dev catalog" >&2
+fi
 cd ../.. && ./t.sh sh daemon/testpkgs/mk-catalog.sh
 # bundle copy for run-on-unit.sh (wants exactly one rvp per package next to it + the stock reference)
 cd ui/deploy

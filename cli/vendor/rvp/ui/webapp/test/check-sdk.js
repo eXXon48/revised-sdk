@@ -13,7 +13,7 @@ Object.defineProperty(Node.prototype, "innerHTML", { set: function () { this.chi
 function find(n, id) { if (n.id === id) return n; for (var i = 0; i < n.children.length; i++) { var r = find(n.children[i], id); if (r) return r; } return null; }
 function inside(n, anc) { while (n) { if (n === anc) return true; n = n.parentNode; } return false; }
 
-var logs, frames, body, head, fw, sysApp, calls, wl, intervals;
+var logs, frames, body, head, fw, sysApp, calls, wl, intervals, sb;
 function mkList(name) { return function () { return { itemCount: 1, items: [{ stock: name }] }; }; }
 function load(lateFw) {   // lateFw: window.framework appears only after the first waitFor poll
   logs = []; frames = []; calls = []; wl = {}; intervals = []; body = new Node("body"); head = new Node("head");
@@ -26,6 +26,13 @@ function load(lateFw) {   // lateFw: window.framework appears only after the fir
   sysApp = { _currentContext: { ctxtId: "Applications" }, _buildApplicationsDataList: mkList("a"), _buildEntertainmentDataList: mkList("e") };
   fw = { sendEventToMmui: function () { calls.push([].slice.call(arguments)); }, getAppInstance: function (id) { return id === "system" ? sysApp : null; },
     _contextChange: function (o) { calls.push(["ctx", o.ctxtId]); } };
+  sb = { divElt: new Node("div"), homeBtn: { divElt: new Node("div") }, log: [],
+    showHomeBtn: function (v) { this.log.push(["home", v]); this.homeBtn.divElt.style.display = v ? "block" : "none"; },
+    setAppName: function (t) { this.log.push(["name", t]); },
+    setSbnDisplayed: function (f) { this.log.push(["sbn", f]); },
+    _homeBtnSelected: function () { this.log.push(["homeSel"]); } };
+  sb.homeBtn.divElt.style.display = "none";
+  fw.common = { statusBar: sb };
   if (!lateFw) window.framework = fw;
   vm.runInThisContext(code, { filename: SRC });
 }
@@ -319,5 +326,50 @@ openApp(STORE, { open: function () {} }); fw._contextChange({ ctxtId: "Home" });
 window.RevisedHMI.open("cmu-re-store/store"); openApp(P1, { open: function () {} });
 assert.deepStrictEqual(o2, [{ control: "store", action: "ui-ok" }]);
 delete window.__rvpDaemon;
+
+// chrome_statusbar: transparent overlay under the stock status bar
+var NAV = { pkg: "nv", id: "navi", section: "applications", label: "Navigation", base: "/nv/ui/", main: "n.js", listen: false, chrome: "statusbar" };
+load(); reg([NAV]); var nctx = null, nclosed = 0;
+var origSbn = sb.setSbnDisplayed, origSel = sb._homeBtnSelected;
+openApp(NAV, { open: function (c) { nctx = c; }, close: function () { nclosed++; } });
+ov = find(body, "rvp-overlay"); assert(ov, "statusbar overlay");
+assert.strictEqual(ov.style.zIndex, "9"); assert.strictEqual(ov.style.background, "transparent");
+assert.strictEqual(find(body, "rvp-inj-title"), null, "no own header"); assert.strictEqual(find(body, "rvp-sdk-back"), null);
+assert(inside(nctx.root, ov)); assert.strictEqual(nctx.root.style.top, "64px"); assert.strictEqual(nctx.headerSlot, null);
+var cs = find(head, "rvp-chrome-sb"); assert(cs, "hide style added");
+assert(cs.textContent.indexOf("div[class*=Tmplt]") >= 0 && cs.textContent.indexOf("CommonBgImg") >= 0);
+assert.deepStrictEqual(sb.log[0], ["home", true]); assert.strictEqual(sb.divElt.style.background, "transparent");
+nctx.setTitle("Nav"); assert.deepStrictEqual(sb.log[sb.log.length - 1], ["name", "Nav"]);
+sb.setSbnDisplayed(true); assert.strictEqual(sb.divElt.style.background, "", "SBN: stock grey bar");
+assert.deepStrictEqual(sb.log[sb.log.length - 1], ["sbn", true], "original still called");
+sb.setSbnDisplayed(false); assert.strictEqual(sb.divElt.style.background, "transparent");
+fw._contextChange({ ctxtId: "Home", uiaId: "system" });
+assert.strictEqual(nclosed, 1); assert.strictEqual(find(head, "rvp-chrome-sb"), null, "style removed");
+assert.strictEqual(sb.setSbnDisplayed, origSbn); assert.strictEqual(sb._homeBtnSelected, origSel);
+assert.strictEqual(sb.divElt.style.background, ""); assert.strictEqual(sb.homeBtn.divElt.style.display, "none", "Home button as before");
+// the Home button closes the app, then does its stock job
+load(); reg([NAV]); nclosed = 0;
+openApp(NAV, { open: function () {}, close: function () { nclosed++; } });
+sb._homeBtnSelected(); assert.strictEqual(nclosed, 1); assert.deepStrictEqual(sb.log[sb.log.length - 1], ["homeSel"]);
+assert.strictEqual(find(body, "rvp-overlay"), null);
+// no stock status bar: the app still opens
+load(); reg([NAV]); delete fw.common; nctx = null;
+openApp(NAV, { open: function (c) { nctx = c; } }); assert(nctx); nctx.setTitle("x");
+// plain entries unchanged
+load(); reg([P1]); openApp(P1, { open: function () {} });
+assert.strictEqual(find(body, "rvp-overlay").style.zIndex, "99999"); assert(find(body, "rvp-inj-title")); assert.strictEqual(sb.log.length, 0);
+
+// takeover_navigation: Home -> Navigation opens the takeover entry instead of the stock app
+var NAVT = { pkg: "nv", id: "navi", section: "applications", label: "Navigation", base: "/nv/ui/", main: "n.js", listen: false, takeover: "navigation" };
+load(); reg([P1, NAVT]); calls.length = 0;
+fw.sendEventToMmui("system", "SelectNavigation");
+assert.strictEqual(calls.length, 0, "MMUI not called");
+assert.strictEqual(scripts()[scripts().length - 1].src, "/nv/ui/n.js", "takeover entry loading");
+load(); reg([P1]); calls.length = 0;
+fw.sendEventToMmui("system", "SelectNavigation");
+assert.deepStrictEqual(calls, [["system", "SelectNavigation"]], "no takeover: stock");
+load(); reg([NAVT]); calls.length = 0;
+fw.sendEventToMmui("system", "SelectEntertainment"); fw.sendEventToMmui("common", "SelectNavigation");
+assert.deepStrictEqual(calls, [["system", "SelectEntertainment"], ["common", "SelectNavigation"]], "others reach MMUI");
 
 console.log("check-sdk ok");

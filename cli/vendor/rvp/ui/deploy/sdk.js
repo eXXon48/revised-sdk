@@ -18,6 +18,10 @@
   // Height of our OWN non-scrolling header. Own bar instead of the stock StatusBarCtrl:
   // its height is context-dependent and its live Home button sat in the inset gap.
   var HEADER_H = 48;
+  // chrome "statusbar": the stock StatusBarCtrl stays on top (z-index 10, height 64 in its CSS)
+  var SB_H = 64;
+  var SB_HIDE = "div[class*=Tmplt]{display:none!important}" +
+    "[id^=CommonBgImg]{background:none!important;display:none!important}";
 
   var entries = [FALLBACK];   // replaced by RevisedHMI_registry(); store row re-ensured after load
   var registered = {};        // key -> {open, close}
@@ -139,6 +143,12 @@
     logMsg("systemApp data-list builders wrapped");
   }
 
+  // the entry that took over a stock Home entry (the daemon leaves at most one per value)
+  function takeoverKey(what) {
+    var i;
+    for (i = 0; i < entries.length; i++) if (entries[i].takeover === what) return entries[i].pkg + "/" + entries[i].id;
+    return null;
+  }
   // Swallow our row's selection (GUI->native goes through sendEventToMmui); all else passes.
   function patchSendEvent(fw) {
     if (fw.__rvpSendPatched) return;
@@ -146,6 +156,10 @@
     var orig = fw.sendEventToMmui;
     fw.sendEventToMmui = function (uiaId, eventId) {
       if (typeof eventId === "string" && eventId.indexOf("RvpOpen:") === 0) { openKey(eventId.substring(8)); return; }
+      if (uiaId === "system" && eventId === "SelectNavigation") {
+        var t = takeoverKey("navigation");
+        if (t) { openKey(t); return; }
+      }
       return orig.apply(this, arguments);
     };
   }
@@ -183,7 +197,68 @@
   }
 
   // ---- overlay -------------------------------------------------------------
+  // chrome "statusbar": a transparent full-screen layer under the stock status bar (z-index 9),
+  // stock screen content hidden so a native surface below Opera shows through. The bar gets
+  // a transparent background and its Home button; while a notification is on it, its stock
+  // background comes back. Everything is restored on close.
+  function setOwn(o, name, v, saved) {
+    saved.push([name, o.hasOwnProperty(name), o[name]]);
+    o[name] = v;
+  }
+  function buildSbOverlay(entry, key, app) {
+    var st = { key: key, app: app, pendingY: null, queued: false, timer: null, slot: null, port: null };
+    var overlay = document.createElement("div");
+    overlay.id = "rvp-overlay";
+    var s = overlay.style;
+    s.position = "fixed"; s.left = "0"; s.top = "0"; s.right = "0"; s.bottom = "0";
+    s.zIndex = "9"; s.background = "transparent"; s.overflow = "hidden";
+    var host = document.createElement("div");
+    var hs = host.style;
+    hs.position = "absolute"; hs.left = "0"; hs.right = "0"; hs.top = SB_H + "px"; hs.bottom = "0";
+    overlay.appendChild(host);
+    document.body.appendChild(overlay);
+    st.overlay = overlay; st.host = host;
+
+    var css = document.createElement("style");
+    css.id = "rvp-chrome-sb";
+    css.textContent = SB_HIDE;
+    (document.head || document.body).appendChild(css);
+
+    var sb = null, saved = [], bg, home;
+    try { sb = window.framework.common.statusBar || null; } catch (e) { sb = null; }
+    if (!sb) logMsg("no stock status bar: statusbar chrome without it", key);
+    if (sb) {
+      bg = sb.divElt.style.background || "";
+      home = sb.homeBtn.divElt.style.display !== "none";
+      var sbn = sb.setSbnDisplayed, sel = sb._homeBtnSelected;
+      setOwn(sb, "setSbnDisplayed", function (flag) {
+        sb.divElt.style.background = flag === true ? bg : "transparent";
+        return sbn.apply(this, arguments);
+      }, saved);
+      setOwn(sb, "_homeBtnSelected", function () {
+        if (cur === st) closeOverlay();
+        return sel.apply(this, arguments);
+      }, saved);
+      sb.divElt.style.background = "transparent";
+      sb.showHomeBtn(true);
+    }
+    st.sb = sb;
+    st.restore = function () {
+      var i, x;
+      if (css.parentNode) css.parentNode.removeChild(css);
+      if (!sb) return;
+      for (i = saved.length - 1; i >= 0; i--) {
+        x = saved[i];
+        if (x[1]) sb[x[0]] = x[2]; else delete sb[x[0]];
+      }
+      sb.divElt.style.background = bg;
+      sb.showHomeBtn(home);
+    };
+    return st;
+  }
+
   function buildOverlay(entry, key, app) {
+    if (entry.chrome === "statusbar") return buildSbOverlay(entry, key, app);
     var st = { key: key, app: app, pendingY: null, queued: false, timer: null };
     var overlay = document.createElement("div");
     overlay.id = "rvp-overlay";
@@ -282,10 +357,13 @@
       root: st.host,
       assets: entry.base,
       headerSlot: st.slot,
-      setTitle: function (t) { st.title.textContent = t; },
+      setTitle: function (t) {
+        if (st.title) st.title.textContent = t;
+        else if (st.sb) { try { st.sb.setAppName(t); } catch (e) {} }
+      },
       onKey: function (fn) { st.keyFn = typeof fn === "function" ? fn : null; },
       close: function () { if (cur === st) closeOverlay(); },
-      scrollTo: function (y) { if (cur === st) setPending(st, y); }
+      scrollTo: function (y) { if (cur === st && st.port) setPending(st, y); }
     };
     try { app.open(ctx); }   // its return value is not used: the SDK owns drag scrolling
     catch (e) { fail(key, "open", e); closeOverlay(true); return; }
@@ -333,7 +411,8 @@
     held = {};   // a down whose up never comes would eat a later stock up of that code
     if (st.app && st.app.close) { try { st.app.close(); } catch (e) { if (!quiet) fail(st.key, "close", e); } }
     if (st.timer) { try { clearInterval(st.timer); } catch (e2) {} st.timer = null; }
-    st.slot.innerHTML = "";
+    if (st.slot) st.slot.innerHTML = "";
+    if (st.restore) { try { st.restore(); } catch (e3) { logMsg("statusbar restore failed: " + e3, st.key); } }
     if (st.overlay.parentNode) st.overlay.parentNode.removeChild(st.overlay);
     if (!quiet) logMsg("overlay closed " + st.key);
   }
