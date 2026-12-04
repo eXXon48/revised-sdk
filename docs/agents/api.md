@@ -79,3 +79,22 @@ A mod without a menu row (it only listens or patches the stock HMI): set `rows: 
 and loads `main.js` at HMI start. `rows: []` without `background: true` is refused. Needs
 Revised Store 0.7.0.2 or later (an older store skips the entry). `main.js` still runs when the
 framework is up, but `RevisedHMI.register` is not needed: there is nothing to open.
+
+Two optional keys on the `app:` block change how the overlay is framed. `build` writes them into
+`ui/hmi.json` and the store daemon carries them into the HMI registry; any other value is
+refused. Both need a Revised Store whose HMI SDK knows them (store 0.13.7 or later); an
+older store ignores them and draws its own header.
+
+```yaml
+app:
+  chrome: statusbar          # full screen under the stock status bar, no SDK header
+  takeover: navigation       # this app answers for the stock Navigation entry
+```
+
+`chrome: statusbar` is for an app that owns the whole screen (a map, a camera view). The overlay
+becomes a transparent layer below the stock status bar, the stock screen content is hidden while
+the app is open, `ctx.root` already starts below the bar, and `ctx.setTitle` writes the bar's app
+name instead of a header title. The bar keeps its Home button, which closes the app.
+
+`takeover: navigation` makes the stock Navigation entry open this app. One package per value: the
+daemon keeps the first claim in package-name order and logs the rest.

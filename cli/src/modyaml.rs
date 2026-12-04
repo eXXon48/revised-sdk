@@ -14,6 +14,38 @@ pub enum Row {
     Entertainment,
 }
 
+/// Overlay chrome of an app. Absent = the HMI SDK's own 48 px header.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Chrome {
+    /// Full screen under the stock StatusBarCtrl: the app draws its own title area.
+    Statusbar,
+}
+
+impl Chrome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Chrome::Statusbar => "statusbar",
+        }
+    }
+}
+
+/// A stock menu entry this app answers for while it is installed.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Takeover {
+    /// The Navigation entry: selecting it opens this app instead of the stock screen.
+    Navigation,
+}
+
+impl Takeover {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Takeover::Navigation => "navigation",
+        }
+    }
+}
+
 #[derive(Deserialize, Clone, Debug)]
 pub struct App {
     pub title: String,
@@ -21,6 +53,12 @@ pub struct App {
     pub rows: Vec<Row>,
     #[serde(default)]
     pub background: bool,
+    /// `statusbar` for a full-screen app under the stock status bar; absent = the SDK's own header.
+    #[serde(default)]
+    pub chrome: Option<Chrome>,
+    /// Stock entry to answer for; one package per value, the daemon drops a second claim.
+    #[serde(default)]
+    pub takeover: Option<Takeover>,
 }
 
 /// How a change is applied to the stock file on the unit.

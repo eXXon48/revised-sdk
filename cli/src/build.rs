@@ -5,6 +5,17 @@ use crate::report::Finding;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+/// The optional entry keys, written only when the project set them: the daemon refuses any
+/// other value and carries these two into the HMI registry (`chrome`, `takeover`).
+fn with_options(e: &mut Value, app: &App) {
+    if let Some(c) = app.chrome {
+        e["chrome"] = json!(c.as_str());
+    }
+    if let Some(t) = app.takeover {
+        e["takeover"] = json!(t.as_str());
+    }
+}
+
 /// `ui/hmi.json` (HMI SDK 4.1): one entry per row. `main` is relative to the package `ui/` dir.
 pub fn hmi_entries(m: &ModYaml) -> Value {
     let Some(app) = &m.app else { return json!({"apiVersion": 1, "entries": []}) };
@@ -12,7 +23,8 @@ pub fn hmi_entries(m: &ModYaml) -> Value {
     let main = app.entry.strip_prefix("ui/").unwrap_or(&app.entry);
     if app.rows.is_empty() && app.background {
         // background-only mod: no menu row, sdk.js only loads `main` at HMI start
-        let e = json!({"id": m.name, "section": "none", "label": app.title, "main": main, "listen": true});
+        let mut e = json!({"id": m.name, "section": "none", "label": app.title, "main": main, "listen": true});
+        with_options(&mut e, app);
         return json!({"apiVersion": 1, "entries": [e]});
     }
     let entries: Vec<Value> = app
@@ -24,7 +36,9 @@ pub fn hmi_entries(m: &ModYaml) -> Value {
                 Row::Entertainment => ("entertainment", "entertainment"),
             };
             let id = if both { format!("{}-{suffix}", m.name) } else { m.name.clone() };
-            json!({"id": id, "section": section, "label": app.title, "main": main, "listen": app.background})
+            let mut e = json!({"id": id, "section": section, "label": app.title, "main": main, "listen": app.background});
+            with_options(&mut e, app);
+            e
         })
         .collect();
     json!({"apiVersion": 1, "entries": entries})

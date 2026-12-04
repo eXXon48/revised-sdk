@@ -283,3 +283,35 @@ fn fresh_skin_builds_two_modify_entries() {
     assert_eq!(got, [(BG, "whole-file"), (LIST_CSS, "3way")]);
     assert_eq!(mods.len(), m.files.len());
 }
+
+#[test]
+fn build_carries_chrome_and_takeover_into_hmi_json() {
+    let base = tmp("chrome");
+    let proj = new_project(&base, "app", "t9").unwrap();
+    let y = proj.join("mod.yaml");
+    let text = std::fs::read_to_string(&y).unwrap();
+    assert!(text.contains("  rows: [apps]"), "{text}");
+    std::fs::write(&y, text.replace("  rows: [apps]", "  rows: [apps]
+  chrome: statusbar
+  takeover: navigation")).unwrap();
+    let rvp = build(&proj).unwrap();
+    let bytes = std::fs::read(rvp).unwrap();
+    let (_, entries) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    assert_eq!(v["entries"][0]["chrome"], "statusbar");
+    assert_eq!(v["entries"][0]["takeover"], "navigation");
+}
+
+#[test]
+fn build_omits_chrome_and_takeover_when_unset() {
+    let base = tmp("nochrome");
+    let proj = new_project(&base, "app", "t10").unwrap();
+    let rvp = build(&proj).unwrap();
+    let bytes = std::fs::read(rvp).unwrap();
+    let (_, entries) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    assert!(v["entries"][0].get("chrome").is_none(), "{v}");
+    assert!(v["entries"][0].get("takeover").is_none(), "{v}");
+}
