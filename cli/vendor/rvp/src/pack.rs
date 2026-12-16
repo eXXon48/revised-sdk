@@ -156,6 +156,8 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
             ));
         }
     }
+    crate::deps::parse_provides(&m.provides)
+        .map_err(|e| err(format!("provides: {e}")))?;
     if m.target_cmu != TARGET_CMU {
         return Err(err(format!(
             "targetCMU {:?} must be {TARGET_CMU}",

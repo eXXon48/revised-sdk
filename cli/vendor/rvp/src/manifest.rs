@@ -120,6 +120,9 @@ pub struct Manifest {
     /// Debian syntax, no `|` alternatives.
     #[serde(default)]
     pub conflicts: String,
+    /// Virtual packages this package provides: `name` or `name (= ver)`, no `|`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub provides: String,
     pub files: Vec<FileEntry>,
     /// The HMI must restart for this package to take effect. Emitted only when `true`.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -148,7 +151,11 @@ fn is_false(b: &bool) -> bool {
 
 impl Manifest {
     pub fn parse(json: &[u8]) -> Result<Manifest, RvpError> {
-        serde_json::from_slice(json).map_err(|e| RvpError::Manifest(e.to_string()))
+        let m: Manifest =
+            serde_json::from_slice(json).map_err(|e| RvpError::Manifest(e.to_string()))?;
+        crate::deps::parse_provides(&m.provides)
+            .map_err(|e| RvpError::Manifest(format!("provides: {e}")))?;
+        Ok(m)
     }
 
     /// The exact bytes archived into the core.

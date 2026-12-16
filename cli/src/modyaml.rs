@@ -97,6 +97,13 @@ pub struct ModYaml {
     pub category: Option<String>,
     /// Package settings, copied as is into the manifest's `config` (the package checks validate it).
     pub config: Option<serde_json::Value>,
+    /// Relations, Debian syntax (`name (>= 1), other`); checked by the manifest parser at build.
+    #[serde(default)]
+    pub depends: String,
+    #[serde(default)]
+    pub conflicts: String,
+    #[serde(default)]
+    pub provides: String,
 }
 
 impl ModYaml {
