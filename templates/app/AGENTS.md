@@ -214,8 +214,10 @@ provides: "revised-home (= 2)"
 - A name a package provides satisfies a `depends` on that name. A `depends` without a version is
   met by any provider; one with a version (`>= 2`) is met only by a provider pinned with `=` to a
   matching version.
-- Listing the same name in both `provides` and `conflicts` makes it exclusive: only one package that
-  provides it can be installed at a time. Use this when providers are alternatives, such as skins.
+- Listing the same name in both `provides` and `conflicts` makes it exclusive, a switch between
+  alternatives such as skins. Installing another exclusive provider of the same name replaces the
+  installed one in the same step: the Store asks for confirmation and lists what it replaces. It is
+  never refused.
 - Depend on the virtual name `revised-home`, never on the name of a particular skin package. The
   skin that provides `revised-home` can then be switched without breaking the apps that need it.
 
