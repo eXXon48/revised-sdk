@@ -215,11 +215,21 @@ daemon keeps the first claim in package-name order and logs the rest.
 Three optional string keys at the top level of `mod.yaml` describe how a package relates to others.
 `build` copies them into the package manifest unchanged and refuses a value that does not parse.
 
+An app that needs the home screen:
+
 ```yaml
 depends: "revised-home (>= 2), other-lib"
-conflicts: "other-skin"
-provides: "revised-home (= 2)"
 ```
+
+A skin or layout that supplies it, and excludes its alternatives:
+
+```yaml
+provides: "revised-home (= 2)"
+conflicts: "revised-home"
+```
+
+`revised-home` is provided by the Revised skin starting with its version 2. Until that is
+published, a package that depends on it cannot be installed.
 
 - `depends` and `conflicts`: a comma-separated list of clauses (all must hold). A clause is a package
   name, optionally with a version constraint in parentheses, `(>= 1.2)`; `|` inside a clause means
@@ -233,7 +243,7 @@ provides: "revised-home (= 2)"
 - Listing the same name in both `provides` and `conflicts` makes it exclusive, a switch between
   alternatives such as skins. Installing another exclusive provider of the same name replaces the
   installed one in the same step: the Store asks for confirmation and lists what it replaces. It is
-  never refused.
+  not refused as a conflict, but it is refused if an installed package needs the old one by name.
 - Depend on the virtual name `revised-home`, never on the name of a particular skin package. The
   skin that provides `revised-home` can then be switched without breaking the apps that need it.
 

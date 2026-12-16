@@ -321,11 +321,11 @@ fn build_passes_relations() {
     let base = tmp("rel");
     let proj = new_project(&base, "app", "rel1").unwrap();
     let mut y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
-    y.push_str("depends: \"revised-home (>= 2)\"\nconflicts: \"other-skin\"\nprovides: \"revised-home (= 2)\"\n");
+    y.push_str("depends: \"other-lib (>= 1)\"\nconflicts: \"other-skin\"\nprovides: \"revised-home (= 2)\"\n");
     std::fs::write(proj.join("mod.yaml"), y).unwrap();
     let bytes = std::fs::read(build(&proj).unwrap()).unwrap();
     let (m, _) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
-    assert_eq!(m.depends, "revised-home (>= 2)");
+    assert_eq!(m.depends, "other-lib (>= 1)");
     assert_eq!(m.conflicts, "other-skin");
     assert_eq!(m.provides, "revised-home (= 2)");
 }
@@ -337,5 +337,6 @@ fn build_bad_provides_refused() {
     let mut y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
     y.push_str("provides: \"a | b\"\n");
     std::fs::write(proj.join("mod.yaml"), y).unwrap();
-    assert!(build(&proj).is_err());
+    let e = format!("{:?}", build(&proj).unwrap_err());
+    assert!(e.contains("provides"), "{e}");
 }

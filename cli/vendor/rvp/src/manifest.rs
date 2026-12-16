@@ -153,8 +153,7 @@ impl Manifest {
     pub fn parse(json: &[u8]) -> Result<Manifest, RvpError> {
         let m: Manifest =
             serde_json::from_slice(json).map_err(|e| RvpError::Manifest(e.to_string()))?;
-        crate::deps::parse_provides(&m.provides)
-            .map_err(|e| RvpError::Manifest(format!("provides: {e}")))?;
+        crate::deps::parse_provides(&m.provides)?;
         Ok(m)
     }
 
