@@ -227,6 +227,14 @@ fn build_app_without_changes_needs_no_restart() {
 }
 
 #[test]
+fn build_app_with_restart_key_asks_for_restart() {
+    let proj = new_project(&tmp("restartkey"), "app", "t9").unwrap();
+    let y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    std::fs::write(proj.join("mod.yaml"), format!("{y}restart: true\n")).unwrap();
+    assert!(unpack(&build(&proj).unwrap()).0.restart);
+}
+
+#[test]
 fn build_refuses_a_change_outside_the_baseline() {
     let proj = tmp("nostock");
     add_changes(&proj, &SKIN.replace("s1", "s2"));

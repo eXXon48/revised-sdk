@@ -159,6 +159,9 @@ pub struct ModYaml {
     pub conflicts: String,
     #[serde(default)]
     pub provides: String,
+    /// Ask for a head unit restart after install or update (implied by `changes:`).
+    #[serde(default)]
+    pub restart: bool,
     /// Home widgets (Home API v2).
     #[serde(default)]
     pub home: Vec<Widget>,
