@@ -106,7 +106,9 @@ pub fn run(dir: &Path) -> Vec<Finding> {
             }
         }
     }
-    if m.app.is_some() && !registered {
+    // a row-less background mod only listens: nothing to open, so nothing to register
+    let opens = m.app.as_ref().is_some_and(|a| !(a.background && a.rows.is_empty()));
+    if opens && !registered {
         out.push(pkg::no_register(&m.name));
     }
     let missing = |main: &str| modyaml::ui_rel(main).is_some_and(|r| !ui.join(r).is_file());

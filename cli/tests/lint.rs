@@ -159,6 +159,15 @@ fn register_key() {
 }
 
 #[test]
+fn background_without_rows_needs_no_register() {
+    let p = proj("bgreg");
+    let y = std::fs::read_to_string(p.join("mod.yaml")).unwrap();
+    put(&p, "mod.yaml", y.replace("rows: [apps]", "rows: []").replace("background: false", "background: true"));
+    put(&p, "ui/main.js", "var x = 1;");
+    assert!(rules(&run(&p), "register-key").is_empty(), "{:?}", run(&p));
+}
+
+#[test]
 fn modyaml_findings_pass_through() {
     let p = proj("yaml");
     let y = std::fs::read_to_string(p.join("mod.yaml")).unwrap().replace("74.00.324A", "1.0");
