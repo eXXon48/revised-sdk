@@ -114,6 +114,7 @@ RevisedHMI.on(name, fn)          // read-only listeners:
                                  //   "screen" {uiaId, ctxtId}  on every context change
                                  //   "key"    {key, phase}     every key, cannot consume
                                  //   "ready"  {}               framework and registry loaded
+                                 //   "home"   {}               widgets or the layout registered or disabled: re-query ctx.widgets()
 RevisedHMI.log(msg)              // writes to the HMI log with a [rvp-sdk <key>] tag
 var svc = RevisedHMI.service(name) // an on-demand service of your own package
 svc.start(); svc.stop();         // claim / release it
