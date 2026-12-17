@@ -218,6 +218,19 @@ name instead of a header title. The bar keeps its Home button, which closes the 
 `takeover: navigation` makes the stock Navigation entry open this app. One package per value: the
 daemon keeps the first claim in package-name order and logs the rest.
 
+### Restart after install
+
+A package with `changes:` always asks for a head unit restart after install or update. A package
+without them can ask for one too, for example when it adds Home widgets, which the Home screen
+reads only at start:
+
+```yaml
+restart: true
+```
+
+`build` writes `"restart": true` into the package manifest, and the Store asks the user to restart
+the head unit once the install or update is done.
+
 ### Relations: depends, conflicts, provides
 
 Three optional string keys at the top level of `mod.yaml` describe how a package relates to others.

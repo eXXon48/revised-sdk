@@ -184,8 +184,8 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     let mut manifest = json!({"formatVersion": 1, "name": m.name, "version": m.version, "author": "unknown",
         "targetCMU": m.target_cmu, "category": m.category(), "description": description, "minDaemon": "0.1.0",
         "depends": m.depends, "conflicts": m.conflicts, "provides": m.provides, "files": entries});
-    if !m.changes.is_empty() {
-        // the HMI reads stock files at start only
+    // the HMI reads stock files and the widget registry at start only
+    if m.restart || !m.changes.is_empty() {
         manifest["restart"] = true.into();
     }
     if let Some(c) = &m.config {
