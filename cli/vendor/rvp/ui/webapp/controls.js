@@ -280,12 +280,32 @@ var RevisedTestApp = (function () {
     /* while the SDK drags the scrollport: no shadows -> cheap per-frame raster */
     ".rvp-dragging *{box-shadow:none !important;text-shadow:none !important;}";
 
+  // accent family of the stock red look -> palette role; an older SDK without palette() keeps the reds.
+  // The extra tints (second group) are replaced only when the palette differs from the red default of their role,
+  // so the stock red look renders exactly as before.
+  var RED_ROLES = { E11218: "accent", "900B0F": "accentDark", F03A3F: "accentLight", "5A070A": "accentDeep", FF2A30: "focus", B50E13: "glow" };
+  var RED_TINTS = { FF2A2A: "focus", "9E0000": "accentDark", "3A0C0E": "accentDeep", "1A0708": "accentDeep" };
+  var RED_DEFAULT = { accent: "#E11218", accentDark: "#900B0F", accentLight: "#F03A3F", accentDeep: "#5A070A", focus: "#FF2A30", glow: "#B50E13" };
+  function recolor(text) {
+    var hmi = window.RevisedHMI, pal = hmi && hmi.palette ? hmi.palette() : null, role;
+    if (!pal) return text;
+    return text.replace(/#(E11218|900B0F|F03A3F|5A070A|FF2A30|B50E13|FF2A2A|9E0000|3A0C0E|1A0708)/gi, function (m, hex) {
+      hex = hex.toUpperCase();
+      role = RED_ROLES[hex];
+      if (!role) {
+        role = RED_TINTS[hex];
+        if (!pal[role] || pal[role].toUpperCase() === RED_DEFAULT[role]) return m;
+      }
+      return pal[role] || m;
+    });
+  }
+
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     var style = document.createElement("style");
     style.id = STYLE_ID;
     style.type = "text/css";
-    style.appendChild(document.createTextNode(CSS));
+    style.appendChild(document.createTextNode(recolor(CSS)));
     (document.head || document.getElementsByTagName("head")[0] || document.body).appendChild(style);
   }
 
@@ -369,14 +389,14 @@ var RevisedTestApp = (function () {
       } else if (dist < RADIUS - cell * 0.6 && random() < 0.45) dots.push([x, y, dist, 0]);
     }
     redGradient = ctx2d.createLinearGradient(gridX + margin * cell, gridY + margin * cell, gridX + (margin + size) * cell, gridY + (margin + size) * cell);
-    redGradient.addColorStop(0, "#FF2A2A"); redGradient.addColorStop(1, "#9E0000");
+    redGradient.addColorStop(0, recolor("#FF2A2A")); redGradient.addColorStop(1, recolor("#9E0000"));
     // dark modules (and the decorative dots) appear from the centre outwards
     function drawDots(progress) {
       var reach = progress * (RADIUS * 1.05), i, dot;
       for (i = 0; i < dots.length; i++) {
         dot = dots[i];
         if (dot[2] > reach) continue;
-        ctx2d.fillStyle = dot[3] ? redGradient : "#3A0C0E"; ctx2d.beginPath(); ctx2d.arc(dot[0], dot[1], cell * 0.42, 0, 7); ctx2d.fill();
+        ctx2d.fillStyle = dot[3] ? redGradient : recolor("#3A0C0E"); ctx2d.beginPath(); ctx2d.arc(dot[0], dot[1], cell * 0.42, 0, 7); ctx2d.fill();
       }
     }
     // the three finder eyes and the centre logo fade in over the second half of the animation
@@ -391,7 +411,7 @@ var RevisedTestApp = (function () {
       }
       // note: logo-minimal.svg arc over a bold RE, placeholder until a square badge exists
       logoX = gridX + (margin + logoFrom + 0.5) * cell; logoY = gridY + (margin + logoFrom + 0.5) * cell; logoSize = (logoTo - logoFrom) * cell;
-      ctx2d.strokeStyle = "#E11218"; ctx2d.lineWidth = logoSize * 0.06;
+      ctx2d.strokeStyle = recolor("#E11218"); ctx2d.lineWidth = logoSize * 0.06;
       ctx2d.beginPath(); ctx2d.arc(logoX + logoSize / 2, logoY + logoSize * 0.62, logoSize * 0.36, PI * 1.08, PI * 1.92); ctx2d.stroke();
       ctx2d.fillStyle = "#FFFFFF"; ctx2d.font = "bold " + Math.round(logoSize * 0.38) + "px sans-serif";
       ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle"; ctx2d.fillText("RE", logoX + logoSize / 2, logoY + logoSize * 0.62);
@@ -403,13 +423,13 @@ var RevisedTestApp = (function () {
       ctx2d.lineCap = "round";
       for (tick = 0; tick <= 40; tick++) {   // 40 ticks over 270 deg, 32-40 = redline
         angle = DIAL_START + DIAL_SWEEP * tick / 40; major = tick % 5 === 0; innerR = RADIUS + (major ? 10 : 14); outerR = RADIUS + 24;
-        ctx2d.strokeStyle = tick >= 32 ? "#E11218" : (major ? "#CFCFCF" : "#5A5A5A"); ctx2d.lineWidth = major ? 3 : 1.5;
+        ctx2d.strokeStyle = tick >= 32 ? recolor("#E11218") : (major ? "#CFCFCF" : "#5A5A5A"); ctx2d.lineWidth = major ? 3 : 1.5;
         ctx2d.beginPath(); ctx2d.moveTo(CENTER_X + Math.cos(angle) * innerR, CENTER_Y + Math.sin(angle) * innerR); ctx2d.lineTo(CENTER_X + Math.cos(angle) * outerR, CENTER_Y + Math.sin(angle) * outerR); ctx2d.stroke();
       }
-      ctx2d.strokeStyle = "#E11218"; ctx2d.lineWidth = 4;
+      ctx2d.strokeStyle = recolor("#E11218"); ctx2d.lineWidth = 4;
       ctx2d.beginPath(); ctx2d.arc(CENTER_X, CENTER_Y, RADIUS + 28, DIAL_START + DIAL_SWEEP * 0.8, DIAL_START + DIAL_SWEEP); ctx2d.stroke();
       needleSweep = progress < 0.5 ? progress / 0.5 : 1 - (progress - 0.5) / 0.5; needleAngle = DIAL_START + DIAL_SWEEP * Math.max(0, needleSweep);
-      ctx2d.strokeStyle = "#FF2A2A"; ctx2d.lineWidth = 3;
+      ctx2d.strokeStyle = recolor("#FF2A2A"); ctx2d.lineWidth = 3;
       ctx2d.beginPath(); ctx2d.moveTo(CENTER_X + Math.cos(needleAngle) * (RADIUS + 4), CENTER_Y + Math.sin(needleAngle) * (RADIUS + 4)); ctx2d.lineTo(CENTER_X + Math.cos(needleAngle) * (RADIUS + 30), CENTER_Y + Math.sin(needleAngle) * (RADIUS + 30)); ctx2d.stroke();
     }
     // one animation frame; progress runs 0 -> 1 over the 1.4 s startup
