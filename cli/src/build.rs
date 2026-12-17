@@ -16,19 +16,18 @@ fn with_options(e: &mut Value, app: &App) {
     }
 }
 
-/// `ui/hmi.json` (HMI SDK 4.1): one entry per row. `main` is relative to the package `ui/` dir.
-pub fn hmi_entries(m: &ModYaml) -> Value {
-    let Some(app) = &m.app else { return json!({"apiVersion": 1, "entries": []}) };
+/// `entries` of `ui/hmi.json` (HMI SDK 4.1): one per row. `main` is relative to the package `ui/` dir.
+fn app_rows(m: &ModYaml) -> Vec<Value> {
+    let Some(app) = &m.app else { return vec![] };
     let both = app.rows.len() > 1;
     let main = app.entry.strip_prefix("ui/").unwrap_or(&app.entry);
     if app.rows.is_empty() && app.background {
         // background-only mod: no menu row, sdk.js only loads `main` at HMI start
         let mut e = json!({"id": m.name, "section": "none", "label": app.title, "main": main, "listen": true});
         with_options(&mut e, app);
-        return json!({"apiVersion": 1, "entries": [e]});
+        return vec![e];
     }
-    let entries: Vec<Value> = app
-        .rows
+    app.rows
         .iter()
         .map(|r| {
             let (suffix, section) = match r {
@@ -40,8 +39,43 @@ pub fn hmi_entries(m: &ModYaml) -> Value {
             with_options(&mut e, app);
             e
         })
-        .collect();
-    json!({"apiVersion": 1, "entries": entries})
+        .collect()
+}
+
+/// True when the project uses Home API v2 (widgets, a layout or a palette).
+fn home_v2(m: &ModYaml) -> bool {
+    !m.home.is_empty() || m.layout.is_some() || m.palette.is_some()
+}
+
+/// `ui/hmi.json`: `apiVersion` 1 with the app rows, or 2 when `home`, `layout` or `palette` is set.
+pub fn hmi_entries(m: &ModYaml) -> Value {
+    let entries = app_rows(m);
+    if !home_v2(m) {
+        return json!({"apiVersion": 1, "entries": entries});
+    }
+    let rel = |p: &str| modyaml::ui_rel(p).unwrap_or(p).to_string();
+    let mut v = json!({"apiVersion": 2, "entries": entries});
+    if !m.home.is_empty() {
+        let home: Vec<Value> = m
+            .home
+            .iter()
+            .map(|w| {
+                let mut e = json!({"id": w.id, "title": w.title, "sizes": w.sizes, "main": rel(&w.main)});
+                if let Some(c) = &w.coin {
+                    e["coin"] = json!(c);
+                }
+                e
+            })
+            .collect();
+        v["home"] = home.into();
+    }
+    if let Some(l) = &m.layout {
+        v["layout"] = json!({"id": l.id, "title": l.title, "main": rel(&l.main)});
+    }
+    if let Some(p) = &m.palette {
+        v["palette"] = serde_json::to_value(p).expect("json serializes");
+    }
+    v
 }
 
 fn io(p: &Path, e: impl std::fmt::Display) -> Vec<Finding> {
@@ -63,9 +97,8 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Vec<Finding>
     Ok(())
 }
 
-/// Checks the `app:` block, stages `payload/ui/**` (hmi.json always regenerated) and adds
-/// one jailed `new` entry per file.
-fn app_entries(dir: &Path, m: &ModYaml, app: &App, stage: &Path, entries: &mut Vec<Value>) -> Result<(), Vec<Finding>> {
+/// Checks the `app:` block.
+fn check_app(dir: &Path, m: &ModYaml, app: &App) -> Result<(), Vec<Finding>> {
     let err = |rule: &str, msg: String| vec![Finding::error(rule, &msg)];
     if app.rows.is_empty() && !app.background {
         return Err(err("rows", "`app.rows` is empty: list apps and/or entertainment, or set background: true".into()));
@@ -77,16 +110,24 @@ fn app_entries(dir: &Path, m: &ModYaml, app: &App, stage: &Path, entries: &mut V
     if !dir.join("ui").join(main).is_file() {
         return Err(err("entry-missing", format!("app.entry {} does not exist", app.entry)));
     }
-    let hmi = hmi_entries(m);
-    for e in hmi["entries"].as_array().into_iter().flatten() {
+    for e in app_rows(m) {
         let id = e["id"].as_str().unwrap_or("");
         if id.len() > 32 {
             return Err(err("hmi-id", format!("HMI id {id:?} is longer than 32 chars: shorten `name`")));
         }
     }
+    Ok(())
+}
+
+/// Stages `payload/ui/**` (hmi.json always regenerated) and adds one jailed `new` entry per file.
+/// A project without a `ui/` directory (a palette-only skin) ships just `hmi.json`.
+fn ui_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value>) -> Result<(), Vec<Finding>> {
+    let hmi = hmi_entries(m);
     let ui = dir.join("ui");
     let mut files = Vec::new();
-    walk(&ui, "", &mut files)?;
+    if ui.is_dir() {
+        walk(&ui, "", &mut files)?;
+    }
     files.retain(|f| f != "hmi.json");
     files.push("hmi.json".into());
     files.sort();
@@ -115,9 +156,12 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     let stage = dir.join(".revised").join("stage");
     let _ = std::fs::remove_dir_all(&stage);
     let mut entries = Vec::new();
-    // `parse` refuses a project with neither an app nor changes.
+    // `parse` refuses a project with no app, changes, widgets or layout.
     if let Some(app) = &m.app {
-        app_entries(dir, &m, app, &stage, &mut entries)?;
+        check_app(dir, &m, app)?;
+    }
+    if m.app.is_some() || home_v2(&m) {
+        ui_entries(dir, &m, &stage, &mut entries)?;
     }
     for c in &m.changes {
         // lint already refused a live outside the md5 list; never fall back to a default mode

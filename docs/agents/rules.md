@@ -26,10 +26,15 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `name` | error | `name` (or the `new` argument) is not `[a-z0-9][a-z0-9-]*`, at most 32 characters. |
 | `version` | error | `version` uses characters outside `[0-9A-Za-z.+-]`, is longer than 64, starts with `.` or `-`, or contains `..`. |
 | `target-cmu` | error | `targetCMU` is not `74.00.324A`, the only supported firmware. |
-| `no-app` | error | `mod.yaml` has neither an `app:` block nor a `changes:` list. |
+| `no-app` | error | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:`. |
 | `category` | error | `category` is not `Apps`, `Skins` or `System mods`. Without it, the category is `Apps` for a project with an app and `System mods` otherwise. |
 | `depends`, `conflicts` | error | The field is not a comma-separated list of names, each with optional `\| name` alternatives and an optional version such as `(>= 2)`. |
 | `provides` | error | The field is not a comma-separated list of single names, each with an optional `(= version)`. |
+| `home` | error | A `home:` widget breaks a field rule: `id` not `[a-z0-9-]`, 1 to 32 characters, or used twice; `title` not 1 to 24 characters; `coin` not `navigation`, `entertainment`, `communication`, `applications` or `settings`; `sizes` empty, with a duplicate or a value other than `tall`, `wide`, `small`, `line`; `main` not a path under `ui/`, or the file does not exist. |
+| `layout` | error | The `layout:` block breaks the same `id`, `title` and `main` rules, or `provides` and `conflicts` do not both name `revised-home-layout`. |
+| `home-depends` | error | `home:` or `layout:` is set, but `depends` has no clause `revised-home (>= 2)` (or a later version), and the package does not itself provide `revised-home (= 2)` or later. |
+| `palette` | error | A `palette:` colour is not `#RRGGBB`. All six roles are required; an unknown key is a `mod-yaml` error. |
+| `accent-hex` | warning | A `ui/**/*.js` or `ui/**/*.css` file hard-codes one of the default accent colours. Take colours from `RevisedHMI.palette()`. Not checked for a package that provides `revised-home`. |
 | `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file). |
 | `change-file` | error | A change's `file` is empty or absolute, contains a backslash, has an empty, `.` or `..` segment, or starts with the `ui` segment. |
 | `change-reason` | error | A change's `reason` is empty. |
@@ -46,7 +51,7 @@ Other commands report these ids:
 
 | Rule | Level | Command | Meaning |
 |---|---|---|---|
-| `no-app` | error | `build` | `mod.yaml` has neither an `app:` block nor a `changes:` list (the same check as lint). |
+| `no-app` | error | `build` | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:` (the same check as lint). |
 | `rows` | error | `build` | `app.rows` is empty. |
 | `stock-path` | error | `baseline png-size` | The path is not a PNG of the stock baseline list. |
 | `stock-path` | error | `build` | A change's `live` has no mode in the stock baseline list. `build` never guesses a mode. |

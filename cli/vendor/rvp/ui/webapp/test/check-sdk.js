@@ -64,7 +64,7 @@ function openApp(entry, app) {   // select the row, run main (optionally registe
 
 // registry path constant
 load(); assert.strictEqual(regScript().src, "/data_persist/cmu-re/pkg/.state/registry.js");
-assert.strictEqual(window.RevisedHMI.apiVersion, 1);
+assert.strictEqual(window.RevisedHMI.apiVersion, 2);
 
 // rows_by_section
 load(); reg([STORE, P2]);   // applications entry is the store itself: a registry without it gets the fallback row added

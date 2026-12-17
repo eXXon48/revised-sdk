@@ -29,7 +29,7 @@
   var pendingKey = null;      // key whose main script is still loading
 
   var disabled = {};          // key -> true once its package code threw (for the session)
-  var listeners = { key: [], screen: [], ready: [] };
+  var listeners = { key: [], screen: [], ready: [], home: [] };
   // commander keys the overlay always keeps from the stock screen underneath: knob CW (77),
   // CCW (78), press (13), Back (8) and the four tilt directions (37-40)
   var KNOB_KEYS = { 77: 1, 78: 1, 13: 1, 8: 1, 37: 1, 38: 1, 39: 1, 40: 1 };
@@ -64,13 +64,21 @@
     var i, entry;
     if (readyFired || !frameworkPatched || !registryLoaded) return;
     readyFired = true;
+    var loaded = {}, homeMains = homeDecl.concat(layoutDecl);
     for (i = 0; i < entries.length; i++) {
       entry = entries[i];
-      if (entry.listen) (function (en) {
-        loadScript(en.base + en.main, null, function () { logMsg("FAILED to load " + en.base + en.main, en.pkg + "/" + en.id); });
-      })(entry);
+      if (entry.listen) { loaded[entry.base + entry.main] = true; loadMain(entry); }
+    }
+    // widget and layout mains: each distinct file once (several widgets may share one)
+    for (i = 0; i < homeMains.length; i++) {
+      entry = homeMains[i];
+      if (!loaded[entry.base + entry.main]) { loaded[entry.base + entry.main] = true; loadMain(entry); }
     }
     fire("ready", {});
+  }
+
+  function loadMain(en) {
+    loadScript(en.base + en.main, null, function () { logMsg("FAILED to load " + en.base + en.main, en.pkg + "/" + en.id); });
   }
 
   // ---- poll helper (no Promise in Presto) ---------------------------------
@@ -105,6 +113,10 @@
   }
   window.RevisedHMI_registry = function (o) {
     if (o && o.entries && o.entries.length !== undefined) entries = o.entries.slice(0);
+    // registry v2; a v1 registry has none of these
+    homeDecl = o && o.home && o.home.length !== undefined ? o.home.slice(0) : [];
+    layoutDecl = o && o.layouts && o.layouts.length !== undefined ? o.layouts.slice(0) : [];
+    paletteDecl = o && o.palette && typeof o.palette === "object" ? o.palette : null;
     ensureStore();
   };
   function findEntry(key) {
@@ -576,8 +588,180 @@
     };
   }
 
+  // ---- Home API: palette ------------------------------------------------------
+  var homeDecl = [], layoutDecl = [], paletteDecl = null;   // from the registry, in registry order
+  var PALETTE_RED = { accent: "#E11218", accentDark: "#900B0F", accentLight: "#F03A3F", accentDeep: "#5A070A", focus: "#FF2A30", glow: "#B50E13" };
+  // a fresh object each call: callers may not change what the next one sees
+  function palette() {
+    var out = {}, role;
+    for (role in PALETTE_RED) if (PALETTE_RED.hasOwnProperty(role))
+      out[role] = paletteDecl && typeof paletteDecl[role] === "string" ? paletteDecl[role] : PALETTE_RED[role];
+    return out;
+  }
+
+  // ---- Home API: data topics ---------------------------------------------------
+  // topic -> {impl, subs: [{fn, key}], has, value, started, dead}
+  var topics = {};
+  function topicOf(name) {
+    return topics[name] || (topics[name] = { impl: null, subs: [], has: false, value: null, started: false, dead: false });
+  }
+  function killProvider(t, name, what, err) {
+    t.dead = true; t.started = false;
+    logMsg("data provider \"" + name + "\" " + what + " threw, disabled: " + err);
+    deliver(t, name, null);   // its subscribers get "no data"
+  }
+  function deliver(t, name, value) {
+    var list = t.subs.slice(0), i;
+    t.has = true; t.value = value;
+    for (i = 0; i < list.length; i++) {
+      try { list[i].fn(value); }
+      catch (e) { logMsg("data subscriber of \"" + name + "\" threw, removed: " + e, list[i].key); dropSub(t, name, list[i]); }
+    }
+  }
+  function startTopic(t, name) {
+    if (!t.impl || t.started || t.dead || !t.subs.length) return;
+    t.started = true;
+    var impl = t.impl;
+    try { impl.start(function (value) { if (t.started && t.impl === impl) deliver(t, name, value === undefined ? null : value); }); }
+    catch (e) { killProvider(t, name, "start", e); }
+  }
+  function dropSub(t, name, sub) {
+    var i = t.subs.indexOf(sub);
+    if (i < 0) return;
+    t.subs.splice(i, 1);
+    if (t.subs.length || !t.started) return;
+    t.started = false;
+    try { if (t.impl.stop) t.impl.stop(); } catch (e) { killProvider(t, name, "stop", e); }
+  }
+  function provide(name, impl) {
+    var t = topicOf(name);
+    if (t.impl) { logMsg("data topic \"" + name + "\" already has a provider, ignored"); return; }
+    if (!impl || typeof impl.start !== "function") { logMsg("data topic \"" + name + "\": provider without start, ignored"); return; }
+    t.impl = impl;
+    startTopic(t, name);
+  }
+  // a topic nobody provides stays silent; the last value is replayed at once
+  function subscribe(name, fn, key) {
+    var t = topicOf(name), sub = { fn: fn, key: key };
+    if (typeof fn !== "function") return function () {};
+    t.subs.push(sub);
+    if (t.has) {
+      try { fn(t.value); }
+      catch (e) { logMsg("data subscriber of \"" + name + "\" threw, removed: " + e, key); dropSub(t, name, sub); return function () {}; }
+    }
+    startTopic(t, name);
+    return function () { dropSub(t, name, sub); };
+  }
+
+  // ---- Home API: widgets and layouts ---------------------------------------------
+  var widgetImpls = {}, layoutImpls = {};   // key -> impl, only keys declared in the registry
+  var mountedLayout = null;                 // key of the mounted layout, or null
+  function declOf(list, key) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].pkg + "/" + list[i].id === key) return list[i];
+    return null;
+  }
+  function registerHome(list, impls, what, key, impl) {
+    if (!declOf(list, key)) { logMsg(what + " not declared in the registry, ignored", key); return; }
+    if (!impl || disabled[key]) return;
+    impls[key] = impl;
+    fire("home", {});
+  }
+  // package code of a widget or layout threw: disable the key for the session and tell the host
+  function homeFail(key, what, err) { fail(key, what, err); fire("home", {}); }
+  function hasShape(decl, shape) { var i; for (i = 0; i < decl.sizes.length; i++) if (decl.sizes[i] === shape) return true; return false; }
+  function widgetsFor(shape) {
+    var out = [], i, d, key;
+    for (i = 0; i < homeDecl.length; i++) {
+      d = homeDecl[i]; key = d.pkg + "/" + d.id;
+      if (widgetImpls[key] && !disabled[key] && d.sizes && hasShape(d, shape)) out.push({ key: key, title: d.title, coin: d.coin, sizes: d.sizes.slice(0) });
+    }
+    return out;
+  }
+  function mountWidget(key, el, shape) {
+    var impl = widgetImpls[key], decl = declOf(homeDecl, key);
+    if (!impl || !decl || disabled[key]) return null;
+    var avail = true, availFns = [], offs = [], dead = false, title = decl.title;
+    function unmount() { dead = true; while (offs.length) offs.pop()(); }
+    // run a widget method; a throw disables the widget and unmounts this slot
+    function guard(what, fn) {
+      if (dead || disabled[key] || typeof fn !== "function") return false;
+      try { fn.call(impl); return true; } catch (e) { unmount(); homeFail(key, what, e); return false; }
+    }
+    var ctx = {
+      root: el, shape: shape, assets: decl.base, palette: palette(),
+      lines: function (list) {
+        var i, div;
+        el.innerHTML = "";
+        for (i = 0; i < list.length; i++) { div = document.createElement("div"); div.textContent = list[i]; el.appendChild(div); }
+      },
+      title: function (text) { title = text; },
+      service: function (name) { return service(name, key); },
+      available: function (flag) {
+        var list, i;
+        flag = !!flag;
+        if (flag === avail) return;
+        avail = flag; list = availFns.slice(0);
+        for (i = 0; i < list.length; i++) { try { list[i](avail); } catch (e) { logMsg("onAvailable listener threw: " + e, key); } }
+      },
+      data: function (topic, fn) {
+        if (dead) return function () {};
+        var off = subscribe(topic, fn, key);
+        offs.push(off);
+        return off;
+      }
+    };
+    if (!guard("render", function () { impl.render(ctx); })) return null;
+    return {
+      available: function () { return avail; },
+      onAvailable: function (fn) { if (typeof fn === "function") availFns.push(fn); },
+      title: function () { return title; },
+      show: function () { guard("show", impl.show); },
+      hide: function () { guard("hide", impl.hide); },
+      press: function () {
+        var i;
+        if (typeof impl.press === "function") { guard("press", impl.press); return; }
+        if (dead) return;
+        // default: the package's first entry with an app row (background entries have none)
+        for (i = 0; i < entries.length; i++) if (entries[i].pkg === decl.pkg && (entries[i].section === "applications" || entries[i].section === "entertainment")) { openKey(entries[i].pkg + "/" + entries[i].id); return; }
+      },
+      unmount: unmount
+    };
+  }
+  function activeLayout() {
+    var i, key;
+    for (i = 0; i < layoutDecl.length; i++) {
+      key = layoutDecl[i].pkg + "/" + layoutDecl[i].id;
+      if (layoutImpls[key] && !disabled[key]) return key;
+    }
+    return null;
+  }
+  function unmountLayout(quiet) {
+    var key = mountedLayout, impl = key && layoutImpls[key];
+    mountedLayout = null;
+    if (!impl || typeof impl.unmount !== "function") return;
+    try { impl.unmount(); } catch (e) { if (!quiet) homeFail(key, "layout unmount", e); }
+  }
+  function mountLayout(el, opts) {
+    var key = activeLayout();
+    if (!key) return false;
+    unmountLayout();
+    opts = opts || {};
+    var ctx = { root: el, coins: opts.coins, widgets: widgetsFor, mountWidget: mountWidget, palette: palette(),
+      focusUp: opts.focusUp, assets: declOf(layoutDecl, key).base };
+    mountedLayout = key;
+    try { layoutImpls[key].mount(ctx); return true; }
+    catch (e) { unmountLayout(true); homeFail(key, "layout mount", e); return false; }
+  }
+  function layoutKey(ev) {
+    var key = mountedLayout, impl = key && layoutImpls[key];
+    if (!impl || typeof impl.key !== "function") return false;
+    try { return impl.key(ev) === true; }
+    catch (e) { fail(key, "layout key", e); unmountLayout(true); fire("home", {}); return false; }
+  }
+
   window.RevisedHMI = {
-    apiVersion: 1,
+    apiVersion: 2,
     register: function (key, app) { registered[key] = app; },
     open: openKey,
     service: service,
@@ -587,6 +771,20 @@
       if (!listeners[name] || typeof fn !== "function") return;
       if (name === "ready" && readyFired) { fireReadyLate(fn); return; }   // late subscriber (listen:true main loads async)
       listeners[name].push(fn);
+    },
+    home: function (key, impl) { registerHome(homeDecl, widgetImpls, "widget", key, impl); },
+    layout: function (key, impl) { registerHome(layoutDecl, layoutImpls, "layout", key, impl); },
+    palette: palette,
+    provide: provide,
+    data: function (topic, fn) { return subscribe(topic, fn, null); },
+    // the Home screen host (the Revised skin) drives widgets and the layout through these
+    host: {
+      widgets: widgetsFor,
+      mountWidget: mountWidget,
+      layout: activeLayout,
+      mountLayout: mountLayout,
+      layoutKey: layoutKey,
+      unmountLayout: function () { unmountLayout(); }
     }
   };
   function fireReadyLate(fn) { try { fn({}); } catch (e) { logMsg("ready listener threw: " + e); } }

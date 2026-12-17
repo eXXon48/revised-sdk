@@ -1113,4 +1113,18 @@ t.ctl.onDaemon({ t: "error", error: "busy" });
 t.ctl.onDaemon(C([I("b1")], { repaired: "x" }));
 assert.strictEqual(text(t.host.querySelectorAll(".rvp-msg")[0]), "busy", "only the first frame sets it");
 
+// ---- palette: injected CSS follows RevisedHMI.palette() ----------------------------------------
+window.RevisedHMI = { palette: function () { return { accent: "#1E6FE1", accentDark: "#0B3F90", accentLight: "#3A8AF0", accentDeep: "#07205A", focus: "#2A8AFF", glow: "#0E5BB5" }; } };
+document.head.children = [];
+App.injectStyles();
+var css = text(document.head);
+assert(!/#(E11218|900B0F|F03A3F|5A070A|FF2A30|B50E13|FF2A2A|9E0000|3A0C0E|1A0708)/i.test(css), "no red hex left in the injected style");
+assert(css.indexOf("outline:1px solid #2A8AFF") >= 0 && css.indexOf("box-shadow:0 0 20px #0E5BB5") >= 0, "focus ring uses the palette");
+window.RevisedHMI = { palette: function () { return { accent: "#E11218", accentDark: "#900B0F", accentLight: "#F03A3F", accentDeep: "#5A070A", focus: "#FF2A30", glow: "#B50E13" }; } };
+document.head.children = [];
+App.injectStyles();
+css = text(document.head);
+assert(css.indexOf("#3A0C0E") >= 0 && css.indexOf("#1A0708") >= 0, "red palette keeps the tints");
+delete window.RevisedHMI;
+
 console.log("ALL OK");
