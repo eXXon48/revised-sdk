@@ -168,6 +168,14 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             errs.push(Finding::error("category", &format!("category {c:?} is not supported; use one of {CATEGORIES:?}")));
         }
     }
+    for (field, v) in [("depends", &m.depends), ("conflicts", &m.conflicts)] {
+        if let Err(e) = rvp::deps::parse_rels(v) {
+            errs.push(Finding::error(field, &e.to_string()));
+        }
+    }
+    if let Err(e) = rvp::deps::parse_provides(&m.provides) {
+        errs.push(Finding::error("provides", &e.to_string()));
+    }
     for (i, c) in m.changes.iter().enumerate() {
         if !c.live.starts_with('/') {
             errs.push(Finding::error("change-live", &format!("changes[{i}].live {:?} must be an absolute path on the unit", c.live)));

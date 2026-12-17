@@ -266,6 +266,17 @@ fn new_skin_writes_the_template_with_the_name() {
 }
 
 #[test]
+fn lint_refuses_bad_relations() {
+    let p = new_project(&tmp("rellint"), "app", "rel3").unwrap();
+    let mut y = std::fs::read_to_string(p.join("mod.yaml")).unwrap();
+    y.push_str("depends: \"a (> 1)\"\nconflicts: \"b,\"\nprovides: \"c | d\"\n");
+    std::fs::write(p.join("mod.yaml"), y).unwrap();
+    let f = revised_sdk::lint::run(&p);
+    let rules: Vec<_> = f.iter().map(|x| x.rule.as_str()).collect();
+    assert_eq!(rules, ["depends", "conflicts", "provides"], "{f:?}");
+}
+
+#[test]
 fn fresh_skin_lints_with_only_the_no_baseline_warning() {
     let p = new_project(&tmp("skinlint"), "skin", "demo").unwrap();
     let f = revised_sdk::lint::run(&p);
