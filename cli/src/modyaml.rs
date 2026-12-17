@@ -97,6 +97,13 @@ pub struct ModYaml {
     pub category: Option<String>,
     /// Package settings, copied as is into the manifest's `config` (the package checks validate it).
     pub config: Option<serde_json::Value>,
+    /// Relations, Debian syntax (`name (>= 1), other`); checked by the manifest parser at build.
+    #[serde(default)]
+    pub depends: String,
+    #[serde(default)]
+    pub conflicts: String,
+    #[serde(default)]
+    pub provides: String,
 }
 
 impl ModYaml {
@@ -160,6 +167,14 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
         if !CATEGORIES.contains(&c.as_str()) {
             errs.push(Finding::error("category", &format!("category {c:?} is not supported; use one of {CATEGORIES:?}")));
         }
+    }
+    for (field, v) in [("depends", &m.depends), ("conflicts", &m.conflicts)] {
+        if let Err(e) = rvp::deps::parse_rels(v) {
+            errs.push(Finding::error(field, &e.to_string()));
+        }
+    }
+    if let Err(e) = rvp::deps::parse_provides(&m.provides) {
+        errs.push(Finding::error("provides", &e.to_string()));
     }
     for (i, c) in m.changes.iter().enumerate() {
         if !c.live.starts_with('/') {

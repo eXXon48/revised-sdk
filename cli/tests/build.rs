@@ -266,6 +266,17 @@ fn new_skin_writes_the_template_with_the_name() {
 }
 
 #[test]
+fn lint_refuses_bad_relations() {
+    let p = new_project(&tmp("rellint"), "app", "rel3").unwrap();
+    let mut y = std::fs::read_to_string(p.join("mod.yaml")).unwrap();
+    y.push_str("depends: \"a (> 1)\"\nconflicts: \"b,\"\nprovides: \"c | d\"\n");
+    std::fs::write(p.join("mod.yaml"), y).unwrap();
+    let f = revised_sdk::lint::run(&p);
+    let rules: Vec<_> = f.iter().map(|x| x.rule.as_str()).collect();
+    assert_eq!(rules, ["depends", "conflicts", "provides"], "{f:?}");
+}
+
+#[test]
 fn fresh_skin_lints_with_only_the_no_baseline_warning() {
     let p = new_project(&tmp("skinlint"), "skin", "demo").unwrap();
     let f = revised_sdk::lint::run(&p);
@@ -314,4 +325,29 @@ fn build_omits_chrome_and_takeover_when_unset() {
     let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
     assert!(v["entries"][0].get("chrome").is_none(), "{v}");
     assert!(v["entries"][0].get("takeover").is_none(), "{v}");
+}
+
+#[test]
+fn build_passes_relations() {
+    let base = tmp("rel");
+    let proj = new_project(&base, "app", "rel1").unwrap();
+    let mut y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    y.push_str("depends: \"other-lib (>= 1)\"\nconflicts: \"other-skin\"\nprovides: \"revised-home (= 2)\"\n");
+    std::fs::write(proj.join("mod.yaml"), y).unwrap();
+    let bytes = std::fs::read(build(&proj).unwrap()).unwrap();
+    let (m, _) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
+    assert_eq!(m.depends, "other-lib (>= 1)");
+    assert_eq!(m.conflicts, "other-skin");
+    assert_eq!(m.provides, "revised-home (= 2)");
+}
+
+#[test]
+fn build_bad_provides_refused() {
+    let base = tmp("badprov");
+    let proj = new_project(&base, "app", "rel2").unwrap();
+    let mut y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    y.push_str("provides: \"a | b\"\n");
+    std::fs::write(proj.join("mod.yaml"), y).unwrap();
+    let e = format!("{:?}", build(&proj).unwrap_err());
+    assert!(e.contains("provides"), "{e}");
 }

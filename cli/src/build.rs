@@ -139,7 +139,7 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     // note: author/minDaemon are fixed until mod.yaml grows those keys.
     let mut manifest = json!({"formatVersion": 1, "name": m.name, "version": m.version, "author": "unknown",
         "targetCMU": m.target_cmu, "category": m.category(), "description": description, "minDaemon": "0.1.0",
-        "depends": "", "conflicts": "", "files": entries});
+        "depends": m.depends, "conflicts": m.conflicts, "provides": m.provides, "files": entries});
     if !m.changes.is_empty() {
         // the HMI reads stock files at start only
         manifest["restart"] = true.into();

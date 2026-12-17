@@ -67,6 +67,17 @@ pub fn parse_rels(s: &str) -> Result<Vec<Vec<Rel>>, RvpError> {
         .collect()
 }
 
+/// `provides` field: `"a, b (= 2)"`. Each clause is one name, optionally pinned with `=`.
+pub fn parse_provides(s: &str) -> Result<Vec<Rel>, RvpError> {
+    parse_rels(s)?
+        .into_iter()
+        .map(|mut c| match (c.len(), c.pop()) {
+            (1, Some(r)) if matches!(r.ver, None | Some((RelOp::Eq, _))) => Ok(r),
+            _ => Err(err("provides takes single names with an optional `(= version)`")),
+        })
+        .collect()
+}
+
 fn order(c: Option<u8>) -> i32 {
     match c {
         Some(b'~') => -1,
@@ -135,6 +146,27 @@ pub fn cmp_version(a: &str, b: &str) -> Ordering {
     ea.cmp(&eb)
         .then_with(|| verrevcmp(ua, ub))
         .then_with(|| verrevcmp(ra, rb))
+}
+
+/// Like `satisfies`, but a versioned provide also counts. An unversioned `rel` is met by any
+/// provide of the name; a versioned `rel` only by a provide pinned with `=`.
+pub fn satisfies_pkg(rel: &Rel, name: &str, version: &str, provides: &[Rel]) -> bool {
+    satisfies(rel, name, version)
+        || provides.iter().any(|p| {
+            p.name == rel.name
+                && (rel.ver.is_none()
+                    || matches!(&p.ver, Some((RelOp::Eq, pv)) if satisfies(rel, &p.name, pv)))
+        })
+}
+
+/// Virtual names that are both provided and listed in `conflicts` (names only).
+pub fn exclusive(provides: &[Rel], conflicts: &str) -> Vec<String> {
+    let c: Vec<_> = parse_rels(conflicts).unwrap_or_default().into_iter().flatten().collect();
+    provides
+        .iter()
+        .filter(|p| c.iter().any(|r| r.name == p.name))
+        .map(|p| p.name.clone())
+        .collect()
 }
 
 /// Does installed `name`@`version` satisfy `rel`?

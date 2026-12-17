@@ -32,6 +32,8 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `target-cmu` | error | `targetCMU` is not `74.00.324A`, the only supported firmware. |
 | `no-app` | error | `mod.yaml` has neither an `app:` block nor a `changes:` list. |
 | `category` | error | `category` is not `Apps`, `Skins` or `System mods`. Without it, the category is `Apps` for a project with an app and `System mods` otherwise. |
+| `depends`, `conflicts` | error | The field is not a comma-separated list of names, each with optional `\| name` alternatives and an optional version such as `(>= 2)`. |
+| `provides` | error | The field is not a comma-separated list of single names, each with an optional `(= version)`. |
 | `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file). |
 | `change-file` | error | A change's `file` is empty or absolute, contains a backslash, has an empty, `.` or `..` segment, or starts with the `ui` segment. |
 | `change-reason` | error | A change's `reason` is empty. |
@@ -193,6 +195,43 @@ name instead of a header title. The bar keeps its Home button, which closes the 
 
 `takeover: navigation` makes the stock Navigation entry open this app. One package per value: the
 daemon keeps the first claim in package-name order and logs the rest.
+
+### Relations: depends, conflicts, provides
+
+Three optional string keys at the top level of `mod.yaml` describe how a package relates to others.
+`build` copies them into the package manifest unchanged and refuses a value that does not parse.
+
+An app that needs the home screen:
+
+```yaml
+depends: "revised-home (>= 2), other-lib"
+```
+
+A skin or layout that supplies it, and excludes its alternatives:
+
+```yaml
+provides: "revised-home (= 2)"
+conflicts: "revised-home"
+```
+
+`revised-home` is provided by the Revised skin starting with its version 2. Until that is
+published, a package that depends on it cannot be installed.
+
+- `depends` and `conflicts`: a comma-separated list of clauses (all must hold). A clause is a package
+  name, optionally with a version constraint in parentheses, `(>= 1.2)`; `|` inside a clause means
+  "any of these".
+- `provides`: a comma-separated list of virtual names this package supplies. No `|`, and a version is
+  allowed only as an exact pin, `name (= 2)`.
+- Versions are compared the Debian way, so `1.0~rc1` sorts before `1.0`.
+- A name a package provides satisfies a `depends` on that name. A `depends` without a version is
+  met by any provider; one with a version (`>= 2`) is met only by a provider pinned with `=` to a
+  matching version.
+- Listing the same name in both `provides` and `conflicts` makes it exclusive, a switch between
+  alternatives such as skins. Installing another exclusive provider of the same name replaces the
+  installed one in the same step: the Store asks for confirmation and lists what it replaces. It is
+  not refused as a conflict, but it is refused if an installed package needs the old one by name.
+- Depend on the virtual name `revised-home`, never on the name of a particular skin package. The
+  skin that provides `revised-home` can then be switched without breaking the apps that need it.
 
 ## Loop
 
