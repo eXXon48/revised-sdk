@@ -1,6 +1,6 @@
 mod common;
 use common::pkg_copy;
-use rvp::deps::{cmp_version, parse_rels, satisfies, Rel, RelOp};
+use rvp::deps::{cmp_version, exclusive, parse_provides, parse_rels, satisfies, satisfies_pkg, Rel, RelOp};
 use rvp::pack::pack_dir;
 use rvp::RvpError;
 use std::cmp::Ordering::*;
@@ -74,4 +74,30 @@ fn manifest_conflicts_rejects_or() {
     m["conflicts"] = "a | b".into();
     std::fs::write(&p, serde_json::to_vec(&m).unwrap()).unwrap();
     assert!(pack_dir(&d).is_err());
+}
+
+#[test]
+fn provides_unversioned_depend() {
+    let p = parse_provides("revised-home (= 2)").unwrap();
+    let r = &parse_rels("revised-home").unwrap()[0][0];
+    assert!(satisfies_pkg(r, "cmu-re-skin-revised", "1.0", &p));
+}
+#[test]
+fn provides_versioned_depend_needs_versioned_provide() {
+    let r = &parse_rels("revised-home (>= 2)").unwrap()[0][0];
+    assert!(satisfies_pkg(r, "x", "1", &parse_provides("revised-home (= 2)").unwrap()));
+    assert!(!satisfies_pkg(r, "x", "1", &parse_provides("revised-home (= 1)").unwrap()));
+    assert!(!satisfies_pkg(r, "x", "1", &parse_provides("revised-home").unwrap()));
+}
+#[test]
+fn provides_rejects_alternatives_and_non_eq() {
+    assert!(parse_provides("a | b").is_err());
+    assert!(parse_provides("a (>= 2)").is_err());
+    assert!(parse_provides("").unwrap().is_empty());
+}
+#[test]
+fn exclusive_names() {
+    let p = parse_provides("revised-home (= 2), revised-home-layout").unwrap();
+    assert_eq!(exclusive(&p, "revised-home-layout, other"), ["revised-home-layout"]);
+    assert!(exclusive(&p, "").is_empty());
 }

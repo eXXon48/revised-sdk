@@ -1,6 +1,23 @@
-# rvp build/test image: the bench-proven lang-probe toolchain (Rust stable + zig +
-# cargo-zigbuild, arm-unknown-linux-musleabi) plus host minisign and jq for signature fixtures.
-FROM localhost/langprobe-build
-RUN apt-get update && apt-get install -y --no-install-recommends minisign jq \
+# rvp build/test image: Rust + zig + cargo-zigbuild for arm-unknown-linux-musleabi (static musl,
+# soft-float, Linux 3.0.35), plus minisign and jq for the signature fixtures.
+# Versions mirror .github/workflows/build.yml; the Rust toolchain itself comes from rust-toolchain.toml.
+# Build:  podman build -t rvp-build .     Use:  ./t.sh cargo test --workspace
+FROM debian:bookworm-slim
+
+ARG ZIG_VERSION=0.14.1
+ARG CARGO_ZIGBUILD_VERSION=0.24.1
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH=/root/.cargo/bin:/opt/zig:$PATH
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl ca-certificates xz-utils binutils file build-essential git minisign jq \
     && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" | tar -C /opt -xJ \
+    && ln -s "/opt/zig-x86_64-linux-${ZIG_VERSION}" /opt/zig
+
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable \
+    && rustup target add arm-unknown-linux-musleabi \
+    && cargo install --locked cargo-zigbuild --version "${CARGO_ZIGBUILD_VERSION}"
+
 WORKDIR /work

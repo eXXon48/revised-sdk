@@ -20,51 +20,55 @@
 
   var DAEMON_URL = "ws://127.0.0.1:2777";
   var TAG = "[revised-store]";
-  function logMsg(m) {
-    try { if (window.log && log.info) log.info(TAG + " " + m); } catch (e) {}
-    try { if (window.console) console.log(TAG, m); } catch (e2) {}
+  function logMsg(message) {
+    try { if (window.log && log.info) log.info(TAG + " " + message); } catch (e) {}
+    try { if (window.console) console.log(TAG, message); } catch (e2) {}
   }
 
   // ---- WebSocket to the daemon (lazy, auto-reconnect) ---------------------
   var ws = null, wsErrLogged = false;
-  var catFrame = null;   // last daemon `catalog` frame, replayed into a freshly opened overlay
-  var subs = [];         // daemon-frame subscribers (the store shim)
+  var lastCatalog = null;   // last daemon `catalog` frame, replayed into a freshly opened overlay
+  var frameSubscribers = [];   // daemon-frame subscribers (the store shim)
   // keep the link up from boot so the daemon frames reach us
   setInterval(function () { ensureWs(); }, 5000);
   function ensureWs() {
     if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
     try {
-      ws = new WebSocket(DAEMON_URL);
-      ws.onopen = function () {
+      // handlers check `ws === s`: a late event from a replaced socket must not touch the new one
+      var socket = ws = new WebSocket(DAEMON_URL);
+      socket.onopen = function () {
+        if (ws !== socket) return;
         logMsg("ws connected " + DAEMON_URL); wsErrLogged = false;
         // one-shot env probe: report the live Presto UA to the daemon log
-        try { ws.send(JSON.stringify({ control: "env", action: "ua", value: navigator.userAgent, ts: Date.now() })); } catch (e) {}
+        try { socket.send(JSON.stringify({ control: "env", action: "ua", value: navigator.userAgent, ts: Date.now() })); } catch (e) {}
       };
-      ws.onmessage = function (m) {
-        if (typeof m.data !== "string") return;
+      socket.onmessage = function (event) {
+        if (ws !== socket) return;
+        if (typeof event.data !== "string") return;
         // store frames (JSON): cache the catalog, hand every frame to the open renderer
-        if (m.data.charAt(0) === "{") {
-          var f = null;
-          try { f = JSON.parse(m.data); } catch (e) { logMsg("bad frame: " + e); return; }
-          if (f && f.t === "catalog") catFrame = f;
-          toRenderer(f);
+        if (event.data.charAt(0) === "{") {
+          var frame = null;
+          try { frame = JSON.parse(event.data); } catch (e) { logMsg("bad frame: " + e); return; }
+          if (frame && frame.t === "catalog") lastCatalog = frame;
+          toSubscribers(frame);
           return;
         }
         // any other line comes from the daemon's ctl FIFO: only the dev bridge handles it
-        devLine(m.data);
+        devLine(event.data);
       };
-      ws.onclose = function () {
+      socket.onclose = function () {
+        if (ws !== socket) return;
         ws = null;
         // link lost: drop the cached catalog -> store shows "Store service offline"
-        if (catFrame) { catFrame = null; toRenderer({ t: "offline" }); }
+        if (lastCatalog) { lastCatalog = null; toSubscribers({ t: "offline" }); }
       };
-      ws.onerror = function () { if (!wsErrLogged) logMsg("ws error " + DAEMON_URL); wsErrLogged = true; };
+      socket.onerror = function () { if (!wsErrLogged) logMsg("ws error " + DAEMON_URL); wsErrLogged = true; };
     } catch (e) { logMsg("ws ctor failed: " + e); }
   }
   // ---- daemon link for the store shim (private to the store, not part of the SDK) ----
-  function toRenderer(f) {
-    var l = subs.slice(0), i;
-    for (i = 0; i < l.length; i++) { try { l[i](f); } catch (e) { logMsg("onFrame subscriber failed: " + e); } }
+  function toSubscribers(frame) {
+    var list = frameSubscribers.slice(0), i;
+    for (i = 0; i < list.length; i++) { try { list[i](frame); } catch (e) { logMsg("onFrame subscriber failed: " + e); } }
   }
   function sendEvent(evt) {
     ensureWs();
@@ -75,47 +79,47 @@
   window.__rvpDaemon = {
     send: sendEvent,
     onFrame: function (fn) {
-      subs.push(fn);
-      return function () { var j = subs.indexOf(fn); if (j >= 0) subs.splice(j, 1); };
+      frameSubscribers.push(fn);
+      return function () { var j = frameSubscribers.indexOf(fn); if (j >= 0) frameSubscribers.splice(j, 1); };
     },
-    last: function () { return catFrame; }
+    last: function () { return lastCatalog; }
   };
 
   // ---- bootstrap: load the SDK, and the dev bridge if its package is installed ----
-  function load(src, onerror, onload) {
-    var s = document.createElement("script");
-    s.src = src;
-    s.onerror = onerror;
-    if (onload) { s.onload = onload; }
-    (document.head || document.getElementsByTagName("head")[0] || document.body).appendChild(s);
+  function loadScript(src, onerror, onload) {
+    var script = document.createElement("script");
+    script.src = src;
+    script.onerror = onerror;
+    if (onload) { script.onload = onload; }
+    (document.head || document.getElementsByTagName("head")[0] || document.body).appendChild(script);
   }
 
   // The daemon relays ctl lines only while cmu-re-dev-bridge is installed, so a line with
   // no bridge loaded means it was installed after this page started (or is still loading):
   // load bridge.js now, hold the lines, hand them over once it is in.
   var BRIDGE = "../../data_persist/cmu-re/pkg/cmu-re-dev-bridge/ui/bridge.js";
-  var pend = null;
-  function give(s) {
-    try { window.__rvpDev.line(s); } catch (e) { logMsg("dev bridge failed: " + e); }
+  var pendingDevLines = null;
+  function passToBridge(line) {
+    try { window.__rvpDev.line(line); } catch (e) { logMsg("dev bridge failed: " + e); }
   }
   function loadBridge() {
-    load(BRIDGE, function () {
-      if (pend) { logMsg("dev bridge not loadable, dropped " + pend.length + " line(s)"); }
-      pend = null;
+    loadScript(BRIDGE, function () {
+      if (pendingDevLines) { logMsg("dev bridge not loadable, dropped " + pendingDevLines.length + " line(s)"); }
+      pendingDevLines = null;
     }, function () {
-      var q = pend || [];
-      pend = null;
-      if (window.__rvpDev) { for (var i = 0; i < q.length; i++) { give(q[i]); } }
+      var held = pendingDevLines || [];
+      pendingDevLines = null;
+      if (window.__rvpDev) { for (var i = 0; i < held.length; i++) { passToBridge(held[i]); } }
     });
   }
-  function devLine(s) {
-    if (window.__rvpDev) { give(s); return; }
-    if (pend) { if (pend.length < 32) { pend.push(s); } return; } // note: cap, a stuck load can't eat RAM
-    pend = [s];
+  function devLine(line) {
+    if (window.__rvpDev) { passToBridge(line); return; }
+    if (pendingDevLines) { if (pendingDevLines.length < 32) { pendingDevLines.push(line); } return; } // note: cap, a stuck load can't eat RAM
+    pendingDevLines = [line];
     loadBridge();
   }
 
-  load("../../data_persist/cmu-re/pkg/cmu-re-store/ui/sdk.js", function () { logMsg("FAILED to load sdk.js"); });
+  loadScript("../../data_persist/cmu-re/pkg/cmu-re-store/ui/sdk.js", function () { logMsg("FAILED to load sdk.js"); });
   // a missing bridge is the normal (release) case: no log
   loadBridge();
 

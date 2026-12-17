@@ -5,6 +5,9 @@
 use crate::RvpError;
 use std::io::Read;
 
+/// Header and data block size. Header fields used here (byte offsets, POSIX ustar):
+/// name 0..100, mode 100..108, uid 108..116, gid 116..124, size 124..136, mtime 136..148,
+/// checksum 148..156, type flag 156, magic 257..263, version 263..265, prefix 345..500.
 const BLOCK: usize = 512;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +35,7 @@ fn octal(field: &mut [u8], v: u64) -> Result<(), RvpError> {
     Ok(())
 }
 
+/// Header checksum: byte sum with the checksum field itself counted as spaces.
 fn checksum(h: &[u8]) -> u64 {
     h.iter()
         .enumerate()
@@ -60,7 +64,7 @@ fn split_name(name_s: &str) -> Result<(&[u8], &[u8]), RvpError> {
     if !name.is_empty() && name.len() <= 100 {
         return Ok((&[], name));
     }
-    if name.len() <= 255 {
+    if !name.is_empty() && name.len() <= 255 {
         if let Some(i) = (1..=155.min(name.len() - 1))
             .find(|&i| name[i] == b'/' && name.len() - i - 1 <= 100 && i + 1 < name.len())
         {
@@ -153,16 +157,16 @@ pub fn ustar_read(buf: &[u8]) -> Result<Vec<UstarEntry>, RvpError> {
     }
     let mut out = Vec::new();
     let mut names = std::collections::BTreeSet::new();
-    let mut off = 0;
+    let mut offset = 0;
     loop {
         let h = buf
-            .get(off..off + BLOCK)
+            .get(offset..offset + BLOCK)
             .ok_or_else(|| err("missing end-of-archive blocks"))?;
         if h.iter().all(|&b| b == 0) {
             let end = buf
-                .get(off + BLOCK..off + 2 * BLOCK)
+                .get(offset + BLOCK..offset + 2 * BLOCK)
                 .ok_or_else(|| err("missing second end-of-archive block"))?;
-            if end.iter().any(|&b| b != 0) || buf[off + 2 * BLOCK..].iter().any(|&b| b != 0) {
+            if end.iter().any(|&b| b != 0) || buf[offset + 2 * BLOCK..].iter().any(|&b| b != 0) {
                 return Err(err("data after end-of-archive"));
             }
             return Ok(out);
@@ -186,7 +190,7 @@ pub fn ustar_read(buf: &[u8]) -> Result<Vec<UstarEntry>, RvpError> {
         };
         let size =
             usize::try_from(parse_octal(&h[124..136])?).map_err(|_| err("entry size too large"))?;
-        let start = off + BLOCK;
+        let start = offset + BLOCK;
         let data = start
             .checked_add(size)
             .and_then(|end| buf.get(start..end))
@@ -196,13 +200,14 @@ pub fn ustar_read(buf: &[u8]) -> Result<Vec<UstarEntry>, RvpError> {
             return Err(err(format!("duplicate entry name: {name}")));
         }
         out.push(UstarEntry { name, data, is_dir });
-        off = start + size.div_ceil(BLOCK) * BLOCK;
+        offset = start + size.div_ceil(BLOCK) * BLOCK;
     }
 }
 
 /// Member callback of [`ustar_stream`]: `(name, is_dir, data reader bounded to the member)`.
 pub type OnMember<'a> = dyn FnMut(&str, bool, &mut dyn Read) -> Result<(), RvpError> + 'a;
 
+/// Reads exactly `b.len()` bytes; a short archive is reported as truncated.
 fn fill(r: &mut dyn Read, b: &mut [u8]) -> Result<(), RvpError> {
     r.read_exact(b).map_err(|e| match e.kind() {
         std::io::ErrorKind::UnexpectedEof => err("truncated archive"),
@@ -234,11 +239,11 @@ pub fn ustar_stream(r: &mut dyn Read, on: &mut OnMember) -> Result<(), RvpError>
         let name = join_name(&h)?;
         let size = parse_octal(&h[124..136])?;
         let is_dir = h[156] == b'5';
-        if let Some(p) = &prev {
-            if *p == name {
+        if let Some(prev) = &prev {
+            if *prev == name {
                 return Err(err(format!("duplicate entry name: {name}")));
             }
-            if p.as_bytes() > name.as_bytes() {
+            if prev.as_bytes() > name.as_bytes() {
                 return Err(err("core is not canonical (member order)"));
             }
         }
@@ -254,9 +259,9 @@ pub fn ustar_stream(r: &mut dyn Read, on: &mut OnMember) -> Result<(), RvpError>
             return Err(err(format!("entry data runs past end of archive: {name}")));
         }
         let pad = (BLOCK as u64 - size % BLOCK as u64) % BLOCK as u64;
-        let mut p = [0u8; BLOCK];
-        fill(r, &mut p[..pad as usize])?;
-        if p.iter().any(|&b| b != 0) {
+        let mut padding = [0u8; BLOCK];
+        fill(r, &mut padding[..pad as usize])?;
+        if padding.iter().any(|&b| b != 0) {
             return Err(err(format!("core is not canonical (padding after {name})")));
         }
         prev = Some(name);

@@ -1,7 +1,9 @@
 //! SM (system manager) service declarations of a package: which `<service>` nodes its
 //! `/jci/sm/sm.conf` + `/jci/sm/sm_WCP.conf` xml-node payloads insert, plus the only edits
 //! allowed on services already there: `autorun`, `reset_board`, `affinity_mask` (0x01|0x02|0x03),
-//! a `dependency` value, and the one fixed `tranlogo` args string in `TRANLOGO_60FPS`.
+//! a `dependency` value, the fixed args strings `TRANLOGO_60FPS` (`tranlogo`) and
+//! `AUDIO_MANAGER_PROMPT_AUDIO` (`audio_manager`), and the fixed `<environ_var>` nodes of
+//! `PRELOADS`, each inserted into its one stock service.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +15,36 @@ use crate::RvpError;
 /// The only `args` edit allowed: exact string, so no package can make SM run anything else.
 pub const TRANLOGO_60FPS: &str =
     "-q -r 60 -p /var/run/tranlogo_ready_flag -t TRANLOGO_SURFACE -z 700 /jci/resources/TranLogo.ivf";
+
+/// Stock `audio_manager` args with `-l` pointing at the control logic of package
+/// `cmu-re-prompt-audio`, which loads the stock control logic and changes only how media is
+/// lowered while a navigation prompt plays. Exact string, like `TRANLOGO_60FPS`.
+pub const AUDIO_MANAGER_PROMPT_AUDIO: &str = "-m /usr/share/audio_management/audioMgr_SourceMatrix_JCI.lua -g unix:path=/tmp/dbus_service_socket --app unix:path=/tmp/dbus_service_socket --hmi unix:path=/tmp/dbus_hmi_socket -l /data_persist/cmu-re/pkg/cmu-re-prompt-audio/control_logic.lua -vvv";
+
+/// The stock Android Auto service whose process may get `AAPA_AA_HUD_PRELOAD`.
+pub const AAPA_SERVICE: &str = "//service[@name='jciAAPA']";
+
+/// `LD_PRELOAD` of the navigation bridge of package `cmu-re-aa-hud` into `jciAAPA`, which
+/// registers the stock Android Auto navigation callback and forwards turn data to that
+/// package's daemon. Exact node, inserted `into` `AAPA_SERVICE`; no other node is allowed there.
+pub const AAPA_AA_HUD_PRELOAD: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-aa-hud/lib/libaahud.so\"/>";
+
+/// The stock CarPlay service whose process may get `CARPLAY_HUD_PRELOAD`.
+pub const CARPLAY_SERVICE: &str = "//service[@name='jciCARPLAY']";
+
+/// `LD_PRELOAD` of the navigation bridge of package `cmu-re-carplay-hud` into `jciCARPLAY`, which
+/// requests route guidance from the iPhone and forwards it to that package's daemon. Exact node,
+/// inserted `into` `CARPLAY_SERVICE`; no other node is allowed there.
+pub const CARPLAY_HUD_PRELOAD: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-carplay-hud/lib/libcarplayhud.so\"/>";
+
+/// Stock services that may get one exact node inserted `into` them: (service xpath, node,
+/// effect shown to the curator).
+pub const PRELOADS: [(&str, &str, &str); 2] = [
+    (AAPA_SERVICE, AAPA_AA_HUD_PRELOAD, "the Android Auto service loads the navigation bridge of cmu-re-aa-hud"),
+    (CARPLAY_SERVICE, CARPLAY_HUD_PRELOAD, "the CarPlay service loads the navigation bridge of cmu-re-carplay-hud"),
+];
 
 pub const SM_FILES: [&str; 2] = ["/jci/sm/sm.conf", "/jci/sm/sm_WCP.conf"];
 
@@ -45,7 +77,11 @@ fn allowed_set(xpath: &str, value: &str) -> bool {
             "@autorun" | "@reset_board" => value == "yes" || value == "no",
             // which CPU core(s) of the 2 the service may run on
             "@affinity_mask" => matches!(value, "0x01" | "0x02" | "0x03"),
-            "@args" => n == "tranlogo" && value == TRANLOGO_60FPS,
+            "@args" => match n {
+                "tranlogo" => value == TRANLOGO_60FPS,
+                "audio_manager" => value == AUDIO_MANAGER_PROMPT_AUDIO,
+                _ => false,
+            },
             _ => rest
                 .strip_prefix("dependency[@value='")
                 .and_then(|d| d.strip_suffix("']/@value"))
@@ -59,50 +95,94 @@ type Decl = (BTreeMap<String, bool>, BTreeSet<(String, String, String)>);
 /// One SM payload: insert ops of one `<service>` each, or sets that pass `allowed_set` and say
 /// why in a non-empty `reason` (like a file override's `reason`).
 fn parse_file(live: &str, data: &[u8]) -> Result<Decl, RvpError> {
-    let v: serde_json::Value =
+    let payload: serde_json::Value =
         serde_json::from_slice(data).map_err(|e| err(format!("{live}: payload not JSON: {e}")))?;
-    let ops = v["ops"].as_array().ok_or_else(|| err(format!("{live}: payload has no ops")))?;
-    let (mut out, mut sets) = (BTreeMap::new(), BTreeSet::new());
+    let ops = payload["ops"].as_array().ok_or_else(|| err(format!("{live}: payload has no ops")))?;
+    let (mut services, mut sets) = (BTreeMap::new(), BTreeSet::new());
     for op in ops {
-        if let (Some(xp), Some(val)) = (op["set"]["xpath"].as_str(), op["set"]["value"].as_str()) {
-            if !allowed_set(xp, val) {
-                return Err(err(format!("{live}: set {xp} = {val:?} is not an allowed SM edit")));
-            }
-            let why = op["set"]["reason"].as_str().map(str::trim).unwrap_or_default();
-            if why.is_empty() {
-                return Err(err(format!("{live}: set {xp}: reason missing (say why this stock service changes)")));
-            }
-            sets.insert((xp.to_string(), val.to_string(), why.to_string()));
+        if let (Some(xpath), Some(value)) = (op["set"]["xpath"].as_str(), op["set"]["value"].as_str()) {
+            sets.insert(stock_set(live, op, xpath, value)?);
             continue;
         }
-        let node = op["insert"]["node"].as_str().ok_or_else(|| {
-            err(format!("{live}: only insert ops and autorun/dependency sets are allowed in an SM file"))
-        })?;
-        let doc = roxmltree::Document::parse(node)
-            .map_err(|e| err(format!("{live}: node is not one well-formed element: {e}")))?;
-        let r = doc.root_element();
-        if r.tag_name().name() != "service" {
-            return Err(err(format!("{live}: inserted node is not a <service>")));
+        if let Some(preload) = PRELOADS.iter().find(|p| op["insert"]["xpath"].as_str() == Some(p.0)) {
+            sets.insert(stock_preload(live, op, preload)?);
+            continue;
         }
-        if r.descendants().any(|n| n != r && n.has_tag_name("service")) {
-            return Err(err(format!("{live}: more than one <service> in one node")));
-        }
-        let name = r.attribute("name").ok_or_else(|| err(format!("{live}: service has no name")))?;
-        if !sm_name(name) {
-            return Err(err(format!("{live}: service name {name:?} must match [A-Za-z0-9_]+")));
-        }
-        let on_demand = match r.attribute("autorun") {
-            Some("yes") => false,
-            Some("no") => true,
-            other => {
-                return Err(err(format!("{live}: service {name}: autorun must be yes|no, got {other:?}")))
-            }
-        };
-        if out.insert(name.to_string(), on_demand).is_some() {
+        let (name, on_demand) = new_service(live, op)?;
+        if services.insert(name.clone(), on_demand).is_some() {
             return Err(err(format!("{live}: service {name} inserted twice")));
         }
     }
-    Ok((out, sets))
+    Ok((services, sets))
+}
+
+/// A `set` op on a stock service: `(xpath, value, reason)` when the edit is allowed and reasoned.
+fn stock_set(live: &str, op: &serde_json::Value, xpath: &str, value: &str) -> Result<(String, String, String), RvpError> {
+    if !allowed_set(xpath, value) {
+        return Err(err(format!("{live}: set {xpath} = {value:?} is not an allowed SM edit")));
+    }
+    let why = op["set"]["reason"].as_str().map(str::trim).unwrap_or_default();
+    if why.is_empty() {
+        return Err(err(format!("{live}: set {xpath}: reason missing (say why this stock service changes)")));
+    }
+    Ok((xpath.to_string(), value.to_string(), why.to_string()))
+}
+
+/// An insert into one of the `PRELOADS` services: only its exact node, with a reason. Recorded
+/// like a set so the curator sees it among the stock edits.
+fn stock_preload(
+    live: &str,
+    op: &serde_json::Value,
+    &(svc, allowed, _): &(&str, &str, &str),
+) -> Result<(String, String, String), RvpError> {
+    let name = &svc["//service[@name='".len()..svc.len() - 2];
+    if op["insert"]["position"].as_str() != Some("into") || op["insert"]["node"].as_str() != Some(allowed) {
+        return Err(err(format!("{live}: the only node allowed into {name} is {allowed}")));
+    }
+    let why = op["insert"]["reason"].as_str().map(str::trim).unwrap_or_default();
+    if why.is_empty() {
+        return Err(err(format!("{live}: insert into {name}: reason missing (say why this stock service changes)")));
+    }
+    Ok((format!("{svc}/environ_var"), allowed.to_string(), why.to_string()))
+}
+
+/// An insert op adding the package's own `<service>`: `(name, on_demand)`.
+fn new_service(live: &str, op: &serde_json::Value) -> Result<(String, bool), RvpError> {
+    let node = op["insert"]["node"].as_str().ok_or_else(|| {
+        err(format!("{live}: only insert ops and autorun/dependency sets are allowed in an SM file"))
+    })?;
+    // a new service goes only into the service list or next to a service in it, never inside one
+    let (xp, pos) = (op["insert"]["xpath"].as_str().unwrap_or(""), op["insert"]["position"].as_str().unwrap_or(""));
+    let next_to = xp
+        .strip_prefix("//services/service[@name='")
+        .and_then(|r| r.strip_suffix("']"))
+        .is_some_and(sm_name);
+    if !((xp == "//services" && pos == "into") || (next_to && matches!(pos, "before" | "after"))) {
+        return Err(err(format!(
+            "{live}: a <service> goes into //services or before/after //services/service[@name='..'], not {pos} {xp}"
+        )));
+    }
+    let doc = roxmltree::Document::parse(node)
+        .map_err(|e| err(format!("{live}: node is not one well-formed element: {e}")))?;
+    let service = doc.root_element();
+    if service.tag_name().name() != "service" {
+        return Err(err(format!("{live}: inserted node is not a <service>")));
+    }
+    if service.descendants().any(|n| n != service && n.has_tag_name("service")) {
+        return Err(err(format!("{live}: more than one <service> in one node")));
+    }
+    let name = service.attribute("name").ok_or_else(|| err(format!("{live}: service has no name")))?;
+    if !sm_name(name) {
+        return Err(err(format!("{live}: service name {name:?} must match [A-Za-z0-9_]+")));
+    }
+    let on_demand = match service.attribute("autorun") {
+        Some("yes") => false,
+        Some("no") => true,
+        other => {
+            return Err(err(format!("{live}: service {name}: autorun must be yes|no, got {other:?}")))
+        }
+    };
+    Ok((name.to_string(), on_demand))
 }
 
 /// Both SM payloads of `m`, parsed; they must agree. `None` when it touches neither SM file.
@@ -153,8 +233,15 @@ pub fn stock_edits(m: &Manifest, entries: &[UstarEntry]) -> Result<Vec<String>, 
             let what = match rest {
                 "@autorun" => format!("autorun=\"{v}\" (SM will not start this stock service at boot)"),
                 "@reset_board" => format!("reset_board=\"{v}\" (its failure will no longer reset the head unit)"),
+                "@args" if n == "audio_manager" => {
+                    format!("args=\"{v}\" (audio manager loads the control logic of cmu-re-prompt-audio)")
+                }
                 "@args" => format!("args=\"{v}\" (boot logo animation plays at 60 fps)"),
                 "@affinity_mask" => format!("affinity_mask=\"{v}\" (changes which CPU core runs this stock service)"),
+                "environ_var" => {
+                    let effect = PRELOADS.iter().find(|p| p.1 == v).map_or("", |p| p.2);
+                    format!("{v} ({effect})")
+                }
                 _ => {
                     let d = &rest["dependency[@value='".len()..rest.len() - "']/@value".len()];
                     format!("dependency {d} -> {v} (changes when this stock service starts)")

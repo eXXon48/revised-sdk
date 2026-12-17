@@ -1,3 +1,6 @@
+//! The crate's one error type. Each variant names the stage that failed, so a message read on
+//! the unit (or in a pack log) says where to look without a backtrace.
+
 use std::fmt;
 
 /// The single error type of the crate. Each variant carries the context callers report.

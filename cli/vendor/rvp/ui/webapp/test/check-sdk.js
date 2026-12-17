@@ -25,7 +25,9 @@ function load(lateFw) {   // lateFw: window.framework appears only after the fir
   global.setTimeout = function (f) { frames.push(f); return 1; };
   sysApp = { _currentContext: { ctxtId: "Applications" }, _buildApplicationsDataList: mkList("a"), _buildEntertainmentDataList: mkList("e") };
   fw = { sendEventToMmui: function () { calls.push([].slice.call(arguments)); }, getAppInstance: function (id) { return id === "system" ? sysApp : null; },
-    _contextChange: function (o) { calls.push(["ctx", o.ctxtId]); } };
+    _contextChange: function (o) { calls.push(["ctx", o.ctxtId]); },
+    _focusStackChange: function (l) { this._focusStack = l; },
+    _appInstances: {}, _initApp: function (id) { this._appInstances[id] = emnaviFake(); } };
   sb = { divElt: new Node("div"), homeBtn: { divElt: new Node("div") }, log: [],
     showHomeBtn: function (v) { this.log.push(["home", v]); this.homeBtn.divElt.style.display = v ? "block" : "none"; },
     setAppName: function (t) { this.log.push(["name", t]); },
@@ -295,6 +297,9 @@ assert.strictEqual(sv.state(), "running"); assert.deepStrictEqual(sts, [{ state:
 // an error frame has no state: listener gets only the error, last known state stays
 fr[0]({ t: "service", name: "cam", error: "boom" });
 assert.deepStrictEqual(sts[1], { error: "boom" }); assert.strictEqual(sv.state(), "running");
+// on() returns an unsubscribe: no more calls after it
+var n2 = 0, off2 = sv.on("state", function () { n2++; }); fr[0]({ t: "service", name: "cam", state: "stopped" });
+off2(); fr[0]({ t: "service", name: "cam", state: "running" }); assert.strictEqual(n2, 1); sts.length = 2;
 // catalog frame re-sends only live claims
 sv2.start(); sv2.stop(); sent.length = 0; fr[0]({ t: "catalog" });
 assert.deepStrictEqual(sent, [{ control: "service", action: "start", value: { pkg: "p1", name: "cam" } }]);
@@ -371,5 +376,92 @@ assert.deepStrictEqual(calls, [["system", "SelectNavigation"]], "no takeover: st
 load(); reg([NAVT]); calls.length = 0;
 fw.sendEventToMmui("system", "SelectEntertainment"); fw.sendEventToMmui("common", "SelectNavigation");
 assert.deepStrictEqual(calls, [["system", "SelectEntertainment"], ["common", "SelectNavigation"]], "others reach MMUI");
+// nav_key_compass: the NAV key opens the stock emnavi app in Compass. With a navigation takeover
+// that context is an empty template whose ready callback opens the takeover; emnavi's own changes
+// keep it, another app's screen closes it. stockCompass(true) and no takeover give the stock compass.
+function emnaviFake() {
+  var a = { ready: 0, sbn: [], _currentContextTemplate: {},
+    _populateCompass: function () { return this._currentContextTemplate.compassCtrl.x; } };
+  a._contextTable = { Compass: { sbNameId: "Compass", template: "CompassTmplt", readyFunction: function () { a.ready++; } } };
+  a._messageTable = { TimedSbn_SDCardStatus: function (m) { a.sbn.push(m.params.payload.status); } };
+  return a;
+}
+function sdMsg(st) { return { msgId: "TimedSbn_SDCardStatus", params: { payload: { status: st } } }; }
+load(); reg([P1, NAVT]); calls.length = 0; fw._focusStack = [{ id: "system" }];
+fw._initApp("emnavi"); var emn = fw._appInstances.emnavi, cps = emn._contextTable.Compass;
+assert.strictEqual(cps.template, "NoCtrlTmplt", "compass captured");
+fw._contextChange({ ctxtId: "Compass", uiaId: "emnavi" });
+assert.deepStrictEqual(calls, [["ctx", "Compass"]], "emnavi context still runs");
+assert(!scripts().some(function (x) { return x.src === "/nv/ui/n.js"; }), "opens on ready, not on change");
+cps.readyFunction();
+var navS = scripts()[scripts().length - 1]; assert.strictEqual(navS.src, "/nv/ui/n.js", "takeover opens on the captured compass");
+window.RevisedHMI.register("nv/navi", { open: function () {} }); navS.onload();
+assert(find(body, "rvp-overlay"), "overlay open");
+assert.strictEqual(emn.ready, 0, "stock compass ready not run");
+assert.strictEqual(emn._populateCompass(), undefined, "GPS refresh skipped without the compass control");
+fw._focusStackChange([{ id: "emnavi" }, { id: "system" }]);
+fw._contextChange({ ctxtId: "Compass", uiaId: "emnavi" }); emn._contextTable.Compass.readyFunction();
+assert(find(body, "rvp-overlay"), "emnavi changes keep it");
+assert.strictEqual(scripts().filter(function (x) { return x.src === "/nv/ui/n.js"; }).length, 1, "not reopened");
+fw._focusStackChange([{ id: "fmradio" }, { id: "emnavi" }]);
+assert.strictEqual(find(body, "rvp-overlay"), null, "another app closes it");
+// NAV key with another entry's overlay open (the Store): the takeover replaces it
+openApp(P1, { open: function () {} });
+var p1Ov = find(body, "rvp-overlay"); assert(p1Ov, "other overlay open");
+emn._contextTable.Compass.readyFunction();
+assert(find(body, "rvp-overlay") && find(body, "rvp-overlay") !== p1Ov, "takeover replaced the other overlay");
+fw._focusStackChange([{ id: "fmradio" }, { id: "emnavi" }]);
+window.RevisedHMI.stockCompass(true);
+assert.strictEqual(emn._contextTable.Compass.template, "CompassTmplt", "stockCompass lets the compass through");
+emn._contextTable.Compass.readyFunction(); assert.strictEqual(emn.ready, 1);
+window.RevisedHMI.stockCompass(false);
+assert.strictEqual(emn._contextTable.Compass.template, "NoCtrlTmplt");
+load(); reg([P1]); fw._initApp("emnavi");
+assert.strictEqual(fw._appInstances.emnavi._contextTable.Compass.template, "CompassTmplt", "no takeover: stock compass");
+// an emnavi created before the SDK is patched at framework ready
+load(true); fw._appInstances.emnavi = emnaviFake(); window.framework = fw; intervals.forEach(function (f) { f(); }); reg([NAVT]);
+assert.strictEqual(fw._appInstances.emnavi._contextTable.Compass.template, "NoCtrlTmplt", "existing instance patched");
+// sd_invalid_notice: dropped with a navigation takeover, shown without one; other statuses pass
+load(); reg([NAVT]); fw._initApp("emnavi"); emn = fw._appInstances.emnavi;
+emn._messageTable.TimedSbn_SDCardStatus(sdMsg("Invalid")); emn._messageTable.TimedSbn_SDCardStatus(sdMsg("Inserted"));
+assert.deepStrictEqual(emn.sbn, ["Inserted"], "invalid card notice dropped");
+load(); reg([P1]); fw._initApp("emnavi"); emn = fw._appInstances.emnavi;
+emn._messageTable.TimedSbn_SDCardStatus(sdMsg("Invalid"));
+assert.deepStrictEqual(emn.sbn, ["Invalid"], "no takeover: notice shown");
+
+// focus_returned_after_steal: a stock back button tapped in the overlay stole the knob focus;
+// closing the overlay hands it back to the screen. Without a steal the screen is left alone.
+function focusFakes() {
+  var ev = [], lb = { btnInstance: { hasFocus: false }, handleControllerEvent: function (e) { ev.push("lb:" + e); if (e === "lostFocus") this.btnInstance.hasFocus = false; } };
+  fw.common.leftBtn = lb;
+  fw.common._cachedTemplate = { handleControllerEvent: function (e) { ev.push("t:" + e); } };
+  fw.common.stealFocus = function () { ev.push("steal"); fw.common._cachedTemplate.handleControllerEvent("lostFocus"); lb.btnInstance.hasFocus = true; };
+  return ev;
+}
+load(); reg([P1]); var fev = focusFakes(), stockSteal = fw.common.stealFocus;
+openApp(P1, { open: function () {} });
+fw.common.stealFocus();
+fw._contextChange({ ctxtId: "Home", uiaId: "system" });
+assert.deepStrictEqual(fev, ["steal", "t:lostFocus", "lb:lostFocus", "t:acceptFocusInit"]);
+assert.strictEqual(fw.common.stealFocus, stockSteal, "stealFocus restored");
+load(); reg([P1]); fev = focusFakes();
+openApp(P1, { open: function () {} });
+fw._contextChange({ ctxtId: "Home", uiaId: "system" });
+assert.deepStrictEqual(fev, [], "no steal: no focus events");
+
+// background_context_keeps_overlay: an app off the focus stack changes context (contacts after a
+// phone import) without a screen change; the focused app's context or a new top does change it
+load(); reg([P1]); var bg = 0; fw._focusStack = [{ id: "system" }];
+openApp(P1, { open: function () {}, close: function () { bg++; } });
+fw._contextChange({ ctxtId: "Contacts", uiaId: "contacts" });
+fw._focusStackChange([{ id: "system" }, { id: "fmradio" }]);
+assert(find(body, "rvp-overlay")); assert.strictEqual(bg, 0);
+fw._contextChange({ ctxtId: "DisplayTab", uiaId: "syssettings" });
+assert(find(body, "rvp-overlay"));
+fw._focusStackChange([{ id: "syssettings" }, { id: "system" }]);
+assert.strictEqual(find(body, "rvp-overlay"), null); assert.strictEqual(bg, 1);
+openApp(P1, { open: function () {}, close: function () { bg++; } });
+fw._contextChange({ ctxtId: "SoundTab", uiaId: "syssettings" });
+assert.strictEqual(find(body, "rvp-overlay"), null); assert.strictEqual(bg, 2);
 
 console.log("check-sdk ok");

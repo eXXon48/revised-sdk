@@ -80,6 +80,7 @@ function mk(cat) {
     onKey: function (f) { t.keyFn = f; }, scrollTo: function (y) { t.scrolls.push(y); }, close: function () { t.closed++; } };
   t.ctl = App.render(t.host, function (e) { t.sent.push(e); }, { ctx: t.ctx });
   t.key = function (k) { return t.keyFn({ key: k, phase: "down" }); };
+  section(t, "Apps"); t.titles = [];   // the store opens on Home (opens_on_home); most checks work on the list
   if (cat) t.ctl.onDaemon(cat);
   return t;
 }
@@ -101,6 +102,13 @@ function btn(t, label, root) { return (root || t.host).querySelectorAll(".rvp-bt
 function modalText(t) { var m = t.frame.querySelectorAll(".rvp-modal")[0]; return m && hasCls(m, "rvp-on") ? text(m) : ""; }
 function focusCls(t, cls) { for (var i = 0; i < 30; i++) { if (foc(t) && hasCls(foc(t), cls)) return foc(t); t.key(77); } assert.fail("no focusable " + cls); }
 
+// ---- opens_on_home -------------------------------------------------------------
+var oh = [], ohHost = new Node("div").appendChild(new Node("div")).appendChild(new Node("div"));
+var ohCtl = App.render(ohHost, function () {}, { ctx: { root: ohHost, assets: "x/", headerSlot: new Node("span"),
+  setTitle: function (s) { oh.push(s); }, onKey: function () {}, scrollTo: function () {}, close: function () {} } });
+ohCtl.onDaemon(C([I("h1")]));
+assert.strictEqual(oh[oh.length - 1], "Revised Store - Home", "a fresh store opens on Home");
+
 // ---- title_per_section ---------------------------------------------------------
 var t = mk(C([I("m1", { category: "System mods" })]));
 section(t, "SysMods");
@@ -112,7 +120,7 @@ assert(text(t.host).indexOf("About") >= 0, "page shown");
 // ---- header_slot_online_dev --------------------------------------------------------
 t = mk(C([], { online: true, devmode: true }));
 var on = t.slot.querySelectorAll(".rvp-online");
-assert(on.length === 1 && hasCls(on[0], "on"), "online icon lit");
+assert(on.length === 1 && hasCls(on[0], "on") && on[0]._html.indexOf("<svg") === 0 && on[0].title === "Online", "online icon lit");
 assert(text(t.slot).indexOf("DEV") >= 0, "DEV badge");
 t.ctl.onDaemon(C([], { online: false }));
 on = t.slot.querySelectorAll(".rvp-online");
@@ -501,7 +509,7 @@ t.ctl.onDaemon(C([I("a1", { title: "A", state: "installed", installed: "1.0.0" }
 t.key(78); assert.strictEqual(focText(t), "Later"); t.key(13);
 assert.strictEqual(modalText(t), "", "Later closes the modal");
 var mark = t.slot.querySelectorAll(".rvp-pend");
-assert(mark.length === 1 && text(mark[0]) === "Restart pending", "header marker");
+assert(mark.length === 1 && hasCls(mark[0], "rvp-mrst") && mark[0]._html.indexOf("<svg") === 0, "header marker: restart icon");
 mark[0].onclick();
 assert(modalText(t).indexOf("Restart required") >= 0, "marker reopens the modal");
 assert.strictEqual(t.key(8), true); assert.strictEqual(modalText(t), "", "key 8 = Later");
@@ -837,6 +845,10 @@ t = mk(C([I("d-app", { devOnly: true }), I("d-mod", { devOnly: true, category: "
   DEV({ featured: ["d-app", "a1"] })));
 ["Home", "Apps", "SysMods", "Skins"].forEach(function (s) { section(t, s); assert(text(t.host).indexOf("T d-") < 0, s + ": " + text(t.host)); });
 section(t, "Home"); assert(card(t, "T a1"), "other featured still shown");
+// no_category_is_a_system_mod (installed, gone from the catalog)
+t = mk(C([I("gone", { category: "" }), I("a1")]));
+section(t, "Apps"); assert(!card(t, "T gone") && card(t, "T a1"), "Apps: " + text(t.host));
+section(t, "SysMods"); assert(card(t, "T gone"), "SysMods: " + text(t.host));
 // dev_only_listed_in_developer
 t = dev(C([I("t-dev", { devOnly: true }), I(SSH_PKG9, { devOnly: true }), I("a1")], DEV()));
 assert(text(t.host).indexOf("Developer packages") >= 0 && card(t, "T t-dev"), text(t.host));
@@ -923,6 +935,7 @@ listeners = {};
 var f3 = new Node("div"), p3 = f3.appendChild(new Node("div")), h3 = p3.appendChild(new Node("div")), s3 = [];
 var ctl3 = App.render(h3, function (e) { s3.push(e); });
 assert(listeners.keydown && listeners.keyup, "default path binds the window key listeners");
+section({ frame: f3 }, "Apps");
 ctl3.onDaemon(C([I("a1"), I("a2")]));
 h3.querySelectorAll(".rvp-card")[1]._rect = { top: 600, bottom: 680 };
 listeners.keydown({ keyCode: 77 });
@@ -963,6 +976,9 @@ var inst = regs["cmu-re-store/store"].open(sh.ctx);
 assert.notStrictEqual(fakeBack.style.display, "none", "shim leaves the SDK back button (header back = key 8)");
 assert(!listeners.keydown, "shim adds no window key listener");
 assert(!(inst && (inst.dragStart || inst.dragTo || inst.dragStop)), "no drag hooks: the SDK owns scrolling");
+// the mk() render left its own drawer in the frame: the shim's is the last one
+var shb = sh.frame.querySelectorAll(".rvp-burger"); shb[shb.length - 1].onclick();
+var shd = sh.frame.querySelectorAll(".rvp-ditem").filter(function (n) { return text(n) === "Apps"; }); shd[shd.length - 1].onclick();
 assert(text(sh.host).indexOf("T a1") >= 0, "last() catalog replayed into onDaemon");
 assert(dsent.some(function (e) { return e.control === "store" && e.action === "catalog"; }), "shim asks the daemon for a fresh catalog");
 assert.strictEqual(dframes.length, 1, "subscribed to daemon frames");
@@ -1013,4 +1029,88 @@ assert.strictEqual(modalText(t), "", "link lost closes the banner");
 t = mk(C([I("a1", { title: "A" })]));
 t.ctl.onDaemon({ t: "progress", name: "a1", stage: "download", pct: 5 });
 assert.strictEqual(modalText(t), "", "other packages: no banner");
+// ---- queue_modal ---------------------------------------------------------------------
+var Q = [{ id: "q1", name: "a1", title: "Alpha", version: "1.2.0" }, { id: "q2", name: "a2", title: "Beta", version: "0.4.1" }];
+function qb(t, label) { return btn(t, label, t.frame); }
+t = mk(C([I("a1"), I("a2")], { queue: Q }));
+assert(modalText(t).indexOf("From the website: 2 packages") >= 0, "queue opens a modal");
+assert(modalText(t).indexOf("Alpha 1.2.0") >= 0 && modalText(t).indexOf("Beta 0.4.1") >= 0, "queue rows");
+assert(text(t.host).indexOf("From the website") < 0, "no block in the list");
+assert.strictEqual(focText(t), "Install all", "focus starts on Install all");
+qb(t, "Install all").onclick();
+assert.strictEqual(lastStore(t).action, "queue-accept");
+assert.deepStrictEqual(lastStore(t).value, { ids: ["q1", "q2"] });
+assert(hasCls(qb(t, "Install all"), "dis") && hasCls(qb(t, "Decline"), "dis"), "both disabled while the op runs");
+t.ctl.onDaemon({ t: "error", error: "busy" });
+assert(hasCls(qb(t, "Install all"), "dis"), "unrelated error: still disabled");
+t.ctl.onDaemon({ t: "error", op: "queue-accept", error: "offline" });
+assert(!hasCls(qb(t, "Install all"), "dis") && modalText(t).indexOf("offline") >= 0, "queue op refused: enabled, error shown");
+qb(t, "Install all").onclick();
+t.ctl.onDaemon({ t: "progress", name: "a1", stage: "download", pct: 30 });
+assert(hasCls(qb(t, "Decline"), "dis") && modalText(t).indexOf("30%") >= 0, "progress in the modal, still disabled");
+t.ctl.onDaemon({ t: "result", name: "a1", op: "install", ok: true, restart: true });
+assert(modalText(t).indexOf("From the website") >= 0, "a restart waits for the queue run");
+t.ctl.onDaemon(C([I("a1"), I("a2")], { queue: [], restartPending: ["Alpha"] }));
+assert(modalText(t).indexOf("Restart required") >= 0, "queue done: the restart modal follows");
+assert(!t.slot.querySelectorAll(".rvp-mq").length, "no marker once the queue is empty");
+// Decline
+t = mk(C([I("a1")], { queue: Q }));
+qb(t, "Decline").onclick();
+assert.strictEqual(lastStore(t).action, "queue-decline");
+assert.deepStrictEqual(lastStore(t).value, { ids: ["q1", "q2"] });
+t.ctl.onDaemon(C([I("a1")], { queue: [] }));
+assert.strictEqual(modalText(t), "", "declined: modal closed");
+// Later: closed, marker in the top bar, no popup again for the same ids, the marker reopens it
+t = mk(C([I("a1")], { queue: Q }));
+qb(t, "Later").onclick();
+assert.strictEqual(modalText(t), "", "Later closes");
+assert(t.slot.querySelectorAll(".rvp-mq")[0]._html.indexOf('<span class="rvp-mn">2</span>') > 0, "marker in the top bar: icon + count");
+t.ctl.onDaemon(C([I("a1")], { queue: Q }));
+assert.strictEqual(modalText(t), "", "same ids: no popup on the next catalog");
+t.slot.querySelectorAll(".rvp-mq")[0].onclick();
+assert(modalText(t).indexOf("From the website: 2 packages") >= 0, "marker reopens it");
+t.key(8);
+assert.strictEqual(modalText(t), "", "Back = Later");
+t.ctl.onDaemon(C([I("a1")], { queue: Q.concat([{ id: "q3", name: "a3", title: "Gamma", version: "2.0.0" }]) }));
+assert(modalText(t).indexOf("From the website: 3 packages") >= 0, "a new id pops up again");
+// singular, error rows, offline
+t = mk(C([I("a1")], { queue: [Q[0]] }));
+assert(modalText(t).indexOf("From the website: 1 package") >= 0 && modalText(t).indexOf("packages") < 0, "singular");
+t = mk(C([I("a1")], { queue: [Q[0], { id: "q3", name: "a3", title: "Gamma", version: "2.0.0", error: "not found" }] }));
+assert(modalText(t).indexOf("Gamma: not found") >= 0 && modalText(t).indexOf("Gamma 2.0.0") < 0, "error row");
+t = mk(C([I("a1")], { queue: Q, online: false }));
+assert(hasCls(qb(t, "Install all"), "dis") && hasCls(qb(t, "Decline"), "dis") && !hasCls(qb(t, "Later"), "dis"), "offline: only Later");
+assert(modalText(t).indexOf("Connect to install") >= 0, "offline note");
+t = mk(C([I("a1")]));
+assert(modalText(t) === "" && !t.slot.querySelectorAll(".rvp-mq").length, "no queue field: nothing");
+// a pending restart on open comes first; the queue pops after it
+t = mk(C([I("a1")], { queue: Q, restartPending: ["Alpha"] }));
+assert(modalText(t).indexOf("Restart required") >= 0, "restart first");
+qb(t, "Later").onclick();
+t.ctl.onDaemon(C([I("a1")], { queue: Q, restartPending: ["Alpha"] }));
+assert(modalText(t).indexOf("From the website") >= 0, "then the queue");
+// ---- beta apps ---------------------------------------------------------------------------------
+function br(x) { return twr(x, "Beta apps"); }
+t = acct();
+assert(br(t) && !twOn(br(t)) && hasCls(br(t), "rvp-act") && text(t.host).indexOf("Shows experimental apps") >= 0, "beta off by default");
+br(t).onclick();
+assert.deepStrictEqual([lastStore(t).action, lastStore(t).value], ["beta", { on: true }]);
+t = acct({ beta: true });
+assert(twOn(br(t)), "unit switch on"); br(t).onclick();
+assert.deepStrictEqual(lastStore(t).value, { on: false });
+t = acct({ betaAccount: true });
+assert(twOn(br(t)) && hasCls(br(t), "dis") && !br(t).onclick && text(t.host).indexOf("On for your account") >= 0, "account switch locks the row on");
+t = acct({ account: { linked: false } });
+assert(text(t.host).indexOf("Link this car to get beta apps") >= 0, "unlinked hint");
+t = mk(C([I("b1", { beta: true }), I("b2")])); section(t, "Apps");
+assert.strictEqual(t.host.querySelectorAll(".rvp-badge").filter(function (b) { return text(b) === "BETA"; }).length, 1, "BETA on the beta card only");
+openPage(t, "T b1");
+assert(t.host.querySelectorAll(".rvp-badge").some(function (b) { return text(b) === "BETA"; }), "BETA on the page");
+// ---- startup repair: the first catalog frame's note is the top line, later frames keep it off ----
+t = mk(C([I("b1")], { repaired: "An interrupted install was undone: b1 removed. Install it again if needed." }));
+assert.strictEqual(text(t.host.querySelectorAll(".rvp-msg")[0]), "An interrupted install was undone: b1 removed. Install it again if needed.");
+t.ctl.onDaemon({ t: "error", error: "busy" });
+t.ctl.onDaemon(C([I("b1")], { repaired: "x" }));
+assert.strictEqual(text(t.host.querySelectorAll(".rvp-msg")[0]), "busy", "only the first frame sets it");
+
 console.log("ALL OK");

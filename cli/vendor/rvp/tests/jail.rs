@@ -195,14 +195,8 @@ fn test_stock_modify_must_be_stock_regular_file() {
         &s,
     )
     .unwrap();
-    check_stock(
-        &ok(json!([modify(
-            "/jci/gui/framework/js/Language Codes.txt",
-            Some("r")
-        )])),
-        &s,
-    )
-    .unwrap();
+    // a stock path with a space exists, but no package may target it (the vanilla index is space-separated)
+    rejects(json!([modify("/jci/gui/framework/js/Language Codes.txt", Some("r"))]), "whitespace");
     assert!(stock_err(json!([modify("/jci/nope.sh", Some("r"))])).contains("stock"));
     assert!(stock_err(json!([modify("/jci/alias", Some("r"))])).contains("regular"));
     assert!(stock_err(json!([modify("/jci/gui/apps", Some("r"))])).contains("regular"));

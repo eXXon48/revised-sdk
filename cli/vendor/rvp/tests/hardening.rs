@@ -167,3 +167,36 @@ fn test_reject_new_file_not_whole_file() {
     let e = err_of(&core_from(m));
     assert!(e.contains("whole-file"), "{e}");
 }
+
+#[test]
+fn sm_files_take_only_xml_node_edits() {
+    // whole-file or 3way on an SM file would skip the SM service rules entirely
+    for (live, apply) in [("/jci/sm/sm.conf", "whole-file"), ("/jci/sm/sm_WCP.conf", "3way")] {
+        let mut m = manifest_value();
+        m["files"][0]["live"] = live.into();
+        m["files"][0]["apply"] = apply.into();
+        let e = err_of(&core_from(m));
+        assert!(e.contains("SM files only take modify + xml-node edits"), "{live} {apply}: {e}");
+    }
+}
+
+#[test]
+fn manifest_rules_the_daemon_enforces_are_checked_at_pack_time() {
+    let cases: [(&str, Value, &str); 6] = [
+        ("mode", "0x755".into(), "bad mode/owner"),
+        ("mode", "17777".into(), "bad mode/owner"),
+        ("owner", "root:root".into(), "bad mode/owner"),
+        ("owner", "1000".into(), "bad mode/owner"),
+        ("live", "/jci/scripts/start normal.sh".into(), "whitespace"),
+        ("live", "/jci/scripts/a\tb".into(), "whitespace"),
+    ];
+    for (k, v, want) in cases {
+        let mut m = manifest_value();
+        m["files"][0][k] = v.clone();
+        let e = err_of(&core_from(m));
+        assert!(e.contains(want), "{k}={v}: {e}");
+    }
+    let mut m = manifest_value();
+    m["version"] = "1.0 beta".into();
+    assert!(err_of(&core_from(m)).contains("version"));
+}

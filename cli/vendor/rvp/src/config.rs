@@ -105,11 +105,12 @@ impl Field {
         }
     }
 
+    /// Schema rules for one field: key syntax, label, a sane range, and a valid default.
     fn check(&self) -> Result<(), RvpError> {
         let k = &self.key;
-        let mut c = k.chars();
-        if !(c.next().is_some_and(|c| c.is_ascii_lowercase())
-            && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+        let mut chars = k.chars();
+        if !(chars.next().is_some_and(|c| c.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
         {
             return Err(err(format!("bad key {k:?} (want [a-z][a-z0-9_]*)")));
         }

@@ -93,3 +93,15 @@ fn test_read_rejects_truncated_and_bad_checksum() {
     // not a multiple of 512 / garbage
     assert!(ustar_read(&[0u8; 100]).is_err());
 }
+
+#[test]
+fn test_empty_name_is_an_error_not_a_panic() {
+    assert!(ustar_write(&[file("", b"x")]).is_err());
+    // a header with a valid checksum but an empty name field must be refused on read too
+    let mut w = ustar_write(&[file("payload/x", b"x")]).unwrap();
+    w[..100].fill(0);
+    w[148..156].fill(b' ');
+    let sum: u32 = w[..512].iter().map(|&b| b as u32).sum();
+    w[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    assert!(ustar_stream(&mut &w[..], &mut |_, _, _| Ok(())).is_err());
+}

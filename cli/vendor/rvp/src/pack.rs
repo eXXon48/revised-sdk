@@ -56,6 +56,10 @@ fn under(p: &str, root: &str) -> bool {
 
 /// Live path: relative (inside the jail) or absolute (override); clean either way.
 fn check_live_path(p: &str) -> Result<(), RvpError> {
+    // the daemon's vanilla index is space-separated: a live path never holds whitespace
+    if p.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(err(format!("unsafe live path (whitespace or control character): {p:?}")));
+    }
     if clean_components(p.strip_prefix('/').unwrap_or(p)) {
         Ok(())
     } else {
@@ -108,7 +112,7 @@ fn check_jail(f: &FileEntry, jailed_new: &[&str]) -> Result<(), RvpError> {
 }
 
 /// Package name: one filesystem-safe component (it becomes `pkg/<name>/` on the unit).
-pub(crate) fn check_name(what: &str, n: &str) -> Result<(), RvpError> {
+pub fn check_name(what: &str, n: &str) -> Result<(), RvpError> {
     let ok = (1..=64).contains(&n.len())
         && n.as_bytes()[0].is_ascii_lowercase() | n.as_bytes()[0].is_ascii_digit()
         && n.bytes()
@@ -131,12 +135,20 @@ fn check_scripts(m: &Manifest, s: &crate::manifest::Scripts) -> Result<(), RvpEr
     for p in all.into_iter().flatten() {
         let f = m.files.iter().find(|f| f.live == p && f.r#type == FileType::New && !p.starts_with('/'));
         let f = f.ok_or_else(|| err(format!("scripts: {p} is not a jail file of type new in files")))?;
-        let exec = u32::from_str_radix(&f.mode, 8).is_ok_and(|m| m & 0o100 != 0);
+        let exec = parse_meta(&f.mode, &f.owner).is_some_and(|(m, _)| m & 0o100 != 0);
         if !exec {
             return Err(err(format!("scripts: {p} mode {} is not executable", f.mode)));
         }
     }
     Ok(())
+}
+
+/// A file entry's `mode` (octal, at most 0o7777) and `owner` (`uid:gid`, numeric) as
+/// `(mode, (uid, gid))`; `None` when either is malformed.
+pub fn parse_meta(mode: &str, owner: &str) -> Option<(u32, (u32, u32))> {
+    let m = u32::from_str_radix(mode, 8).ok().filter(|m| *m <= 0o7777)?;
+    let (u, g) = owner.split_once(':')?;
+    Some((m, (u.parse().ok()?, g.parse().ok()?)))
 }
 
 /// Manifest-level checks shared by pack and unpack; returns the referenced payload set.
@@ -148,6 +160,9 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
         )));
     }
     check_name("package name", &m.name)?;
+    if !crate::deps::valid_version(&m.version) {
+        return Err(err(format!("version {:?} must match [A-Za-z0-9.+~:-]+", m.version)));
+    }
     crate::deps::parse_rels(&m.depends)?;
     for clause in crate::deps::parse_rels(&m.conflicts)? {
         if clause.len() != 1 {
@@ -176,16 +191,8 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
     let mut payloads = BTreeSet::new();
     let mut lives = BTreeSet::new();
     for f in &m.files {
-        check_live_path(&f.live)?;
-        check_jail(f, &jailed_new)?;
-        if f.r#type != FileType::Modify && f.apply != Apply::WholeFile {
-            return Err(err(format!(
-                "type new/link requires apply whole-file: {}",
-                f.live
-            )));
-        }
+        check_file_entry(f, &jailed_new)?;
         if let Some(p) = &f.payload {
-            check_payload_path(p)?;
             if !payloads.insert(p.as_str()) {
                 return Err(err(format!("payload listed twice: {p}")));
             }
@@ -201,6 +208,31 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
         check_scripts(m, s)?;
     }
     Ok(payloads)
+}
+
+/// Checks of one `files[]` entry on its own (duplicates are checked by the caller).
+fn check_file_entry(f: &FileEntry, jailed_new: &[&str]) -> Result<(), RvpError> {
+    check_live_path(&f.live)?;
+    if parse_meta(&f.mode, &f.owner).is_none() {
+        return Err(err(format!("{}: bad mode/owner {:?} {:?}", f.live, f.mode, f.owner)));
+    }
+    check_jail(f, jailed_new)?;
+    if f.r#type != FileType::Modify && f.apply != Apply::WholeFile {
+        return Err(err(format!(
+            "type new/link requires apply whole-file: {}",
+            f.live
+        )));
+    }
+    // the SM service rules (smsvc) only read xml-node edits: any other way into an SM file would skip them
+    if crate::smsvc::SM_FILES.contains(&f.live.as_str())
+        && !(f.r#type == FileType::Modify && f.apply == Apply::XmlNode)
+    {
+        return Err(err(format!("{}: SM files only take modify + xml-node edits", f.live)));
+    }
+    if let Some(p) = &f.payload {
+        check_payload_path(p)?;
+    }
+    Ok(())
 }
 
 /// Every regular file under `dir`, as `prefix/<rel>` paths. Symlinks and non-UTF-8 names fail.
@@ -259,7 +291,12 @@ pub fn pack_dir(src_dir: &Path) -> Result<Vec<u8>, RvpError> {
             is_dir: false,
         });
     }
-    // every template renders with the defaults: no unknown or unclosed placeholder ships
+    check_templates_render(&m, &entries)?;
+    gzip(&ustar_write(&entries)?)
+}
+
+/// Every config template renders with the defaults, so no unknown or unclosed placeholder ships.
+fn check_templates_render(m: &Manifest, entries: &[UstarEntry]) -> Result<(), RvpError> {
     if let Some(c) = &m.config {
         for o in &c.outputs {
             let p = m.files.iter().find(|f| f.live == o.template).and_then(|f| f.payload.as_deref());
@@ -268,7 +305,7 @@ pub fn pack_dir(src_dir: &Path) -> Result<Vec<u8>, RvpError> {
             c.render(text, &c.defaults()).map_err(|e| err(format!("{}: {e}", o.template)))?;
         }
     }
-    gzip(&ustar_write(&entries)?)
+    Ok(())
 }
 
 /// Deterministic gzip of a ustar (Package Format §3): mtime 0, no name/comment/extra,

@@ -25,6 +25,7 @@ fn err(m: impl Into<String>) -> RvpError {
     RvpError::Verify(m.into())
 }
 
+/// Base64 decode; `what` names the field in the error.
 fn b64(s: &str, what: &str) -> Result<Vec<u8>, RvpError> {
     STANDARD
         .decode(s.trim())
@@ -69,12 +70,13 @@ pub fn verify(core: &[u8], minisig_text: &str, pk: &PubKey) -> Result<(), RvpErr
 /// [`verify`] given `BLAKE2b-512(core)` instead of the core (prehashed: the digest is all the
 /// signature covers, so a streamed core needs no buffering).
 pub fn verify_digest(digest: &[u8; 64], minisig_text: &str, pk: &PubKey) -> Result<(), RvpError> {
-    let ls = lines(minisig_text);
-    let ls: &[&str] = match ls.as_slice() {
+    let all_lines = lines(minisig_text);
+    // one trailing empty line (a final newline) is allowed
+    let sig_lines: &[&str] = match all_lines.as_slice() {
         [body @ .., ""] => body,
         all => all,
     };
-    let [untrusted, sig_line, tc_line, global_line] = ls else {
+    let [untrusted, sig_line, tc_line, global_line] = sig_lines else {
         return Err(err("signature: expected 4 lines"));
     };
     if !untrusted.starts_with(UNTRUSTED) {
@@ -100,14 +102,14 @@ pub fn verify_digest(digest: &[u8; 64], minisig_text: &str, pk: &PubKey) -> Resu
     if !ed_verify(&pk.pk, digest, sig) {
         return Err(err("signature does not match the core"));
     }
-    let tc = tc_line
+    let trusted_comment = tc_line
         .strip_prefix(TRUSTED)
         .ok_or_else(|| err("signature: missing trusted comment line"))?;
     let global = b64(global_line, "global signature")?;
     if global.len() != 64 {
         return Err(err("global signature: wrong length"));
     }
-    if !ed_verify(&pk.pk, &[sig, tc.as_bytes()].concat(), &global) {
+    if !ed_verify(&pk.pk, &[sig, trusted_comment.as_bytes()].concat(), &global) {
         return Err(err("trusted comment signature is invalid"));
     }
     Ok(())
@@ -127,6 +129,7 @@ pub fn sig_key_id(minisig_text: &str) -> Result<[u8; 8], RvpError> {
     Ok(id)
 }
 
+/// The key of `ks` whose id the signature names; an id outside the key set is refused.
 fn endorsed<'a>(sig: &str, ks: &'a KeySet) -> Result<&'a PubKey, RvpError> {
     let id = sig_key_id(sig)?;
     ks.keys.iter().find(|k| k.key_id == id).ok_or_else(|| {
@@ -165,18 +168,27 @@ pub fn verify_stream_any(
     stream_checked(rvp, core_out, |d, t| verify_digest_any(d, t, ks))
 }
 
+/// Shared body of the signed stream readers: signature text from the container head, then
+/// the core hashed and copied, then `check` on the digest.
 fn stream_checked(
     mut rvp: impl std::io::Read,
     core_out: &mut dyn std::io::Write,
     check: impl FnOnce(&[u8; 64], &str) -> Result<(), RvpError>,
 ) -> Result<[u8; 64], RvpError> {
-    use blake2::{Blake2b512, Digest};
-    let h = container_head(&mut rvp)?;
-    let sig = match h.sig {
-        Some(s) if h.flags & FLAG_SIGNED != 0 => s,
+    let head = container_head(&mut rvp)?;
+    let sig = match head.sig {
+        Some(s) if head.flags & FLAG_SIGNED != 0 => s,
         _ => return Err(err("package is unsigned")),
     };
     let text = std::str::from_utf8(&sig).map_err(|_| err("signature: not UTF-8"))?;
+    let digest = hash_and_copy(&mut rvp, core_out)?;
+    check(&digest, text)?;
+    Ok(digest)
+}
+
+/// `BLAKE2b-512` of the rest of `rvp` (the core), copied to `core_out` chunk by chunk.
+fn hash_and_copy(rvp: &mut impl std::io::Read, core_out: &mut dyn std::io::Write) -> Result<[u8; 64], RvpError> {
+    use blake2::{Blake2b512, Digest};
     let (mut hasher, mut buf) = (Blake2b512::new(), vec![0u8; 64 << 10]);
     loop {
         let n = rvp.read(&mut buf).map_err(|e| err(format!("core: {e}")))?;
@@ -188,10 +200,9 @@ fn stream_checked(
             .write_all(&buf[..n])
             .map_err(|e| err(format!("core: {e}")))?;
     }
-    let mut d = [0u8; 64];
-    d.copy_from_slice(&hasher.finalize());
-    check(&d, text)?;
-    Ok(d)
+    let mut digest = [0u8; 64];
+    digest.copy_from_slice(&hasher.finalize());
+    Ok(digest)
 }
 
 /// [`verify_stream`] for an UNSIGNED `.rvp` (developer mode): hashes the core while copying it to
@@ -201,24 +212,10 @@ pub fn read_unsigned_stream(
     mut rvp: impl std::io::Read,
     core_out: &mut dyn std::io::Write,
 ) -> Result<[u8; 64], RvpError> {
-    use blake2::{Blake2b512, Digest};
     if container_head(&mut rvp)?.flags & FLAG_SIGNED != 0 {
         return Err(err("package is signed"));
     }
-    let (mut hasher, mut buf) = (Blake2b512::new(), vec![0u8; 64 << 10]);
-    loop {
-        let n = rvp.read(&mut buf).map_err(|e| err(format!("core: {e}")))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-        core_out
-            .write_all(&buf[..n])
-            .map_err(|e| err(format!("core: {e}")))?;
-    }
-    let mut d = [0u8; 64];
-    d.copy_from_slice(&hasher.finalize());
-    Ok(d)
+    hash_and_copy(&mut rvp, core_out)
 }
 
 /// Demux an `.rvp` held in memory, require SIGNED, verify the embedded signature over its core.

@@ -33,6 +33,7 @@ fn write(p: &str, b: &[u8]) -> Result<(), String> {
     std::fs::write(p, b).map_err(|e| format!("{p}: {e}"))
 }
 
+/// Writes `core` as an `.rvp` to `out`, signed when a `.minisig` file is given.
 fn wrap(core: &[u8], out: &str, sig: Option<&str>) -> Result<(), String> {
     let sig = sig.map(read).transpose()?;
     write(
@@ -61,15 +62,15 @@ fn pack(src: &str, extra: &str) -> Result<Vec<u8>, String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut extra = String::new();
-    if let Some(i) = a.iter().position(|x| *x == "--extra-stock") {
-        let f = *a.get(i + 1).ok_or(USAGE)?;
+    if let Some(i) = words.iter().position(|x| *x == "--extra-stock") {
+        let f = *words.get(i + 1).ok_or(USAGE)?;
         extra = String::from_utf8(read(f)?).map_err(|e| format!("{f}: {e}"))?;
-        a.drain(i..i + 2);
+        words.drain(i..i + 2);
     }
     let extra = extra.as_str();
-    let core = match a.as_slice() {
+    let core = match words.as_slice() {
         ["--emit-core", src, out] => {
             let core = pack(src, extra)?;
             write(out, &core)?;

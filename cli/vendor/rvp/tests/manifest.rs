@@ -70,3 +70,19 @@ fn manifest_restart_roundtrip() {
     assert!(String::from_utf8(canon.clone()).unwrap().contains("\"restart\":true"));
     assert_eq!(Manifest::parse(&canon).unwrap(), m);
 }
+
+#[test]
+fn manifest_provides_roundtrip() {
+    let s = ok_str().replacen('{', "{ \"provides\": \"revised-home (= 2)\",", 1);
+    let m = Manifest::parse(s.as_bytes()).unwrap();
+    assert_eq!(m.provides, "revised-home (= 2)");
+    let out = String::from_utf8(m.to_canonical_json().unwrap()).unwrap();
+    assert!(out.contains("\"provides\":\"revised-home (= 2)\""));
+}
+
+#[test]
+fn manifest_bad_provides_refused() {
+    let s = ok_str().replacen('{', "{ \"provides\": \"a | b\",", 1);
+    let e = Manifest::parse(s.as_bytes()).unwrap_err().to_string();
+    assert_eq!(e.matches("provides").count(), 1, "{e}");
+}

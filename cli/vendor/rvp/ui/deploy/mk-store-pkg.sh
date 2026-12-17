@@ -9,7 +9,7 @@ rm -rf "$src"
 mkdir -p "$src/payload/bin" "$src/payload/ui"
 cp store-manifest.json "$src/manifest.json"
 cp revised-daemon-arm "$src/payload/bin/revised-daemon"
-cp controls.js "$src/payload/ui/controls.js"
+cp ../webapp/controls.js "$src/payload/ui/controls.js"   # one source: the tested copy
 cp sdk.js "$src/payload/ui/sdk.js"
 cp hmi.json "$src/payload/ui/hmi.json"
 cp developer_mode_GuiConfig.js "$src/payload/developer_mode_GuiConfig.js"

@@ -15,7 +15,7 @@ fn svc(name: &str, autorun: &str) -> String {
 }
 
 fn payload(node: &str) -> Vec<u8> {
-    let op = serde_json::json!({"ops":[{"insert":{"xpath":"//services","position":"after","node":node}}]});
+    let op = serde_json::json!({"ops":[{"insert":{"xpath":"//services","position":"into","node":node}}]});
     op.to_string().into_bytes()
 }
 
@@ -219,5 +219,96 @@ fn tranlogo_60fps_args_is_the_only_args_edit_allowed() {
         set("//service[@name='splashlogo']/@args", TRANLOGO_60),
     ] {
         assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+const AM_PROMPT: &str = "-m /usr/share/audio_management/audioMgr_SourceMatrix_JCI.lua -g unix:path=/tmp/dbus_service_socket --app unix:path=/tmp/dbus_service_socket --hmi unix:path=/tmp/dbus_hmi_socket -l /data_persist/cmu-re/pkg/cmu-re-prompt-audio/control_logic.lua -vvv";
+
+#[test]
+fn audio_manager_prompt_audio_args_is_the_only_audio_manager_args_edit_allowed() {
+    let p = set("//service[@name='audio_manager']/@args", AM_PROMPT);
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![format!(
+        "SM service audio_manager: args=\"{AM_PROMPT}\" (audio manager loads the control logic of cmu-re-prompt-audio). Reason: r"
+    )]);
+    for p in [
+        set("//service[@name='audio_manager']/@args", &AM_PROMPT.replace("cmu-re-prompt-audio", "other")),
+        set("//service[@name='audio_manager']/@args", &format!("{AM_PROMPT};reboot")),
+        set("//service[@name='audio_manager']/@args", TRANLOGO_60),
+        set("//service[@name='tranlogo']/@args", AM_PROMPT),
+        set("//service[@name='audio_manager']/@path", "/bin/sh"),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+const AA_HUD: &str = "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-aa-hud/lib/libaahud.so\"/>";
+
+fn into_aapa(xpath: &str, position: &str, node: &str, reason: &str) -> Vec<u8> {
+    serde_json::json!({"ops":[{"insert":{"xpath":xpath,"position":position,"node":node,"reason":reason}}]})
+        .to_string()
+        .into_bytes()
+}
+
+#[test]
+fn aa_hud_preload_is_the_only_node_allowed_into_jciaapa() {
+    let p = into_aapa("//service[@name='jciAAPA']", "into", AA_HUD, "r");
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![format!(
+        "SM service jciAAPA: {AA_HUD} (the Android Auto service loads the navigation bridge of cmu-re-aa-hud). Reason: r"
+    )]);
+    for p in [
+        into_aapa("//service[@name='jciAAPA']", "into", AA_HUD, " "),
+        into_aapa("//service[@name='jciAAPA']", "after", AA_HUD, "r"),
+        into_aapa("//service[@name='jciAAPA']", "into", &AA_HUD.replace("cmu-re-aa-hud", "other"), "r"),
+        into_aapa("//service[@name='jciAAPA']", "into", &AA_HUD.replace("LD_PRELOAD", "LD_LIBRARY_PATH"), "r"),
+        into_aapa("//service[@name='jciAAPA']", "into", &svc("x", "yes"), "r"),
+        into_aapa("//service[@name='aap_service']", "into", AA_HUD, "r"),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+const CARPLAY_HUD: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-carplay-hud/lib/libcarplayhud.so\"/>";
+
+#[test]
+fn carplay_hud_preload_is_the_only_node_allowed_into_jcicarplay() {
+    let p = into_aapa("//service[@name='jciCARPLAY']", "into", CARPLAY_HUD, "r");
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![format!(
+        "SM service jciCARPLAY: {CARPLAY_HUD} (the CarPlay service loads the navigation bridge of cmu-re-carplay-hud). Reason: r"
+    )]);
+    for p in [
+        into_aapa("//service[@name='jciCARPLAY']", "into", CARPLAY_HUD, " "),
+        into_aapa("//service[@name='jciCARPLAY']", "before", CARPLAY_HUD, "r"),
+        into_aapa("//service[@name='jciCARPLAY']", "into", AA_HUD, "r"),
+        into_aapa("//service[@name='jciAAPA']", "into", CARPLAY_HUD, "r"),
+        into_aapa("//service[@name='jciCARPLAY']", "into", &CARPLAY_HUD.replace("carplay-hud", "other"), "r"),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+#[test]
+fn service_insert_only_into_the_list_or_next_to_a_service() {
+    let at = |xpath: &str, position: &str| {
+        let node = svc("a", "yes");
+        serde_json::json!({"ops":[{"insert":{"xpath":xpath,"position":position,"node":node}}]}).to_string().into_bytes()
+    };
+    for (x, p) in [("//services", "into"), ("//services/service[@name='jcixmad']", "after"), ("//services/service[@name='b']", "before")] {
+        assert!(both(at(x, p), at(x, p)).is_ok(), "{p} {x}");
+    }
+    for (x, p) in [
+        ("//services/service[@name='jcixmad']", "into"),
+        ("//services", "after"),
+        ("//service[@name='jcixmad']", "after"),
+        ("//services/service[@name='a b']", "after"),
+        ("/", "into"),
+    ] {
+        assert!(matches!(both(at(x, p), at(x, p)), Err(RvpError::Package(_))), "{p} {x}");
     }
 }

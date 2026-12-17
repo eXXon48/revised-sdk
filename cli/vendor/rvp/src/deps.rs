@@ -21,6 +21,11 @@ fn err(m: impl Into<String>) -> RvpError {
     RvpError::Manifest(m.into())
 }
 
+/// `[A-Za-z0-9.+~:-]+`: a package version (dpkg-style).
+pub fn valid_version(v: &str) -> bool {
+    !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b".+~:-".contains(&b))
+}
+
 fn parse_rel(s: &str) -> Result<Rel, RvpError> {
     let s = s.trim();
     let (name, ver) = match s.split_once('(') {
@@ -40,11 +45,7 @@ fn parse_rel(s: &str) -> Result<Rel, RvpError> {
             .into_iter()
             .find_map(|(t, op)| inner.strip_prefix(t).map(|v| (op, v.trim())))
             .ok_or_else(|| err(format!("bad version operator in {s:?}")))?;
-            if v.is_empty()
-                || !v
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b".+~:-".contains(&b))
-            {
+            if !valid_version(v) {
                 return Err(err(format!("bad version in {s:?}")));
             }
             (n.trim(), Some((op, v.to_string())))
