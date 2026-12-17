@@ -1,6 +1,6 @@
 //! `mod.yaml`: the project description `build` compiles into a `.rvp`.
 use crate::report::Finding;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_yaml::Value;
 use std::path::Path;
 
@@ -78,6 +78,61 @@ pub struct Change {
     pub reason: String,
 }
 
+/// A Home widget (`home:` item): key `"<name>/<id>"`, drawn by the Home host in the listed shapes.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Widget {
+    pub id: String,
+    pub title: String,
+    /// Main-menu entry the widget belongs to, one of [`COINS`].
+    #[serde(default)]
+    pub coin: Option<String>,
+    /// Slot shapes the widget can draw, a subset of [`SHAPES`].
+    pub sizes: Vec<String>,
+    /// Script under `ui/`, loaded at HMI start.
+    pub main: String,
+}
+
+/// A Home layout (`layout:` block): replaces the stock Home screen while installed.
+#[derive(Deserialize, Clone, Debug)]
+pub struct LayoutDef {
+    pub id: String,
+    pub title: String,
+    pub main: String,
+}
+
+/// Skin colours (`palette:` block), each `#RRGGBB`.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Palette {
+    pub accent: String,
+    pub accent_dark: String,
+    pub accent_light: String,
+    pub accent_deep: String,
+    pub focus: String,
+    pub glow: String,
+}
+
+impl Palette {
+    pub fn colors(&self) -> [(&'static str, &str); 6] {
+        [
+            ("accent", &self.accent),
+            ("accentDark", &self.accent_dark),
+            ("accentLight", &self.accent_light),
+            ("accentDeep", &self.accent_deep),
+            ("focus", &self.focus),
+            ("glow", &self.glow),
+        ]
+    }
+}
+
+pub const COINS: [&str; 5] = ["navigation", "entertainment", "communication", "applications", "settings"];
+pub const SHAPES: [&str; 4] = ["tall", "wide", "small", "line"];
+/// The virtual package of the Home API host, and the version that has widgets, layouts and the palette.
+pub const REVISED_HOME: &str = "revised-home";
+pub const HOME_API: &str = "2";
+/// The virtual package every layout provides and conflicts with: one layout at a time.
+pub const HOME_LAYOUT: &str = "revised-home-layout";
+
 /// Catalog categories a package may declare.
 pub const CATEGORIES: [&str; 3] = ["Apps", "Skins", "System mods"];
 
@@ -104,6 +159,13 @@ pub struct ModYaml {
     pub conflicts: String,
     #[serde(default)]
     pub provides: String,
+    /// Home widgets (Home API v2).
+    #[serde(default)]
+    pub home: Vec<Widget>,
+    /// Home layout (Home API v2).
+    pub layout: Option<LayoutDef>,
+    /// Skin colours (Home API v2).
+    pub palette: Option<Palette>,
 }
 
 impl ModYaml {
@@ -122,6 +184,36 @@ pub fn valid_name(n: &str) -> bool {
     (1..=32).contains(&n.len())
         && n.as_bytes()[0] != b'-'
         && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// `main` of a widget or layout as a path relative to `ui/`, or `None` when it is not under `ui/`.
+pub fn ui_rel(main: &str) -> Option<&str> {
+    main.strip_prefix("ui/")
+        .filter(|r| !r.contains('\\') && !r.split('/').any(|s| matches!(s, "" | "." | "..")))
+}
+
+fn home_id_ok(id: &str) -> bool {
+    (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Field rules shared by widgets and the layout; `what` names the item in the message.
+fn item_errs(what: &str, id: &str, title: &str, main: &str) -> Vec<String> {
+    let mut e = Vec::new();
+    if !home_id_ok(id) {
+        e.push(format!("{what} id {id:?} must be [a-z0-9-], 1 to 32 chars"));
+    }
+    if !(1..=24).contains(&title.chars().count()) {
+        e.push(format!("{what} title {title:?} must be 1 to 24 chars"));
+    }
+    if ui_rel(main).is_none() {
+        e.push(format!("{what} main {main:?} must be a path under ui/"));
+    }
+    e
+}
+
+/// True when `rel` is `revised-home` at Home API version 2 or later, with operator `op`.
+fn home_rel(rel: &rvp::deps::Rel, op: rvp::deps::RelOp) -> bool {
+    rel.name == REVISED_HOME && rel.ver.as_ref().is_some_and(|(o, v)| *o == op && rvp::deps::cmp_version(v, HOME_API).is_ge())
 }
 
 /// Versions end up in file names, remote paths and JSON: a strict charset keeps all three safe.
@@ -160,8 +252,8 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
     if m.native.is_some() {
         errs.push(Finding::error("native-phase2", "`native:` backends are not supported yet (SDK phase 2)"));
     }
-    if m.app.is_none() && m.changes.is_empty() {
-        errs.push(Finding::error("no-app", "mod.yaml needs an `app:` block, a `changes:` list, or both"));
+    if m.app.is_none() && m.changes.is_empty() && m.home.is_empty() && m.layout.is_none() {
+        errs.push(Finding::error("no-app", "mod.yaml needs an `app:` block, a `changes:` list, `home:` widgets or a `layout:`"));
     }
     if let Some(c) = &m.category {
         if !CATEGORIES.contains(&c.as_str()) {
@@ -175,6 +267,46 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
     }
     if let Err(e) = rvp::deps::parse_provides(&m.provides) {
         errs.push(Finding::error("provides", &e.to_string()));
+    }
+    for (i, w) in m.home.iter().enumerate() {
+        let what = format!("home[{i}]");
+        let mut e = item_errs(&what, &w.id, &w.title, &w.main);
+        if m.home[..i].iter().any(|p| p.id == w.id) {
+            e.push(format!("{what} id {:?} is used by an earlier widget", w.id));
+        }
+        if let Some(c) = w.coin.as_deref().filter(|c| !COINS.contains(c)) {
+            e.push(format!("{what} coin {c:?} must be one of {COINS:?}"));
+        }
+        let bad_size = w.sizes.iter().enumerate().any(|(j, s)| !SHAPES.contains(&s.as_str()) || w.sizes[..j].contains(s));
+        if w.sizes.is_empty() || bad_size {
+            e.push(format!("{what} sizes {:?} must be a non-empty list of distinct {SHAPES:?}", w.sizes));
+        }
+        errs.extend(e.iter().map(|x| Finding::error("home", x)));
+    }
+    if let Some(l) = &m.layout {
+        let mut e = item_errs("layout", &l.id, &l.title, &l.main);
+        let names = |s: &str| rvp::deps::parse_rels(s).unwrap_or_default().into_iter().flatten().any(|r| r.name == HOME_LAYOUT);
+        if !names(&m.provides) || !names(&m.conflicts) {
+            e.push(format!("a layout must list {HOME_LAYOUT:?} in both `provides` and `conflicts`: one layout is installed at a time"));
+        }
+        errs.extend(e.iter().map(|x| Finding::error("layout", x)));
+    }
+    if !m.home.is_empty() || m.layout.is_some() {
+        let dep = rvp::deps::parse_rels(&m.depends).unwrap_or_default().iter().any(|c| c.len() == 1 && home_rel(&c[0], rvp::deps::RelOp::Ge));
+        let prov = rvp::deps::parse_provides(&m.provides).unwrap_or_default().iter().any(|r| home_rel(r, rvp::deps::RelOp::Eq));
+        if !dep && !prov {
+            errs.push(Finding::error(
+                "home-depends",
+                &format!("`home:` and `layout:` need the Home API: add `depends: \"{REVISED_HOME} (>= {HOME_API})\"`"),
+            ));
+        }
+    }
+    if let Some(p) = &m.palette {
+        for (role, c) in p.colors() {
+            if !(c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())) {
+                errs.push(Finding::error("palette", &format!("palette.{role} {c:?} must be #RRGGBB")));
+            }
+        }
     }
     for (i, c) in m.changes.iter().enumerate() {
         if !c.live.starts_with('/') {

@@ -46,6 +46,8 @@ pub fn run(dir: &Path) -> Vec<Finding> {
     walk(&ui, "", &mut files);
     files.sort();
     let (mut out, mut registered) = (Vec::new(), false);
+    // the provider of revised-home owns the accent colours; everyone else reads RevisedHMI.palette()
+    let accent_owner = rvp::deps::parse_provides(&m.provides).unwrap_or_default().iter().any(|r| r.name == modyaml::REVISED_HOME);
     for rel in &files {
         let ext = rel.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         if !matches!(ext.as_str(), "js" | "css" | "html" | "htm") {
@@ -78,6 +80,11 @@ pub fn run(dir: &Path) -> Vec<Finding> {
         for i in pkg::ws_literals(&c) {
             hit(Finding::warning("ws-literal-port", "hard-coded WebSocket port: take the endpoint from the HMI framework"), i);
         }
+        if !accent_owner && matches!(ext.as_str(), "js" | "css") {
+            for i in pkg::accent_hexes(&c) {
+                hit(Finding::warning("accent-hex", "hard-coded accent colour: take colours from RevisedHMI.palette()"), i);
+            }
+        }
         match ext.as_str() {
             "js" => {
                 registered |= pkg::registers(&c, &m.name);
@@ -101,6 +108,13 @@ pub fn run(dir: &Path) -> Vec<Finding> {
     }
     if m.app.is_some() && !registered {
         out.push(pkg::no_register(&m.name));
+    }
+    let missing = |main: &str| modyaml::ui_rel(main).is_some_and(|r| !ui.join(r).is_file());
+    for w in m.home.iter().filter(|w| missing(&w.main)) {
+        out.push(Finding::error("home", &format!("widget {:?}: main {} does not exist", w.id, w.main)));
+    }
+    if let Some(l) = m.layout.as_ref().filter(|l| missing(&l.main)) {
+        out.push(Finding::error("layout", &format!("layout {:?}: main {} does not exist", l.id, l.main)));
     }
     let base = local::load(dir).baseline.map(|b| dir.join(b));
     out.extend(changes::check(dir, &m.changes, base.as_deref(), baseline::LIST));

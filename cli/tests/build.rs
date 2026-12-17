@@ -351,3 +351,63 @@ fn build_bad_provides_refused() {
     let e = format!("{:?}", build(&proj).unwrap_err());
     assert!(e.contains("provides"), "{e}");
 }
+
+const PALETTE: &str = "palette:\n  accent: \"#1E88E5\"\n  accentDark: \"#0D47A1\"\n  accentLight: \"#64B5F6\"\n  accentDeep: \"#0A2A5C\"\n  focus: \"#2196F3\"\n  glow: \"#1565C0\"\n";
+
+#[test]
+fn build_writes_hmi_v2_with_home_and_palette() {
+    let proj = tmp("homev2");
+    std::fs::create_dir_all(proj.join("ui/home")).unwrap();
+    std::fs::write(proj.join("ui/home/np.js"), "RevisedHMI.home(\"w1/np\", { render: function (ctx) {} });\n").unwrap();
+    let y = format!(
+        "name: w1\nversion: 1.0.0\ntargetCMU: \"74.00.324A\"\ndepends: \"revised-home (>= 2)\"\n\
+         home:\n  - id: np\n    title: \"Now playing\"\n    coin: entertainment\n    sizes: [tall, line]\n    main: ui/home/np.js\n{PALETTE}"
+    );
+    std::fs::write(proj.join("mod.yaml"), y).unwrap();
+    let (m, entries) = unpack(&build(&proj).unwrap());
+    assert_eq!((m.category.as_str(), m.restart), ("System mods", false));
+    let live: Vec<_> = m.files.iter().map(|f| f.live.as_str()).collect();
+    assert_eq!(live, ["ui/hmi.json", "ui/home/np.js"]);
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    let want = serde_json::json!({"apiVersion": 2, "entries": [],
+        "home": [{"id": "np", "title": "Now playing", "coin": "entertainment", "sizes": ["tall", "line"], "main": "home/np.js"}],
+        "palette": {"accent": "#1E88E5", "accentDark": "#0D47A1", "accentLight": "#64B5F6", "accentDeep": "#0A2A5C",
+            "focus": "#2196F3", "glow": "#1565C0"}});
+    assert_eq!(v, want);
+}
+
+#[test]
+fn build_writes_layout_and_palette_only_skin() {
+    // a layout package: no app, `layout:` with its main
+    let proj = tmp("layoutv2");
+    std::fs::create_dir_all(proj.join("ui")).unwrap();
+    std::fs::write(proj.join("ui/layout.js"), "var a = 1;\n").unwrap();
+    std::fs::write(proj.join("mod.yaml"), "name: l1\nversion: 1.0.0\ntargetCMU: \"74.00.324A\"\n\
+        depends: \"revised-home (>= 2)\"\nprovides: \"revised-home-layout\"\nconflicts: \"revised-home-layout\"\n\
+        layout:\n  id: ribbon\n  title: \"Card ribbon\"\n  main: ui/layout.js\n").unwrap();
+    let (_, entries) = unpack(&build(&proj).unwrap());
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    assert_eq!(v, serde_json::json!({"apiVersion": 2, "entries": [], "layout": {"id": "ribbon", "title": "Card ribbon", "main": "layout.js"}}));
+
+    // a skin with changes and a palette but no ui/ directory still ships hmi.json for the palette
+    let proj = tmp("palskin");
+    add_changes(&proj, &format!("{}provides: \"revised-home (= 2)\"\n{PALETTE}", SKIN.replace("s1", "s3")));
+    let (m, entries) = unpack(&build(&proj).unwrap());
+    assert!(m.files.iter().any(|f| f.live == "ui/hmi.json"));
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    assert_eq!((v["apiVersion"].as_u64(), v["palette"]["glow"].as_str()), (Some(2), Some("#1565C0")));
+    assert!(v.get("home").is_none() && v.get("layout").is_none(), "{v}");
+}
+
+#[test]
+fn build_keeps_hmi_v1_without_home() {
+    let proj = new_project(&tmp("v1"), "app", "t11").unwrap();
+    let (_, entries) = unpack(&build(&proj).unwrap());
+    let hmi = entries.iter().find(|e| e.name == "payload/ui/hmi.json").unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&hmi.data).unwrap();
+    assert_eq!(v["apiVersion"], 1);
+    assert!(v.get("home").is_none() && v.get("layout").is_none() && v.get("palette").is_none(), "{v}");
+}

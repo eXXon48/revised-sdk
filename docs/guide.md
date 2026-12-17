@@ -46,10 +46,15 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `name` | error | `name` (or the `new` argument) is not `[a-z0-9][a-z0-9-]*`, at most 32 characters. |
 | `version` | error | `version` uses characters outside `[0-9A-Za-z.+-]`, is longer than 64, starts with `.` or `-`, or contains `..`. |
 | `target-cmu` | error | `targetCMU` is not `74.00.324A`, the only supported firmware. |
-| `no-app` | error | `mod.yaml` has neither an `app:` block nor a `changes:` list. |
+| `no-app` | error | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:`. |
 | `category` | error | `category` is not `Apps`, `Skins` or `System mods`. Without it, the category is `Apps` for a project with an app and `System mods` otherwise. |
 | `depends`, `conflicts` | error | The field is not a comma-separated list of names, each with optional `\| name` alternatives and an optional version such as `(>= 2)`. |
 | `provides` | error | The field is not a comma-separated list of single names, each with an optional `(= version)`. |
+| `home` | error | A `home:` widget breaks a field rule: `id` not `[a-z0-9-]`, 1 to 32 characters, or used twice; `title` not 1 to 24 characters; `coin` not `navigation`, `entertainment`, `communication`, `applications` or `settings`; `sizes` empty, with a duplicate or a value other than `tall`, `wide`, `small`, `line`; `main` not a path under `ui/`, or the file does not exist. |
+| `layout` | error | The `layout:` block breaks the same `id`, `title` and `main` rules, or `provides` and `conflicts` do not both name `revised-home-layout`. |
+| `home-depends` | error | `home:` or `layout:` is set, but `depends` has no clause `revised-home (>= 2)` (or a later version), and the package does not itself provide `revised-home (= 2)` or later. |
+| `palette` | error | A `palette:` colour is not `#RRGGBB`. All six roles are required; an unknown key is a `mod-yaml` error. |
+| `accent-hex` | warning | A `ui/**/*.js` or `ui/**/*.css` file hard-codes one of the default accent colours. Take colours from `RevisedHMI.palette()`. Not checked for a package that provides `revised-home`. |
 | `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file). |
 | `change-file` | error | A change's `file` is empty or absolute, contains a backslash, has an empty, `.` or `..` segment, or starts with the `ui` segment. |
 | `change-reason` | error | A change's `reason` is empty. |
@@ -66,7 +71,7 @@ Other commands report these ids:
 
 | Rule | Level | Command | Meaning |
 |---|---|---|---|
-| `no-app` | error | `build` | `mod.yaml` has neither an `app:` block nor a `changes:` list (the same check as lint). |
+| `no-app` | error | `build` | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:` (the same check as lint). |
 | `rows` | error | `build` | `app.rows` is empty. |
 | `stock-path` | error | `baseline png-size` | The path is not a PNG of the stock baseline list. |
 | `stock-path` | error | `build` | A change's `live` has no mode in the stock baseline list. `build` never guesses a mode. |
@@ -113,10 +118,10 @@ When a `preview` or `unit` action itself fails (exit 1), the rule id is the sub-
 
 ## API
 
-`RevisedHMI` is a global that the HMI loads before your code. Version 1. ES5 only.
+`RevisedHMI` is a global that the HMI loads before your code. ES5 only. The calls below are version 1; version 2 adds the Home API (see "Home API (v2)" below).
 
 ```js
-RevisedHMI.apiVersion            // 1
+RevisedHMI.apiVersion            // 2 (1 on Revised Store before 1.18.0)
 RevisedHMI.register(key, {       // key = "<name>/<id>"; <name> must equal mod.yaml name
   open:  function (ctx) {},      // build your UI into ctx.root
   close: function () {}          // optional: stop timers and sockets
@@ -248,6 +253,155 @@ published, a package that depends on it cannot be installed.
   not refused as a conflict, but it is refused if an installed package needs the old one by name.
 - Depend on the virtual name `revised-home`, never on the name of a particular skin package. The
   skin that provides `revised-home` can then be switched without breaking the apps that need it.
+
+### Home API (v2)
+
+Version 2 of `RevisedHMI` (`RevisedHMI.apiVersion` is `2`, Revised Store 1.18.0 or later) adds
+Home widgets, Home layouts, the skin palette and data topics. Every version 1 call is unchanged.
+The Home screen that hosts widgets and layouts is drawn by the skin that provides `revised-home`.
+
+**The `revised-home (>= 2)` rule.** A package with `home:` or `layout:` must depend on the Home API:
+
+```yaml
+depends: "revised-home (>= 2)"
+```
+
+Lint refuses the package without it (`home-depends`). The skin that itself provides
+`revised-home (= 2)` needs no such clause.
+
+#### Manifest
+
+`build` copies these blocks of `mod.yaml` into `ui/hmi.json`, which then has `"apiVersion": 2`.
+A project may have `home:` or `layout:` without an `app:` block.
+
+```yaml
+home:                        # Home widgets this package offers
+  - id: np                   # key = "<name>/<id>"; [a-z0-9-], at most 32 chars
+    title: "Now playing"     # at most 24 chars
+    coin: entertainment      # optional: navigation|entertainment|communication|applications|settings
+    sizes: [tall, line]      # slot shapes this widget can draw, see below
+    main: ui/home/np.js      # loaded at HMI start
+layout:                      # a Home layout: replaces the stock Home screen
+  id: ribbon
+  title: "Card ribbon"
+  main: ui/layout.js
+provides: "revised-home-layout"    # a layout needs both lines: one layout at a time
+conflicts: "revised-home-layout"
+palette:                     # skin colours; only for the skin that provides revised-home
+  accent: "#E11218"
+  accentDark: "#900B0F"
+  accentLight: "#F03A3F"
+  accentDeep: "#5A070A"
+  focus: "#FF2A30"
+  glow: "#B50E13"
+```
+
+- Several widgets may share one `main` file; each file is loaded once.
+- `coin` is the main-menu entry the widget belongs to. A layout that attaches lines to the menu
+  entries puts the widget's `line` on that entry's card; the default Home screen ignores it.
+
+Slot shapes (screen 800 x 480 px):
+
+| Shape | Size | Used by |
+|---|---|---|
+| `tall` | 284 x 396 px | the widget area of the default Home screen |
+| `wide` | 400 x 170 px | dashboard rows |
+| `small` | 200 x 170 px | dashboard and grid tiles |
+| `line` | text only: a title and 1 or 2 short lines | ribbon cards, grid tiles, minimal layouts |
+
+#### Widgets
+
+```js
+RevisedHMI.home("<name>/<id>", {   // the key must be declared in home: of mod.yaml
+  render: function (ctx) {},       // draw into ctx.root at ctx.shape; for "line" call ctx.lines([...])
+  show:   function () {},          // optional: visible; start timers
+  hide:   function () {},          // optional: hidden; stop timers, do not paint
+  press:  function () {}           // optional: press or tap; default opens the package's app row
+});
+```
+
+`ctx`, the argument of `render`:
+
+| Member | Meaning |
+|---|---|
+| `ctx.root` | The slot element. Draw the widget here. |
+| `ctx.shape` | The slot shape: `tall`, `wide`, `small` or `line`. |
+| `ctx.lines(array)` | Replaces the content of `ctx.root` with one text line per array item (for `line`). |
+| `ctx.title(text)` | Sets the title the host shows for this widget. |
+| `ctx.assets` | Base URL of your `ui/` directory. |
+| `ctx.service(name)` | Same as `RevisedHMI.service(name)`. |
+| `ctx.palette` | The palette (see below), read when the widget was rendered. |
+| `ctx.available(flag)` | `false`: nothing to show now (nothing playing, phone not connected); hosts skip the widget. Default `true`. |
+| `ctx.data(topic, fn)` | Subscribes to a data topic like `RevisedHMI.data`; the host unsubscribes when the widget is unmounted. |
+
+- `render` runs once per slot. A widget shown in two slots at once gets two calls, each with its own `ctx`.
+- A key that is not declared in `home:` is ignored and logged.
+- Keep updates to at most 2 per second.
+- A widget method that throws disables the widget for the HMI session and is logged.
+
+#### Layouts
+
+```js
+RevisedHMI.layout("<name>/<id>", {   // the key must be the layout: of mod.yaml
+  mount:   function (ctx) {},        // build Home into ctx.root (800 x 480 below the transparent header)
+  unmount: function () {},
+  key:     function (ev) {}          // knob events while Home has the focus; return true to consume
+});
+```
+
+| Member | Meaning |
+|---|---|
+| `ctx.root` | The Home element. |
+| `ctx.coins` | The five stock menu entries, each `{id, label, icon, open()}`; `open()` runs the stock select path. |
+| `ctx.widgets(shape)` | The registered widgets that support `shape`: `[{key, title, coin, sizes}]`. |
+| `ctx.mountWidget(key, el, shape)` | Renders a widget into `el`. Returns a handle with `show()`, `hide()`, `press()`, `title()`, `available()`, `onAvailable(fn)` and `unmount()`, or `null`. |
+| `ctx.palette` | The palette. |
+| `ctx.focusUp()` | Gives the focus to the stock status bar. |
+| `ctx.assets` | Base URL of your `ui/` directory. |
+
+If a layout throws in `mount` or `key`, the host unmounts it, shows its own Home screen for the
+rest of the HMI session and logs it. Uninstalling the layout also returns Home to the host's screen.
+
+#### Palette
+
+`RevisedHMI.palette()` returns the colours of the installed skin as `#RRGGBB` strings, a new object
+on every call. Without a skin palette it returns the red defaults:
+
+| Role | Default |
+|---|---|
+| `accent` | `#E11218` |
+| `accentDark` | `#900B0F` |
+| `accentLight` | `#F03A3F` |
+| `accentDeep` | `#5A070A` |
+| `focus` | `#FF2A30` |
+| `glow` | `#B50E13` |
+
+Take accent colours only from the palette. A default accent colour written into a `ui/**/*.js` or
+`ui/**/*.css` file is a lint warning (`accent-hex`).
+
+#### Data topics
+
+```js
+RevisedHMI.provide(topic, {      // one backend per topic
+  start: function (push) {},     // first subscriber: begin; call push(value) on every change
+  stop:  function () {}          // last subscriber gone: stop timers and requests
+});
+var off = RevisedHMI.data(topic, function (value) {});   // any package; off() unsubscribes
+```
+
+- One provider per topic: the first registration wins, a later one is logged and ignored.
+- A subscriber gets the last pushed value at once, then every change. `null` means "no data now";
+  a widget answers it with `ctx.available(false)`.
+- A provider that throws is disabled for the HMI session and its subscribers get `null`. A
+  subscriber that throws is removed.
+- A topic nobody provides is silent: no value, no error.
+
+Topics, version 1 (fields may be added later, none removed or renamed):
+
+| Topic | Value |
+|---|---|
+| `nowplaying` | `{source, title, artist, album, state, elapsed, duration}`. `source` is the stock source id (`btaudio`, `usbaudio`, `fmradio`, ...); `state` is `playing`, `paused` or `stopped`; `elapsed` and `duration` are seconds or `null`. For radio, `title` is the station and `artist` the radio text. |
+| `calls` | `{items: [{name, number, type, time}]}`, newest first, at most 5. `type` is `incoming`, `outgoing` or `missed`; `name` may be `""`; `time` is milliseconds since the epoch or `null`. |
 
 ## Loop
 

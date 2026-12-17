@@ -331,3 +331,111 @@ fn run_checks_changes() {
     assert_eq!(rules(&f, "change-missing").len(), 2, "{f:?}");
     assert_eq!(rules(&f, "no-baseline").len(), 1, "{f:?}");
 }
+
+// Home API v2: widgets, layouts, palette.
+const HOME_PAL: &str = "palette:\n  accent: \"#1E88E5\"\n  accentDark: \"#0D47A1\"\n  accentLight: \"#64B5F6\"\n  accentDeep: \"#0A2A5C\"\n  focus: \"#2196F3\"\n  glow: \"#1565C0\"\n";
+
+/// A project with one widget `np` (ui/home/np.js) and no app; `extra` is appended to mod.yaml.
+fn home_proj(name: &str, widget: &str, extra: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("rsdk-l-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("ui/home")).unwrap();
+    put(&d, "ui/home/np.js", "RevisedHMI.home(\"w/np\", { render: function (ctx) {} });\n");
+    put(&d, "mod.yaml", format!("name: w\nversion: 1.0.0\ntargetCMU: \"74.00.324A\"\nhome:\n{widget}{extra}"));
+    d
+}
+
+const NP: &str = "  - id: np\n    title: \"Now playing\"\n    sizes: [tall, line]\n    main: ui/home/np.js\n";
+
+#[test]
+fn lint_home_needs_revised_home() {
+    let f = run(&home_proj("hd0", NP, ""));
+    assert_eq!(rules(&f, "home-depends").len(), 1, "{f:?}");
+    assert_eq!(rules(&f, "home-depends")[0].level, Level::Error);
+    let f = run(&home_proj("hd1", NP, "depends: \"revised-home (>= 1)\"\n"));
+    assert_eq!(rules(&f, "home-depends").len(), 1, "{f:?}");
+    let f = run(&home_proj("hd1b", NP, "depends: \"revised-home\"\n"));
+    assert_eq!(rules(&f, "home-depends").len(), 1, "{f:?}");
+    for ok in ["depends: \"other, revised-home (>= 2)\"\n", "depends: \"revised-home (>= 2.1)\"\n", "provides: \"revised-home (= 2)\"\n"] {
+        let f = run(&home_proj("hd2", NP, ok));
+        assert!(f.is_empty(), "{ok}: {f:?}");
+    }
+    let f = run(&home_proj("hd3", NP, "provides: \"revised-home (= 1)\"\n"));
+    assert_eq!(rules(&f, "home-depends").len(), 1, "{f:?}");
+}
+
+#[test]
+fn lint_layout_needs_exclusive_virtual() {
+    let mk = |name: &str, extra: &str| {
+        let d = home_proj(name, NP, "depends: \"revised-home (>= 2)\"\n");
+        put(&d, "ui/layout.js", "var a = 1;\n");
+        let y = std::fs::read_to_string(d.join("mod.yaml")).unwrap();
+        put(&d, "mod.yaml", format!("{y}layout:\n  id: ribbon\n  title: \"Card ribbon\"\n  main: ui/layout.js\n{extra}"));
+        run(&d)
+    };
+    let f = mk("ly0", "");
+    assert_eq!(rules(&f, "layout").len(), 1, "{f:?}");
+    let f = mk("ly1", "provides: \"revised-home-layout\"\n");
+    assert_eq!(rules(&f, "layout").len(), 1, "{f:?}");
+    let f = mk("ly2", "provides: \"revised-home-layout\"\nconflicts: \"revised-home-layout\"\n");
+    assert!(f.is_empty(), "{f:?}");
+    // a layout alone (no home, no app) is a valid project
+    let d = std::env::temp_dir().join(format!("rsdk-l-ly3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("ui")).unwrap();
+    put(&d, "mod.yaml", "name: l\nversion: 1.0.0\ntargetCMU: \"74.00.324A\"\ndepends: \"revised-home (>= 2)\"\n\
+        provides: \"revised-home-layout\"\nconflicts: \"revised-home-layout\"\nlayout:\n  id: ribbon\n  title: \"R\"\n  main: ui/nope.js\n");
+    let f = run(&d);
+    assert_eq!(rules(&f, "layout").len(), 1, "missing main: {f:?}");
+}
+
+#[test]
+fn lint_home_fields() {
+    let dep = "depends: \"revised-home (>= 2)\"\n";
+    for w in [
+        "  - id: np\n    title: \"1234567890123456789012345\"\n    sizes: [tall]\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"\"\n    sizes: [tall]\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: []\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall, huge]\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall, tall]\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    coin: radio\n    sizes: [tall]\n    main: ui/home/np.js\n",
+        "  - id: Np\n    title: \"T\"\n    sizes: [tall]\n    main: ui/home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall]\n    main: home/np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall]\n    main: ui/../np.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall]\n    main: ui/home/absent.js\n",
+        "  - id: np\n    title: \"T\"\n    sizes: [tall]\n    main: ui/home/np.js\n  - id: np\n    title: \"U\"\n    sizes: [line]\n    main: ui/home/np.js\n",
+    ] {
+        let f = run(&home_proj("hf", w, dep));
+        let h = rules(&f, "home");
+        assert_eq!((h.len(), f.len()), (1, 1), "{w}: {f:?}");
+        assert_eq!(h[0].level, Level::Error);
+    }
+    // 24 chars (multibyte counts as one), every coin and size
+    let w = "  - id: np-2\n    title: \"ééééééééééééééééééééééé1\"\n    coin: settings\n    sizes: [tall, wide, small, line]\n    main: ui/home/np.js\n";
+    let f = run(&home_proj("hf-ok", w, dep));
+    assert!(f.is_empty(), "{f:?}");
+}
+
+#[test]
+fn lint_palette_and_accent_hex() {
+    let dep = "depends: \"revised-home (>= 2)\"\n";
+    let f = run(&home_proj("pal0", NP, &format!("{dep}{}", HOME_PAL.replace("#1E88E5", "#E1121"))));
+    assert_eq!(rules(&f, "palette").len(), 1, "{f:?}");
+    assert_eq!(rules(&f, "palette")[0].level, Level::Error);
+    let f = run(&home_proj("pal1", NP, &format!("{dep}{HOME_PAL}")));
+    assert!(f.is_empty(), "{f:?}");
+
+    let d = home_proj("hex", NP, dep);
+    put(&d, "ui/home/x.js", "var c = \"#e11218\"; var d = \"#E112180\"; var e = \"#123456\"; var f = \"#éééééé\"; var g = \"#e11\";\n");
+    put(&d, "ui/home/x.css", ".a { color: #B50E13; }\n");
+    let f = run(&d);
+    let h = rules(&f, "accent-hex");
+    assert_eq!(h.len(), 2, "{f:?}");
+    assert!(h.iter().all(|x| x.level == Level::Warning));
+    assert_eq!((h[0].file.as_deref(), h[0].line, h[0].col), (Some("ui/home/x.css"), Some(1), Some(13)));
+    assert_eq!((h[1].file.as_deref(), h[1].line, h[1].col), (Some("ui/home/x.js"), Some(1), Some(10)));
+    // the provider of revised-home owns the accent: no warning
+    let y = std::fs::read_to_string(d.join("mod.yaml")).unwrap().replace(dep, "provides: \"revised-home (= 2)\"\n");
+    put(&d, "mod.yaml", y);
+    assert!(run(&d).is_empty(), "{:?}", run(&d));
+}
