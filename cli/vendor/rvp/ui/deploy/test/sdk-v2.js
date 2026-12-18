@@ -160,6 +160,24 @@ var hw = R.host.mountWidget("a/one", new Node("div"), "tall");
 assert.strictEqual(wd.starts, 1); wd.push("x"); assert.deepStrictEqual(wvals, ["x"]);
 hw.unmount(); assert.strictEqual(wd.stops, 1);
 wd.push("y"); assert.deepStrictEqual(wvals, ["x"]);
+// a widget's data subscriber that throws disables the widget: on a later push, and on the replay in render
+var wHome = 0; R.on("home", function () { wHome++; });
+var wthrow = false; R.home("b/two", { render: function (c) { c.data("wtopic", function () { if (wthrow) throw new Error("data"); }); } });
+R.host.mountWidget("b/two", new Node("div"), "tall");
+wHome = 0; wthrow = true; wd.push("z");
+assert.strictEqual(wHome, 1);
+assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
+boot(REG);
+R.provide("wtopic", { start: function (push) { push("now"); }, stop: function () {} });
+R.home("b/two", { render: function (c) { c.data("wtopic", function () { throw new Error("data"); }); } });
+assert.strictEqual(R.host.mountWidget("b/two", new Node("div"), "tall"), null);
+assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
+boot(REG);   // a value already there: the replay inside render throws
+var pw = null; R.provide("wtopic", { start: function (push) { pw = push; }, stop: function () {} });
+R.data("wtopic", function () {}); pw("old");
+R.home("b/two", { render: function (c) { c.data("wtopic", function () { throw new Error("data"); }); } });
+assert.strictEqual(R.host.mountWidget("b/two", new Node("div"), "tall"), null);
+assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
 
 // ---- layouts -------------------------------------------------------------------
 boot(REG);

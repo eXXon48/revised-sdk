@@ -295,6 +295,8 @@ palette:                     # skin colours; only for the skin that provides rev
 ```
 
 - Several widgets may share one `main` file; each file is loaded once.
+- A layout with `widgets` settings (see the package settings docs) lists the widgets of every
+  installed package in its picker; a widget does not need to know the layout.
 - `coin` is the main-menu entry the widget belongs to. A layout that attaches lines to the menu
   entries puts the widget's `line` on that entry's card; the default Home screen ignores it.
 
@@ -305,6 +307,7 @@ Slot shapes (screen 800 x 480 px):
 | `tall` | 284 x 396 px | the widget area of the default Home screen |
 | `wide` | 400 x 170 px | dashboard rows |
 | `small` | 200 x 170 px | dashboard and grid tiles |
+| `xwide` | 760 x 170 px | full-width dashboard rows |
 | `line` | text only: a title and 1 or 2 short lines | ribbon cards, grid tiles, minimal layouts |
 
 #### Widgets

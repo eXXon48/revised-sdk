@@ -373,7 +373,7 @@ dependencies = [
 [[package]]
 name = "rvp"
 version = "0.1.0"
-source = "git+https://github.com/eXXon48/cmu-re-store?rev=370dddccfc79c45ae20b8c55797226aa91fb6f58#370dddccfc79c45ae20b8c55797226aa91fb6f58"
+source = "git+https://github.com/eXXon48/cmu-re-store?rev=30b4abc778113fb855d3911f4e58891b08910482#30b4abc778113fb855d3911f4e58891b08910482"
 dependencies = [
  "base64",
  "blake2",

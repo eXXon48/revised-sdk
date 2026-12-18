@@ -175,3 +175,102 @@ fn pack_rejects_unknown_placeholder() {
     let e = pack_dir(&d).unwrap_err().to_string();
     assert!(e.contains("nope"), "{e}");
 }
+
+// ---- widgets: an ordered list of Home widget keys ----
+
+fn with_widgets(f: impl Fn(&mut Value)) -> Value {
+    let mut c = example();
+    let mut w = json!({ "key": "slots", "type": "widgets", "label": "Widgets", "shapes": ["wide", "small"], "max": 3 });
+    f(&mut w);
+    c["fields"].as_array_mut().unwrap().push(w);
+    c
+}
+
+fn wcfg() -> rvp::config::Config {
+    parsed(with_widgets(|_| {})).unwrap().config.unwrap()
+}
+
+#[test]
+fn widgets_schema_rules() {
+    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+        ("no shapes", Box::new(|w| w["shapes"] = json!([]))),
+        ("unknown shape", Box::new(|w| w["shapes"] = json!(["huge"]))),
+        ("dup shape", Box::new(|w| w["shapes"] = json!(["wide", "wide"]))),
+        ("max 0", Box::new(|w| w["max"] = 0.into())),
+        ("max 17", Box::new(|w| w["max"] = 17.into())),
+        ("default bad key", Box::new(|w| w["default"] = json!(["A/b"]))),
+        ("default dup", Box::new(|w| w["default"] = json!(["a/b", "a/b"]))),
+        ("default over max", Box::new(|w| w["default"] = json!(["a/b", "c/d", "e/f", "g/h"]))),
+        ("default not a list", Box::new(|w| w["default"] = json!("a/b"))),
+    ];
+    for (what, f) in cases {
+        assert!(parsed(with_widgets(f)).is_err(), "accepted: {what}");
+    }
+    let c = parsed(with_widgets(|w| { w.as_object_mut().unwrap().remove("max"); w["shapes"] = json!(["xwide"]); })).unwrap().config.unwrap();
+    assert_eq!(serde_json::to_value(&c.fields[4]).unwrap(),
+        json!({ "key": "slots", "type": "widgets", "label": "Widgets", "shapes": ["xwide"], "max": 8 }));
+}
+
+#[test]
+fn widgets_values() {
+    let c = wcfg();
+    let with = |x: Value| {
+        let mut v = c.defaults();
+        v.insert("slots".into(), x);
+        v
+    };
+    for ok in [json!([]), json!(["a-b/c"]), json!(["a.b_c/d"]), json!(["a/b", "c/d", "e/f"])] {
+        c.check_values(&with(ok.clone())).unwrap_or_else(|e| panic!("refused {ok}: {e}"));
+    }
+    for bad in [json!("a/b"), json!(["A/b"]), json!(["ab"]), json!(["a/b/c"]), json!(["a/"]), json!(["/b"]),
+                json!(["a/b.c"]), json!([".a/b"]), json!(["a/b", "a/b"]), json!(["a/b", "c/d", "e/f", "g/h"]), json!([1])] {
+        assert!(c.check_values(&with(bad.clone())).is_err(), "accepted {bad}");
+    }
+    let long = format!("{}/b", "a".repeat(65));
+    assert!(c.check_values(&with(json!([long]))).is_err(), "accepted a 65-char part");
+}
+
+#[test]
+fn widgets_render() {
+    let c = wcfg();
+    let r = |x: Value| {
+        let mut v = c.defaults();
+        v.insert("slots".into(), x);
+        c.render("[{{ slots }}]", &v).unwrap()
+    };
+    assert_eq!(r(json!([])), "[]");
+    assert_eq!(r(json!(["a/b"])), "[a/b]");
+    assert_eq!(r(json!(["a/b", "c/d", "e/f"])), "[a/b,c/d,e/f]");
+}
+
+#[test]
+fn widgets_default_and_merge() {
+    let c = wcfg();
+    assert_eq!(c.defaults()["slots"], json!([]));
+    let mut old = c.defaults();
+    old.insert("slots".into(), json!(["a/b"]));
+    assert_eq!(c.merge(&old)["slots"], json!(["a/b"]));
+    old.insert("slots".into(), json!(["BAD"]));
+    assert_eq!(c.merge(&old)["slots"], json!([]));
+}
+
+#[test]
+fn widgets_default_ok() {
+    let c = parsed(with_widgets(|w| w["default"] = json!(["a/b", "c.d/e"]))).unwrap().config.unwrap();
+    assert_eq!(c.defaults()["slots"], json!(["a/b", "c.d/e"]));
+    assert_eq!(c.render("[{{ slots }}]", &c.defaults()).unwrap(), "[a/b,c.d/e]");
+    assert_eq!(serde_json::to_value(&c.fields[4]).unwrap()["default"], json!(["a/b", "c.d/e"]));
+}
+
+#[test]
+fn widgets_default_uninstalled() {
+    // preset keys name widgets that may not be installed: they still validate
+    let c = parsed(with_widgets(|w| w["default"] = json!(["not-installed/x"]))).unwrap().config.unwrap();
+    c.check_values(&c.defaults()).unwrap();
+}
+
+#[test]
+fn old_kinds_unchanged() {
+    let canon = String::from_utf8(parsed(example()).unwrap().to_canonical_json().unwrap()).unwrap();
+    assert!(!canon.contains("widgets") && !canon.contains("shapes"), "{canon}");
+}

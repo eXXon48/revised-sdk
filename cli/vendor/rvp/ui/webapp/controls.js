@@ -218,6 +218,7 @@ var RevisedTestApp = (function () {
     ".rvp-off{margin:0 20px 16px;padding:4px 16px 12px;border:1px solid #3A3D46;border-radius:5px;}" +
     ".rvp-offl{margin:4px 0 0 22px;padding:0;color:#FFFFFF;font-size:15px;line-height:24px;}" +
     ".rvp-cfg.dis{opacity:0.4;cursor:default;}" +
+    ".rvp-optsz{margin-left:10px;font-size:16px;color:#888888;}" +
     ".rvp-cfg.rvp-edit{border-left:4px solid #E11218;padding-left:16px;}" +
     ".rvp-cfg.rvp-edit .rvp-cfgval{color:#FFFFFF;font-weight:600;}" +
     ".rvp-btn.dis{background:#1C1C1C;border:1px solid #2A2A2A;color:#5A5A5A;cursor:default;}" +
@@ -225,6 +226,7 @@ var RevisedTestApp = (function () {
     ".rvp-dlabel{text-align:center;line-height:46px;font-size:15px;color:#CFCFCF;}" +
     ".rvp-dhandle{position:absolute;left:0;top:0;width:70px;height:46px;z-index:1;border-radius:5px;" + RED + "}" +
     ".rvp-line{font-size:15px;color:#CFCFCF;line-height:24px;margin:6px 0;}" +
+    ".rvp-more{color:#FF2A30;cursor:pointer;padding:2px 4px;}" +
     ".rvp-shots{position:relative;margin:12px 0;white-space:nowrap;}" +
     ".rvp-shot{display:inline-block;vertical-align:top;width:232px;height:130px;margin-right:12px;background:#1E1E1E;border:1px solid #2A2A2A;overflow:hidden;cursor:pointer;}" +
     ".rvp-shot.rvp-grey{background:#3A3A3A;}" +
@@ -941,7 +943,20 @@ var RevisedTestApp = (function () {
       // locked: an installed package needs it (sys-time, sys-trust); the daemon refuses the uninstall too
       if (pkg.state !== "available" && pkg.config) row.appendChild(btn("Configuration", function () { openConfig(name); }));
       if (pkg.state !== "available" && !pkg.locked) row.appendChild(btn("Remove", function () { removePkg(pkg); }, true));
+      else if (pkg.state !== "available") row.appendChild(lockedRemove());
       return row;
+    }
+    // Remove of a package others need: looks disabled; a press opens Technical details at "Required by"
+    function lockedRemove() {
+      var node = btn("Remove", function () {
+        var reqBy;
+        topScreen().acc.chg = true;
+        show();
+        reqBy = container.querySelectorAll(".rvp-reqby")[0];
+        if (reqBy) scrollToFocused(reqBy);
+      });
+      node.className = "rvp-btn dis rvp-act";   // disabled look, still focusable and pressable
+      return node;
     }
     // Remove: auto-installed deps nothing else needs (orphans) are offered along, apt autoremove style
     function removePkg(pkg) {
@@ -955,7 +970,15 @@ var RevisedTestApp = (function () {
     // package settings: one row per field; select/switch change on Enter, range/number on the
     // knob while in edit mode (Enter toggles it); Apply sends the whole set once something changed
     function configValueText(field, value) {
-      var i;
+      var i, j, names = [], gone = 0;
+      if (field.type === "widgets") {   // picked labels in order; keys of removed widgets only counted
+        for (i = 0; i < value.length; i++) {
+          for (j = 0; j < field.options.length && field.options[j].value !== value[i]; j++) {}
+          if (j < field.options.length) names.push(field.options[j].label); else gone++;
+        }
+        if (gone) names.push("+" + gone + " not installed");
+        return names.length ? names.join(", ").replace(", +", " +") : "None";
+      }
       if (field.type === "select") for (i = 0; i < field.options.length; i++) if (field.options[i].value === value) return field.options[i].label;
       return String(value);
     }
@@ -984,8 +1007,15 @@ var RevisedTestApp = (function () {
       document.addEventListener("mouseup", release, false);
     }
     // one settings row; returns true when its value differs from the installed config
+    function sameValue(a, b) { return Array.isArray(a) ? String(a) === String(b) : a === b; }   // widgets: arrays by content
     function configRow(view, screen, config, index) {
       var field = config.fields[index], row = view.appendChild(el("div", "rvp-cfg rvp-act" + (screen.edit === index ? " rvp-edit" : ""))), group, track, pct;
+      if (field.type === "widgets" && !field.options.length && !screen.vals[field.key].length) {   // nothing to pick
+        row.className = "rvp-cfg";
+        row.appendChild(el("span", "rvp-cfgval", "No widgets installed"));
+        row.appendChild(document.createTextNode(field.label));
+        return false;
+      }
       if (field.type === "switch") row.appendChild(el("span", "rvp-cfgval rvp-sw" + (screen.vals[field.key] ? " on" : ""))).appendChild(el("span", "rvp-swk"));   // toggle: track + knob
       else if (field.type === "number") {   // input group: [-] value [+]; a tap steps by 1, no edit mode
         group = row.appendChild(el("span", "rvp-cfgval rvp-num"));
@@ -1004,6 +1034,11 @@ var RevisedTestApp = (function () {
       }
       row.onclick = function (e) {
         var options = field.options, j;
+        if (field.type === "widgets") {   // own screen, multi-pick
+          push({ kind: "pick", name: screen.name, cfg: screen, f: field });
+          focusIndex = headerFocusCount; paintFocus();
+          return;
+        }
         if (field.type === "select") {   // own screen: a long list (timezones) must not cycle
           for (j = 0; j < options.length && options[j].value !== screen.vals[field.key]; j++) {}
           push({ kind: "pick", name: screen.name, cfg: screen, f: field });
@@ -1015,7 +1050,7 @@ var RevisedTestApp = (function () {
         else screen.edit = screen.edit === index ? -1 : index;
         show();
       };
-      return screen.vals[field.key] !== config.values[field.key];
+      return !sameValue(screen.vals[field.key], config.values[field.key]);
     }
     function configView(screen) {
       var pkg = catalogItem(screen.name), config = pkg.config, view = el("div", "rvp-page"), changed = false, i;
@@ -1030,9 +1065,34 @@ var RevisedTestApp = (function () {
       } : null));
       return view;
     }
+    // widgets: Enter toggles a row (picks numbered in order, unpicked rows dim at max), Back returns
+    function multiPickView(screen, view) {
+      var f = screen.f, picked = screen.cfg.vals[f.key], options = f.options, live = [], i;
+      // keys of removed widgets (not in options) neither count toward max nor survive a toggle
+      for (i = 0; i < picked.length; i++) if (options.some(function (x) { return x.value === picked[i]; })) live.push(picked[i]);
+      for (i = 0; i < options.length; i++) {
+        (function (o) {
+          var at = live.indexOf(o.value), full = at < 0 && live.length >= f.max;
+          var row = view.appendChild(el("div", "rvp-cfg rvp-act" + (full ? " dis" : "")));
+          row.appendChild(el("span", "rvp-cfgval", at < 0 ? "" : String(at + 1)));
+          row.appendChild(el("span", "rvp-optl", o.label));
+          row.appendChild(el("span", "rvp-optsz", o.sizes.join(", ")));
+          row.onclick = function () {
+            var next = [], j;
+            if (full) return;
+            for (j = 0; j < live.length; j++) if (live[j] !== o.value) next.push(live[j]);   // a new array per toggle
+            if (at < 0) next.push(o.value);
+            screen.cfg.vals[f.key] = next;
+            show();
+          };
+        })(options[i]);
+      }
+      return view;
+    }
     function pickView(screen) {   // select options; Enter picks and returns, Back leaves the value
       var view = el("div", "rvp-page"), options = screen.f.options, i;
       view.appendChild(el("div", "rvp-ptitle", screen.f.label));
+      if (screen.f.type === "widgets") return multiPickView(screen, view);
       for (i = 0; i < options.length; i++) {
         (function (value) {
           var row = view.appendChild(el("div", "rvp-cfg rvp-act"));
@@ -1113,7 +1173,7 @@ var RevisedTestApp = (function () {
     }
     // page accordions: About, What's new, Technical details
     function pageDetails(view, screen, pkg) {
-      var about = el("div"), lines = (pkg.description || "").split("\n"), accs, news, tech, files, i;
+      var about = el("div"), lines = (pkg.description || "").split("\n"), accs, news, tech, files, shown, more, i;
       for (i = 0; i < lines.length; i++) if (lines[i]) about.appendChild(el("div", "rvp-p", lines[i]));
       accs = view.appendChild(el("div", "rvp-accs"));
       accordion(accs, screen, "about", "About", about);
@@ -1128,13 +1188,35 @@ var RevisedTestApp = (function () {
       files = pkg.files || [];
       if (pkg.path) { files = []; for (i = 0; i < (pkg.overrides || []).length; i++) files.push(pkg.overrides[i].live); }
       tech = el("div", "rvp-chg");
+      tech.appendChild(el("div", "rvp-line", "Package ID: " + pkg.name));
+      tech.appendChild(el("div", "rvp-line", "Source: " + sourceText(pkg)));
+      if (pkg.devOnly) tech.appendChild(el("div", "rvp-line", "Developer mode only"));
       tech.appendChild(el("div", "rvp-line", permLine(pkg)));
       if (pkg.depends) tech.appendChild(el("div", "rvp-line", "Requires: " + pkg.depends));
       if (pkg.provides) tech.appendChild(el("div", "rvp-line", "Provides: " + pkg.provides));
+      if (pkg.requiredBy && pkg.requiredBy.length) tech.appendChild(el("div", "rvp-line rvp-reqby", "Required by: " + titles(pkg.requiredBy)));
+      if (pkg.auto && pkg.installed) tech.appendChild(el("div", "rvp-line", "Installed automatically as a dependency"));
       if (pkg.conflicts) tech.appendChild(el("div", "rvp-line", "Conflicts: " + pkg.conflicts));
+      // the file list goes last; past FILES_SHOWN it folds behind "more"
       if (files.length) tech.appendChild(el("div", "rvp-line", "Overrides " + files.length + (files.length === 1 ? " stock file:" : " stock files:")));
-      for (i = 0; i < files.length; i++) tech.appendChild(el("div", null, files[i]));
+      shown = screen.allFiles || files.length <= FILES_SHOWN ? files.length : FILES_SHOWN;
+      for (i = 0; i < shown; i++) tech.appendChild(el("div", null, files[i]));
+      if (shown < files.length) {
+        more = tech.appendChild(el("div", null, "and " + (files.length - shown) + " files "));
+        more.appendChild(el("span", "rvp-more rvp-act", "more")).onclick = function () { screen.allFiles = true; show(); };
+      }
       accordion(accs, screen, "chg", "Technical details", tech);
+    }
+    var FILES_SHOWN = 5;
+    function sourceText(pkg) {
+      if (pkg.path) return pkg.unsigned ? "USB file, unsigned" : "USB file, signed";
+      if (pkg.installed && pkg.unsigned) return "USB file, unsigned (developer mode)";
+      return pkg.installed ? "Signed package" : "Revised catalog";
+    }
+    function titles(names) {   // package names as their catalog titles
+      var out = [], i, item;
+      for (i = 0; i < names.length; i++) { item = catalogItem(names[i]); out.push(item && item.title ? item.title : names[i]); }
+      return out.join(", ");
     }
     // package page, laid out like a phone store listing
     function pageView(screen) {
