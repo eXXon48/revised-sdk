@@ -41,6 +41,13 @@ cp $P/stub/data/integration/developer_mode_GuiConfig.js /data/integration/
 # the daemon relays the ctl FIFO (eval, keys) only while cmu-re-dev-bridge is installed; the stub
 # injector evals by itself, so an empty jail file stands in for the package
 mkdir -p $SIM/cmu-re/pkg/cmu-re-dev-bridge/ui && : > $SIM/cmu-re/pkg/cmu-re-dev-bridge/ui/bridge.js
+# the store itself is installed on every unit: record it, so packages that depend on it install
+mkdir -p $SIM/cmu-re/pkg/.state/installed
+cp /opt/revised/store/cmu-re-store.core $SIM/cmu-re/pkg/.state/installed/
+mkdir -p $SIM/cmu-re/pkg/cmu-re-store/ui && echo "preview record" > $SIM/cmu-re/pkg/cmu-re-store/ui/record.txt
+SV=$(cat /opt/revised/store/cmu-re-store.version)
+printf '{"packages":[{"name":"cmu-re-store","version":"%s","depends":"","conflicts":"","overrides":[],"captured":[]}],"pending":null}' \
+  "$SV" > $SIM/cmu-re/pkg/.state/installed.json
 
 # The daemon asks the api to confirm every unsigned install: api-stub.js stands in for it.
 # --log-frames on: `preview eval` reads the replies from the daemon log.
