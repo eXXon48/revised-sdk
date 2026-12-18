@@ -126,7 +126,8 @@ impl Palette {
 }
 
 pub const COINS: [&str; 5] = ["navigation", "entertainment", "communication", "applications", "settings"];
-pub const SHAPES: [&str; 4] = ["tall", "wide", "small", "line"];
+/// The store's slot shapes, so lint and the widgets settings accept the same list.
+pub use rvp::config::SHAPES;
 /// The virtual package of the Home API host, and the version that has widgets, layouts and the palette.
 pub const REVISED_HOME: &str = "revised-home";
 pub const HOME_API: &str = "2";
