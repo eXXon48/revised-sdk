@@ -44,6 +44,7 @@ mkdir -p $SIM/cmu-re/pkg/cmu-re-dev-bridge/ui && : > $SIM/cmu-re/pkg/cmu-re-dev-
 # the store itself is installed on every unit: record it, so packages that depend on it install
 mkdir -p $SIM/cmu-re/pkg/.state/installed
 cp /opt/revised/store/cmu-re-store.core $SIM/cmu-re/pkg/.state/installed/
+mkdir -p $SIM/cmu-re/pkg/cmu-re-store/ui && echo "preview record" > $SIM/cmu-re/pkg/cmu-re-store/ui/record.txt
 SV=$(cat /opt/revised/store/cmu-re-store.version)
 printf '{"packages":[{"name":"cmu-re-store","version":"%s","depends":"","conflicts":"","overrides":[],"captured":[]}],"pending":null}' \
   "$SV" > $SIM/cmu-re/pkg/.state/installed.json
