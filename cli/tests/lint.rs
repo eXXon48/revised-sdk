@@ -420,7 +420,7 @@ fn lint_home_fields() {
         assert_eq!(h[0].level, Level::Error);
     }
     // 24 chars (multibyte counts as one), every coin and size
-    let w = "  - id: np-2\n    title: \"ééééééééééééééééééééééé1\"\n    coin: settings\n    sizes: [tall, wide, small, line]\n    main: ui/home/np.js\n";
+    let w = "  - id: np-2\n    title: \"ééééééééééééééééééééééé1\"\n    coin: settings\n    sizes: [tall, wide, small, line, xwide]\n    main: ui/home/np.js\n";
     let f = run(&home_proj("hf-ok", w, dep));
     assert!(f.is_empty(), "{f:?}");
 }
