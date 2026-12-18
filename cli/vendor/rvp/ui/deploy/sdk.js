@@ -614,8 +614,14 @@
     var list = t.subs.slice(0), i;
     t.has = true; t.value = value;
     for (i = 0; i < list.length; i++) {
+      if (list[i].key && disabled[list[i].key]) continue;   // its widget failed earlier in this loop
       try { list[i].fn(value); }
-      catch (e) { logMsg("data subscriber of \"" + name + "\" threw, removed: " + e, list[i].key); dropSub(t, name, list[i]); }
+      catch (e) {
+        dropSub(t, name, list[i]);
+        // a widget's subscriber: the first throw disables that widget, as for its other handlers
+        if (list[i].key) homeFail(list[i].key, "data subscriber of \"" + name + "\"", e);
+        else logMsg("data subscriber of \"" + name + "\" threw, removed: " + e);
+      }
     }
   }
   function startTopic(t, name) {
@@ -647,7 +653,13 @@
     t.subs.push(sub);
     if (t.has) {
       try { fn(t.value); }
-      catch (e) { logMsg("data subscriber of \"" + name + "\" threw, removed: " + e, key); dropSub(t, name, sub); return function () {}; }
+      catch (e) {
+        dropSub(t, name, sub);
+        // inside a widget's render: disable it; the mount then returns null
+        if (key) fail(key, "data subscriber of \"" + name + "\"", e);
+        else logMsg("data subscriber of \"" + name + "\" threw, removed: " + e);
+        return function () {};
+      }
     }
     startTopic(t, name);
     return function () { dropSub(t, name, sub); };
@@ -711,7 +723,9 @@
         return off;
       }
     };
+    // a data subscriber that threw during render has disabled the widget already
     if (!guard("render", function () { impl.render(ctx); })) return null;
+    if (disabled[key]) { unmount(); return null; }
     return {
       available: function () { return avail; },
       onAvailable: function (fn) { if (typeof fn === "function") availFns.push(fn); },

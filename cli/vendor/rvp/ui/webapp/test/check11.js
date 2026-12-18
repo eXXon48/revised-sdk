@@ -201,6 +201,28 @@ assert(/Permissions: \w+, \w+/.test(pt), pt);
 t.key(8); openPage(t, "T a3");
 assert.deepStrictEqual(t.host.querySelectorAll(".rvp-acc").map(text), ["About", "Technical details"], "nothing new: About + Technical details (permissions)");
 
+// ---- tech_details_lines: id, source, required by, auto; files fold past 5, list last ----
+var many = []; for (var fi = 1; fi <= 8; fi++) many.push("/jci/f" + fi);
+t = mk(C([I("sk", { state: "installed", installed: "1.0.0", locked: true, requiredBy: ["nv"], auto: true, files: many }),
+  I("nv", { title: "Navigation", state: "installed", installed: "1.0.0" })]));
+openPage(t, "T sk");
+var tb = t.host.querySelectorAll(".rvp-accb")[1];
+assert.strictEqual(tb.style.display, "none", "Technical details collapsed");
+btn(t, "Remove").onclick();
+tb = t.host.querySelectorAll(".rvp-accb")[1];
+assert.strictEqual(tb.style.display, "block", "locked Remove opens Technical details");
+var tl = tb.children.map(text);
+assert.deepStrictEqual(tl.slice(0, 6), ["Package ID: sk", "Source: Signed package", "Permissions: None",
+  "Required by: Navigation", "Installed automatically as a dependency", "Overrides 8 stock files:"], tl.join(" | "));
+assert.deepStrictEqual(tl.slice(6), ["/jci/f1", "/jci/f2", "/jci/f3", "/jci/f4", "/jci/f5", "and 3 files more"], "first 5 files, then more");
+tb.querySelectorAll(".rvp-more")[0].onclick();
+tl = t.host.querySelectorAll(".rvp-accb")[1].children.map(text);
+assert.strictEqual(tl[tl.length - 1], "/jci/f8", "more: whole list, still last");
+assert.strictEqual(tl.length, 14);
+t.key(8); openPage(t, "Navigation"); tl = t.host.querySelectorAll(".rvp-accb")[1].children.map(text);
+assert(tl.indexOf("Required by") < 0 && text(t.host).indexOf("Installed automatically") < 0 && tl[1] === "Source: Signed package", tl.join(" | "));
+assert.deepStrictEqual(btns(t), ["Remove"]); assert(!hasCls(btn(t, "Remove"), "dis"), "unlocked Remove is live");
+
 // ---- rate_visibility ---------------------------------------------------------------------------
 t = mk(C([I("a1", { state: "installed", installed: "1.0.0" }), I("a2")]));
 openPage(t, "T a1"); assert(hasRate(t), "linked + installed: Rate"); t.key(8);
@@ -370,6 +392,64 @@ btn(t, "Configuration").onclick();
 t.ctl.onDaemon(C([I("skin", { title: "Skin" })]));
 assert(!t.host.querySelectorAll(".rvp-cfg").length, "uninstalled: Config screen left");
 
+// ---- config_widgets_*: a widgets field picks an ordered list from the installed widgets ----
+var WOPT = [{ label: "Alpha", value: "p2/c", sizes: ["small", "wide"] }, { label: "Beta", value: "p1/a", sizes: ["wide"] }];
+function wItem(value, o) {
+  o = o || {};
+  var f = { key: "w", type: "widgets", label: "Widgets", shapes: ["wide", "small"], max: o.max || 8, options: o.options || WOPT };
+  return I("rv", { state: "installed", installed: "1.0.0", title: "Rv", config: { fields: [f, CFG.fields[3]], values: { w: value, clock: true } } });
+}
+function wOpen(value, o) { var x = mk(C([wItem(value, o)])); openPage(x, "Rv"); btn(x, "Configuration").onclick(); return x; }
+function wRow(x) { return text(x.host.querySelectorAll(".rvp-cfg")[0].querySelectorAll(".rvp-cfgval")[0]); }
+function wPicks(x) { return x.host.querySelectorAll(".rvp-cfg").map(function (r) { var v = r.querySelectorAll(".rvp-cfgval")[0]; return v ? text(v) : ""; }); }
+// ---- config_widgets_row ----
+assert.strictEqual(wRow(wOpen([])), "None");
+assert.strictEqual(wRow(wOpen(["p2/c", "p1/a"])), "Alpha, Beta");
+assert.strictEqual(wRow(wOpen(["p2/c", "gone/x"])), "Alpha +1 not installed");
+// ---- config_widgets_pick ----
+t = wOpen([]);
+t.key(13);
+assert.deepStrictEqual(t.host.querySelectorAll(".rvp-optl").map(text), ["Alpha", "Beta"], "multi-pick lists the options");
+assert.deepStrictEqual(t.host.querySelectorAll(".rvp-optsz").map(text), ["small, wide", "wide"], "sizes shown");
+t.host.querySelectorAll(".rvp-cfg")[1].onclick(); t.host.querySelectorAll(".rvp-cfg")[0].onclick();
+assert.deepStrictEqual(wPicks(t), ["2", "1"], "order numbers follow the picks");
+t.host.querySelectorAll(".rvp-cfg")[1].onclick();
+assert.deepStrictEqual(wPicks(t), ["1", ""], "untoggle renumbers");
+assert(text(t.host).indexOf("Widgets") >= 0, "still on the pick screen after a toggle");
+t.key(8);
+assert.strictEqual(wRow(t), "Alpha", "Back keeps the picks");
+// ---- config_widgets_max ----
+t = wOpen(["p2/c"], { max: 1 });
+t.key(13);
+var wr = t.host.querySelectorAll(".rvp-cfg");
+assert(hasCls(wr[1], "dis") && !hasCls(wr[0], "dis"), "the full list dims the unpicked rows");
+wr[1].onclick();
+assert.deepStrictEqual(wPicks(t), ["1", ""], "a dimmed row does nothing");
+t = wOpen(["gone/x"], { max: 1 });   // the only pick was uninstalled: the list is not full
+t.key(13);
+assert(!hasCls(t.host.querySelectorAll(".rvp-cfg")[0], "dis"), "removed keys do not count toward max");
+t.host.querySelectorAll(".rvp-cfg")[0].onclick();
+assert.deepStrictEqual(wPicks(t), ["1", ""], "a new pick replaces the removed key");
+// ---- config_widgets_unknown_kept ----
+t = wOpen(["gone/x"]);
+t.host.querySelectorAll(".rvp-cfg")[1].onclick();   // switch Off
+btn(t, "Apply").onclick();
+assert.deepStrictEqual(lastStore(t).value.values.w, ["gone/x"], "an unknown key survives an Apply of another field");
+t = wOpen(["gone/x"]);
+t.key(13); t.host.querySelectorAll(".rvp-cfg")[0].onclick(); t.key(8);
+btn(t, "Apply").onclick();
+assert.deepStrictEqual(lastStore(t).value.values.w, ["p2/c"], "a toggle drops the unknown key");
+// ---- config_widgets_empty ----
+t = wOpen([], { options: [] });
+assert.strictEqual(wRow(t), "No widgets installed");
+assert(!hasCls(t.host.querySelectorAll(".rvp-cfg")[0], "rvp-act"), "nothing to pick: not focusable");
+// ---- config_widgets_apply ----
+t = wOpen([]);
+t.key(13); t.host.querySelectorAll(".rvp-cfg")[1].onclick(); t.host.querySelectorAll(".rvp-cfg")[0].onclick(); t.key(8);
+btn(t, "Apply").onclick();
+assert(Array.isArray(lastStore(t).value.values.w), "sent as an array");
+assert.deepStrictEqual(lastStore(t).value.values.w, ["p1/a", "p2/c"], "in pick order");
+
 // ---- update_confirm_lists_versions ----------------------------------------------------------------
 t = mk(C([I("t-basic", { state: "update", installed: "1.0.0", version: "2.0.0" })]));
 openPage(t, "T t-basic"); btn(t, "Update").onclick();
@@ -459,7 +539,8 @@ openPage(t, "Revised Store"); assert.deepStrictEqual(btns(t), ["Update"], "store
 btn(t, "Update").onclick();
 assert.deepStrictEqual([lastStore(t).action, lastStore(t).value], ["plan-update", { name: "cmu-re-store" }]); t.key(8);
 section(t, "SysMods");
-openPage(t, "T st"); assert.deepStrictEqual(btns(t), [], "locked: no Remove");
+openPage(t, "T st"); assert.deepStrictEqual(btns(t), ["Remove"], "locked: Remove shown disabled");
+assert(hasCls(btn(t, "Remove"), "dis"), "locked Remove looks disabled");
 
 // ---- filter_chips --------------------------------------------------------------------------------
 t = mk(C([I("a1", { state: "installed", installed: "1.0.0" }), I("a2"), I("a3", { state: "update", installed: "0.9.0" })]));

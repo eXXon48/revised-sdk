@@ -43,6 +43,29 @@ pub enum Kind {
         #[serde(default = "off")]
         off: String,
     },
+    /// Ordered list of Home widget keys (`pkg/id`) the user picks from the installed widgets.
+    /// Installation is not checked here: a key may name a widget that is gone.
+    Widgets {
+        shapes: Vec<String>,
+        #[serde(default = "widgets_max")]
+        max: usize,
+        /// Preset widget keys; the empty list when absent. Installation is not checked.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<Value>,
+    },
+}
+
+/// Widget shapes a `widgets` field may accept.
+pub const SHAPES: [&str; 5] = ["tall", "wide", "small", "line", "xwide"];
+
+fn widgets_max() -> usize {
+    8
+}
+
+/// `pkg/id`: a valid package name, then an id of 1..64 chars of `[a-z0-9-]`.
+pub fn widget_key_ok(k: &str) -> bool {
+    let id = |p: &str| (1..=64).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    k.split_once('/').is_some_and(|(a, b)| crate::pack::check_name("package", a).is_ok() && id(b))
 }
 
 fn on() -> String {
@@ -83,6 +106,7 @@ impl Field {
             Kind::Select { default, .. } => default.clone().into(),
             Kind::Range { default, .. } | Kind::Number { default, .. } => (*default).into(),
             Kind::Switch { default, .. } => (*default).into(),
+            Kind::Widgets { default, .. } => default.clone().unwrap_or_else(|| Value::Array(vec![])),
         }
     }
 
@@ -102,6 +126,12 @@ impl Field {
                 (n >= *min && n <= *max).then(|| n.to_string())
             }
             Kind::Switch { on, off, .. } => Some(if v.as_bool()? { on.clone() } else { off.clone() }),
+            Kind::Widgets { max, .. } => {
+                let a = v.as_array()?;
+                let mut seen = BTreeSet::new();
+                let keys = a.iter().map(|x| x.as_str().filter(|k| widget_key_ok(k) && seen.insert(*k))).collect::<Option<Vec<_>>>()?;
+                (keys.len() <= *max).then(|| keys.join(","))
+            }
         }
     }
 
@@ -140,6 +170,15 @@ impl Field {
                 }
             }
             Kind::Switch { .. } => {}
+            Kind::Widgets { shapes, max, .. } => {
+                let mut seen = BTreeSet::new();
+                if shapes.is_empty() || !shapes.iter().all(|s| SHAPES.contains(&s.as_str()) && seen.insert(s)) {
+                    return Err(err(format!("{k}: widgets needs shapes from {SHAPES:?}, at least one, no duplicates")));
+                }
+                if !(1..=16).contains(max) {
+                    return Err(err(format!("{k}: widgets max must be 1..16")));
+                }
+            }
         }
         if self.out(&self.default_value()).is_none() {
             return Err(err(format!("{k}: default is not a valid value")));

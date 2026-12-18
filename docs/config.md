@@ -113,7 +113,7 @@ It renders a CSS file and an INI file.
 | Key | Type | Meaning |
 |-----|------|---------|
 | `key` | string | Name used in templates as `{{ key }}`. Must match `[a-z][a-z0-9_]*` and be unique. |
-| `type` | string | `select`, `range`, `number` or `switch`. |
+| `type` | string | `select`, `range`, `number`, `switch` or `widgets`. |
 | `label` | string | Text shown in the store. Must not be blank. |
 | `default` | depends on type | Value on first install. Must be a valid value for the field. |
 
@@ -163,6 +163,23 @@ An on/off toggle.
 
 Template output: the `on` or `off` string. Example: `"on": "block", "off": "none"` for a CSS
 `display` value.
+
+### `widgets`
+
+An ordered list of Home widgets. The store lists the widgets of every installed package that
+support one of `shapes`; the user picks and orders them.
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `shapes` | array of string | At least 1, no duplicates: `tall`, `wide`, `small`, `line` or `xwide`. |
+| `max` | integer | Optional, default `8`, `1..16`. The most widgets the user may pick. |
+| `default` | array of string | Optional, default `[]`. Preset widget keys (`<package>/<id>`), at most `max`, no duplicates. |
+
+A value is a list of widget keys. A key may name a widget that is not installed (any more): the
+store does not check this, and the layout skips it when it draws.
+
+Template output: the keys joined with `,` (no spaces), or the empty string for an empty list.
+Example: `"cmu-re-widget-clock/today,cmu-re-data-bridge/calls"`.
 
 ### Output
 

@@ -132,6 +132,26 @@ fn build_passes_config_through() {
     assert!(f[0].msg.contains("config:"), "{:?}", f[0].msg);
 }
 
+#[test]
+fn build_accepts_widgets_field() {
+    let base = tmp("cfgw");
+    let proj = new_project(&base, "app", "t10").unwrap();
+    std::fs::write(proj.join("ui/settings.js.tpl"), "S({ a: \"{{ slot1 }}\", b: \"{{ slot2 }}\" });\n").unwrap();
+    let cfg = "config:\n  fields:\n    - { key: slot2, type: widgets, label: Widget 2, shapes: [small], default: [p/w] }\n    - { key: slot1, type: widgets, label: Widget 1, shapes: [xwide, wide, small] }\n  outputs:\n    - { template: ui/settings.js.tpl, path: ui/settings.js }\n  apply: none\n";
+    let y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    std::fs::write(proj.join("mod.yaml"), format!("{y}{cfg}")).unwrap();
+    let bytes = std::fs::read(build(&proj).unwrap()).unwrap();
+    let (m, _) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
+    let c = serde_json::to_value(m.config.expect("config in the manifest")).unwrap();
+    assert_eq!(
+        c["fields"][1],
+        serde_json::json!({"key":"slot1","type":"widgets","label":"Widget 1","shapes":["xwide","wide","small"],"max":8})
+    );
+    assert_eq!(c["fields"][0]["default"], serde_json::json!(["p/w"]));
+    std::fs::write(proj.join("mod.yaml"), format!("{y}{}", cfg.replace("[xwide, wide, small]", "[huge]"))).unwrap();
+    assert!(build(&proj).is_err(), "an unknown shape is refused");
+}
+
 fn set_rows(proj: &std::path::Path, rows: &str, background: bool) {
     let y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
     let mut out: Vec<String> = y.lines().filter(|l| !l.trim_start().starts_with("background:"))
