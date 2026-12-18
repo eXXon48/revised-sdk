@@ -42,8 +42,9 @@ cp $P/stub/data/integration/developer_mode_GuiConfig.js /data/integration/
 # injector evals by itself, so an empty jail file stands in for the package
 mkdir -p $SIM/cmu-re/pkg/cmu-re-dev-bridge/ui && : > $SIM/cmu-re/pkg/cmu-re-dev-bridge/ui/bridge.js
 # the store itself is installed on every unit: record it, so packages that depend on it install
-mkdir -p $SIM/cmu-re/pkg/.state
-SV=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' /opt/revised/store-manifest.json | head -n 1)
+mkdir -p $SIM/cmu-re/pkg/.state/installed
+cp /opt/revised/store/cmu-re-store.core $SIM/cmu-re/pkg/.state/installed/
+SV=$(cat /opt/revised/store/cmu-re-store.version)
 printf '{"packages":[{"name":"cmu-re-store","version":"%s","depends":"","conflicts":"","overrides":[],"captured":[]}],"pending":null}' \
   "$SV" > $SIM/cmu-re/pkg/.state/installed.json
 

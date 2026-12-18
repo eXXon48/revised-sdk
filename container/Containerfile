@@ -30,8 +30,16 @@ COPY --from=store src /store/src
 COPY --from=store vendor /store/vendor
 COPY --from=store stock /store/stock
 COPY --from=store daemon /store/daemon
-RUN cd /store && cargo build --release --locked --offline -p revised-daemon
+RUN cd /store && cargo build --release --locked --offline -p revised-daemon \
+    && cargo build --release --locked --offline --bin rvp-pack
 COPY --from=store local-sim/serve.js /store/serve.js
+# The store is installed on every unit, and packages may depend on it: the preview records it as
+# installed, with a core that holds only its manifest (name and version, no files).
+COPY --from=store ui/deploy/store-manifest.json /store/store-manifest.json
+RUN mkdir -p /store/record && v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' /store/store-manifest.json | head -n 1) \
+    && printf '{"formatVersion":1,"name":"cmu-re-store","version":"%s","author":"CMU-Revised","targetCMU":"74.00.324A","category":"System mods","description":"Revised Store (preview record)","minDaemon":"0.6.0","files":[]}' "$v" > /store/record/manifest.json \
+    && /store/target/release/rvp-pack --emit-core /store/record /store/cmu-re-store.core \
+    && echo "$v" > /store/cmu-re-store.version
 
 # ---- final ----
 FROM toolchain
@@ -45,9 +53,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=build /store/target/release/revised-daemon /opt/revised/bin/revised-daemon
 COPY --from=build /store/serve.js /opt/revised/sim/serve.js
 COPY --from=build /src/cli/target/release/revised-sdk /usr/local/bin/revised-sdk
+COPY --from=build /store/cmu-re-store.core /store/cmu-re-store.version /opt/revised/store/
 COPY preview /opt/revised/preview
-# the store version the preview records as installed (packages may depend on cmu-re-store)
-COPY --from=store ui/deploy/store-manifest.json /opt/revised/store-manifest.json
 # The preview runs the unit's HMI SDK itself, from the vendored store crate: one source, so the
 # overlay, the registry options (chrome, takeover) and RevisedHMI.service behave as on the unit.
 COPY cli/vendor/rvp/ui/deploy/sdk.js /opt/revised/preview/stub/preview/sdk.js
