@@ -236,7 +236,9 @@ RevisedHMI.home("<name>/<id>", {   // the key must be declared in home: of mod.y
 - `render` runs once per slot. A widget shown in two slots at once gets two calls, each with its own `ctx`.
 - A key that is not declared in `home:` is ignored and logged.
 - Keep updates to at most 2 per second.
-- A widget method that throws disables the widget for the HMI session and is logged.
+- A widget method or data subscriber that throws restarts the widget in place (a new `render`
+  into the same element), up to three times per HMI session; each throw is logged. After that the
+  widget gives up: a `line` widget is dropped, a card keeps its place and shows "<title> cannot start".
 
 #### Layouts
 

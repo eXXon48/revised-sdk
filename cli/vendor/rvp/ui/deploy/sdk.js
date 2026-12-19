@@ -614,12 +614,12 @@
     var list = t.subs.slice(0), i;
     t.has = true; t.value = value;
     for (i = 0; i < list.length; i++) {
-      if (list[i].key && disabled[list[i].key]) continue;   // its widget failed earlier in this loop
+      if (t.subs.indexOf(list[i]) < 0) continue;   // dropped earlier in this loop (its widget restarted or gave up)
       try { list[i].fn(value); }
       catch (e) {
         dropSub(t, name, list[i]);
-        // a widget's subscriber: the first throw disables that widget, as for its other handlers
-        if (list[i].key) homeFail(list[i].key, "data subscriber of \"" + name + "\"", e);
+        // a widget's subscriber: handled as a throw of that widget
+        if (list[i].fail) list[i].fail("data subscriber of \"" + name + "\"", e);
         else logMsg("data subscriber of \"" + name + "\" threw, removed: " + e);
       }
     }
@@ -647,16 +647,16 @@
     startTopic(t, name);
   }
   // a topic nobody provides stays silent; the last value is replayed at once
-  function subscribe(name, fn, key) {
-    var t = topicOf(name), sub = { fn: fn, key: key };
+  // onFail: the widget's handler for a throw of fn
+  function subscribe(name, fn, onFail) {
+    var t = topicOf(name), sub = { fn: fn, fail: onFail };
     if (typeof fn !== "function") return function () {};
     t.subs.push(sub);
     if (t.has) {
       try { fn(t.value); }
       catch (e) {
         dropSub(t, name, sub);
-        // inside a widget's render: disable it; the mount then returns null
-        if (key) fail(key, "data subscriber of \"" + name + "\"", e);
+        if (onFail) onFail("data subscriber of \"" + name + "\"", e);
         else logMsg("data subscriber of \"" + name + "\" threw, removed: " + e);
         return function () {};
       }
@@ -682,60 +682,111 @@
   // package code of a widget or layout threw: disable the key for the session and tell the host
   function homeFail(key, what, err) { fail(key, what, err); fire("home", {}); }
   function hasShape(decl, shape) { var i; for (i = 0; i < decl.sizes.length; i++) if (decl.sizes[i] === shape) return true; return false; }
+  // A widget that throws is restarted in place, up to RESTARTS times a session. Then it gives up:
+  // a line widget is dropped; a card keeps its place and shows "<title> cannot start".
+  var RESTARTS = 3, fails = {}, live = {};   // key -> throws this session; key -> mounted instances
+  function gaveUp(key) { return fails[key] > RESTARTS; }
+  function shownAs(key, shape) { return !disabled[key] || (gaveUp(key) && shape !== "line"); }
+  function cannotStart(el, title) {
+    var d = document.createElement("div");
+    el.innerHTML = "";
+    if (!el.style.position || el.style.position === "static") el.style.position = "relative";
+    d.style.cssText = "position:absolute; left:12px; right:12px; top:50%; margin-top:-10px; text-align:center; " +
+      "color:#888888; font-size:16px; line-height:20px";
+    d.textContent = title + " cannot start";
+    el.appendChild(d);
+  }
   function widgetsFor(shape) {
     var out = [], i, d, key;
     for (i = 0; i < homeDecl.length; i++) {
       d = homeDecl[i]; key = d.pkg + "/" + d.id;
-      if (widgetImpls[key] && !disabled[key] && d.sizes && hasShape(d, shape)) out.push({ key: key, title: d.title, coin: d.coin, sizes: d.sizes.slice(0) });
+      if (widgetImpls[key] && shownAs(key, shape) && d.sizes && hasShape(d, shape)) out.push({ key: key, title: d.title, coin: d.coin, sizes: d.sizes.slice(0) });
     }
     return out;
   }
   function mountWidget(key, el, shape) {
     var impl = widgetImpls[key], decl = declOf(homeDecl, key);
-    if (!impl || !decl || disabled[key]) return null;
-    var avail = true, availFns = [], offs = [], dead = false, title = decl.title;
-    function unmount() { dead = true; while (offs.length) offs.pop()(); }
-    // run a widget method; a throw disables the widget and unmounts this slot
-    function guard(what, fn) {
-      if (dead || disabled[key] || typeof fn !== "function") return false;
-      try { fn.call(impl); return true; } catch (e) { unmount(); homeFail(key, what, e); return false; }
+    if (!impl || !decl || !shownAs(key, shape)) return null;
+    var avail = true, availFns = [], offs = [], dead = false, broken = false, shown = false, run = 0, title = decl.title;
+    var inst = { giveUp: giveUp };
+    function stop() { run++; while (offs.length) offs.pop()(); }
+    function unmount() {
+      if (dead) return;
+      dead = true; stop();
+      var list = live[key] || [], i = list.indexOf(inst);
+      if (i >= 0) list.splice(i, 1);
     }
-    var ctx = {
-      root: el, shape: shape, assets: decl.base, palette: palette(),
-      lines: function (list) {
-        var i, div;
-        el.innerHTML = "";
-        for (i = 0; i < list.length; i++) { div = document.createElement("div"); div.textContent = list[i]; el.appendChild(div); }
-      },
-      title: function (text) { title = text; },
-      service: function (name) { return service(name, key); },
-      available: function (flag) {
-        var list, i;
-        flag = !!flag;
-        if (flag === avail) return;
-        avail = flag; list = availFns.slice(0);
-        for (i = 0; i < list.length; i++) { try { list[i](avail); } catch (e) { logMsg("onAvailable listener threw: " + e, key); } }
-      },
-      data: function (topic, fn) {
-        if (dead) return function () {};
-        var off = subscribe(topic, fn, key);
-        offs.push(off);
-        return off;
+    function setAvail(flag) {
+      var list, i;
+      flag = !!flag;
+      if (flag === avail) return;
+      avail = flag; list = availFns.slice(0);
+      for (i = 0; i < list.length; i++) { try { list[i](avail); } catch (e) { logMsg("onAvailable listener threw: " + e, key); } }
+    }
+    // the widget gave up: a card shows the note, a line goes
+    function giveUp() {
+      if (shape === "line") { unmount(); return; }
+      stop(); broken = true;
+      cannotStart(el, decl.title);
+      setAvail(true);
+    }
+    // a throw of this widget's code: restart it, or give up after RESTARTS restarts
+    function failed(what, err) {
+      if (dead || broken) return;
+      fails[key] = (fails[key] || 0) + 1;
+      if (!gaveUp(key)) {
+        logMsg(what + " threw, restart " + fails[key] + "/" + RESTARTS + ": " + err, key);
+        stop(); el.innerHTML = ""; setAvail(true);
+        start();
+        return;
       }
-    };
-    // a data subscriber that threw during render has disabled the widget already
-    if (!guard("render", function () { impl.render(ctx); })) return null;
-    if (disabled[key]) { unmount(); return null; }
+      fail(key, what, err);
+      var list = (live[key] || []).slice(0), i;
+      for (i = 0; i < list.length; i++) list[i].giveUp();
+      fire("home", {});
+    }
+    // run a widget method of the current run
+    function guard(what, fn) {
+      if (dead || broken || typeof fn !== "function") return false;
+      var my = run;
+      try { fn.call(impl); return true; } catch (e) { if (my === run) failed(what, e); return false; }
+    }
+    function start() {
+      var my = run;
+      function current() { return my === run && !dead && !broken; }   // a restart cuts the old ctx off
+      var ctx = {
+        root: el, shape: shape, assets: decl.base, palette: palette(),
+        lines: function (list) {
+          var i, div;
+          if (!current()) return;
+          el.innerHTML = "";
+          for (i = 0; i < list.length; i++) { div = document.createElement("div"); div.textContent = list[i]; el.appendChild(div); }
+        },
+        title: function (text) { if (current()) title = text; },
+        service: function (name) { return service(name, key); },
+        available: function (flag) { if (current()) setAvail(flag); },
+        data: function (topic, fn) {
+          if (!current()) return function () {};
+          var off = subscribe(topic, fn, function (what, err) { if (my === run) failed(what, err); });
+          offs.push(off);
+          return off;
+        }
+      };
+      if (guard("render", function () { impl.render(ctx); }) && my === run && shown) guard("show", impl.show);
+    }
+    (live[key] || (live[key] = [])).push(inst);
+    if (gaveUp(key)) giveUp(); else start();
+    if (dead) return null;
     return {
       available: function () { return avail; },
       onAvailable: function (fn) { if (typeof fn === "function") availFns.push(fn); },
-      title: function () { return title; },
-      show: function () { guard("show", impl.show); },
-      hide: function () { guard("hide", impl.hide); },
+      title: function () { return broken ? decl.title : title; },
+      show: function () { shown = true; guard("show", impl.show); },
+      hide: function () { shown = false; guard("hide", impl.hide); },
       press: function () {
         var i;
+        if (dead || broken) return;
         if (typeof impl.press === "function") { guard("press", impl.press); return; }
-        if (dead) return;
         // default: the package's first entry with an app row (background entries have none)
         for (i = 0; i < entries.length; i++) if (entries[i].pkg === decl.pkg && (entries[i].section === "applications" || entries[i].section === "entertainment")) { openKey(entries[i].pkg + "/" + entries[i].id); return; }
       },
