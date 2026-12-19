@@ -115,10 +115,34 @@ fn bad_apply_names_allowed_values() {
     assert!(r[0].1.contains("whole-file") && r[0].1.contains("three-way"), "{}", r[0].1);
 }
 
+const APP: &str = "app:\n  title: A\n  entry: ui/main.js\n  rows: [apps]\n";
+
 #[test]
-fn refuse_native_phase2() {
-    let r = rules(&yaml("native:\n  crate: native/\n"));
-    assert_eq!(r[0].0, "native-phase2");
+fn native_service_parses() {
+    let m = parse(&yaml(&format!("{APP}native:\n  - service: my_svc1\n    bin: bin/svcd\n"))).unwrap();
+    assert_eq!((m.native[0].service.as_str(), m.native[0].bin.as_str()), ("my_svc1", "bin/svcd"));
+}
+
+#[test]
+fn native_refuses_bad_entries() {
+    let one = |n: &str| rules(&yaml(&format!("{APP}native:\n{n}")));
+    for bad in ["  - service: my-svc\n    bin: bin/d\n", "  - service: \"\"\n    bin: bin/d\n"] {
+        assert_eq!(one(bad)[0].0, "native", "{bad}");
+    }
+    for bad in ["ui/d", "../d", "/bin/d", "bin//d", "bin\\d"] {
+        let r = one(&format!("  - service: s\n    bin: {bad:?}\n"));
+        assert_eq!(r[0].0, "native", "{bad}");
+    }
+    let r = one("  - service: s\n    bin: bin/a\n  - service: s\n    bin: bin/b\n");
+    assert!(r[0].0 == "native" && r[0].1.contains("twice"), "{r:?}");
+    // the old `crate:` sketch is not a field
+    assert_eq!(one("  - crate: native/\n")[0].0, "mod-yaml");
+}
+
+#[test]
+fn native_needs_an_app() {
+    let r = rules(&yaml("category: System mods\nchanges: []\nnative:\n  - service: s\n    bin: bin/d\n"));
+    assert!(r.iter().any(|(rule, msg)| rule == "native" && msg.contains("app")), "{r:?}");
 }
 
 #[test]

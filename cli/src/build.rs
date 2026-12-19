@@ -146,6 +146,41 @@ fn ui_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value>) -
     Ok(())
 }
 
+/// `native:`: each bin ships at 0755, and both SM files get one identical on-demand `<service>`
+/// per entry, inserted after `jcixmad` (the Store starts it while the HMI part claims it).
+fn native_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value>) -> Result<(), Vec<Finding>> {
+    if m.native.is_empty() {
+        return Ok(());
+    }
+    let mut ops = Vec::new();
+    for n in &m.native {
+        let payload = format!("payload/{}", n.bin);
+        let dst = stage.join(&payload);
+        std::fs::create_dir_all(dst.parent().unwrap_or(stage)).map_err(|e| io(&dst, e))?;
+        std::fs::copy(dir.join(&n.bin), &dst).map_err(|e| io(&dst, e))?;
+        entries.push(json!({"live": n.bin, "payload": payload,
+            "mode": "0755", "owner": "1000:1000", "type": "new", "apply": "whole-file"}));
+        let node = format!(
+            "<service type=\"process\" name=\"{}\" path=\"/data_persist/cmu-re/pkg/{}/{}\" autorun=\"no\" reset_board=\"no\" retry_count=\"3\"/>",
+            n.service, m.name, n.bin
+        );
+        ops.push(json!({"insert": {"xpath": "//services/service[@name='jcixmad']", "position": "after", "node": node}}));
+    }
+    let body = serde_json::to_vec(&json!({"ops": ops})).expect("json serializes");
+    for live in rvp::smsvc::SM_FILES {
+        let Some((mode, owner)) = baseline::mode_of(live) else {
+            return Err(vec![Finding::error("stock-path", &format!("{live} has no mode in the stock baseline list"))]);
+        };
+        let payload = format!("payload/stock{live}.json");
+        let dst = stage.join(&payload);
+        std::fs::create_dir_all(dst.parent().unwrap_or(stage)).map_err(|e| io(&dst, e))?;
+        std::fs::write(&dst, &body).map_err(|e| io(&dst, e))?;
+        entries.push(json!({"live": live, "payload": payload, "mode": mode, "owner": owner,
+            "type": "modify", "apply": "xml-node", "reason": "registers the package's background service"}));
+    }
+    Ok(())
+}
+
 pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     let found = crate::lint::run(dir);
     if crate::lint::has_errors(&found) {
@@ -179,13 +214,14 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
         entries.push(json!({"live": c.live, "payload": payload, "mode": mode, "owner": owner,
             "type": "modify", "apply": apply, "reason": c.reason}));
     }
+    native_entries(dir, &m, &stage, &mut entries)?;
     let description = m.app.as_ref().map_or(&m.name, |a| &a.title);
     // note: author/minDaemon are fixed until mod.yaml grows those keys.
     let mut manifest = json!({"formatVersion": 1, "name": m.name, "version": m.version, "author": "unknown",
         "targetCMU": m.target_cmu, "category": m.category(), "description": description, "minDaemon": "0.1.0",
         "depends": m.depends, "conflicts": m.conflicts, "provides": m.provides, "files": entries});
     // the HMI reads stock files and the widget registry at start only
-    if m.restart || !m.changes.is_empty() {
+    if m.restart || !m.changes.is_empty() || !m.native.is_empty() {
         manifest["restart"] = true.into();
     }
     if let Some(c) = &m.config {
