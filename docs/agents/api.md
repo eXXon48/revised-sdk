@@ -14,7 +14,7 @@ RevisedHMI.on(name, fn)          // read-only listeners:
                                  //   "ready"  {}               framework and registry loaded
                                  //   "home"   {}               widgets or the layout registered or disabled: re-query ctx.widgets()
 RevisedHMI.log(msg)              // writes to the HMI log with a [rvp-sdk <key>] tag
-var svc = RevisedHMI.service(name) // an on-demand service of your own package
+var svc = RevisedHMI.service(name, key) // an on-demand service of your own package; key is optional
 svc.start(); svc.stop();         // claim / release it
 svc.state()                      // "running" | "stopped" | "unknown"
 svc.on("state", fn)              // fn({state}) or fn({error}) on every daemon reply for it
@@ -31,6 +31,7 @@ Services:
   ```
 
   The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with `native:` needs an `app:` block, which claims the service.
+- The claim names the owning package: the part before `/` of the open app's key, or of `key` when given. Code that runs while none of your apps is open (a `background` app, a data provider) must pass `key`, for example `RevisedHMI.service("my_pkg_worker", "my-pkg/main")`; without an owner the daemon refuses the claim.
 - A claim lives on the HMI connection and survives your app closing. Call `stop` when done.
 - The service stops 10 s after the last claim is released or the HMI disconnects.
 - `error: "reboot pending"` is reported until the reboot after install (also by `status`).
@@ -211,8 +212,8 @@ Slot shapes (screen 800 x 480 px):
 | Shape | Size | Used by |
 |---|---|---|
 | `tall` | 284 x 396 px | the widget area of the default Home screen |
-| `wide` | 400 x 170 px | dashboard rows |
-| `small` | 200 x 170 px | dashboard and grid tiles |
+| `wide` | 400 x 170 px | dashboard rows, the top area of the revolver layout |
+| `small` | 200 x 170 px | dashboard and grid tiles, the top area of the revolver layout |
 | `xwide` | 760 x 170 px | full-width dashboard rows |
 | `line` | text only: a title and 1 or 2 short lines | ribbon cards, grid tiles, minimal layouts |
 
