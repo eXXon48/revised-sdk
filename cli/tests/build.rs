@@ -439,3 +439,55 @@ fn build_keeps_hmi_v1_without_home() {
     assert_eq!(v["apiVersion"], 1);
     assert!(v.get("home").is_none() && v.get("layout").is_none() && v.get("palette").is_none(), "{v}");
 }
+
+/// The first bytes of a 32-bit little-endian ARM executable (ELF header up to e_machine).
+fn arm_elf() -> Vec<u8> {
+    let mut b = vec![0x7f, b'E', b'L', b'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 40, 0];
+    b.resize(64, 0);
+    b
+}
+
+fn add_native(proj: &Path, bin: &[u8]) {
+    std::fs::create_dir_all(proj.join("bin")).unwrap();
+    std::fs::write(proj.join("bin/svcd"), bin).unwrap();
+    let y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    std::fs::write(proj.join("mod.yaml"), format!("{y}native:\n  - service: t_svc\n    bin: bin/svcd\n")).unwrap();
+}
+
+#[test]
+fn build_ships_a_native_service() {
+    let proj = new_project(&tmp("native"), "app", "t10").unwrap();
+    add_native(&proj, &arm_elf());
+    let (m, entries) = unpack(&build(&proj).unwrap());
+    assert!(m.restart, "a new SM service runs after the next start");
+    let v = serde_json::to_value(&m).unwrap();
+    let files = v["files"].as_array().unwrap();
+    let bin = files.iter().find(|f| f["live"] == "bin/svcd").unwrap();
+    assert_eq!((&bin["mode"], &bin["type"], &bin["apply"]), (&"0755".into(), &"new".into(), &"whole-file".into()));
+    let data = |p: &str| entries.iter().find(|e| e.name == p).unwrap().data.clone();
+    assert_eq!(data("payload/bin/svcd"), arm_elf());
+    let sm: Vec<_> = files.iter().filter(|f| f["apply"] == "xml-node").collect();
+    let lives: Vec<_> = sm.iter().map(|f| f["live"].as_str().unwrap()).collect();
+    assert_eq!(lives, ["/jci/sm/sm.conf", "/jci/sm/sm_WCP.conf"]);
+    let ops = |f: &serde_json::Value| -> serde_json::Value { serde_json::from_slice(&data(f["payload"].as_str().unwrap())).unwrap() };
+    assert_eq!(ops(sm[0]), ops(sm[1]), "both SM files get the identical set");
+    let ins = &ops(sm[0])["ops"][0]["insert"];
+    assert_eq!((&ins["xpath"], &ins["position"]), (&"//services/service[@name='jcixmad']".into(), &"after".into()));
+    assert_eq!(
+        ins["node"],
+        "<service type=\"process\" name=\"t_svc\" path=\"/data_persist/cmu-re/pkg/t10/bin/svcd\" \
+         autorun=\"no\" reset_board=\"no\" retry_count=\"3\"/>"
+    );
+}
+
+#[test]
+fn build_refuses_a_native_bin_that_is_not_arm() {
+    let proj = new_project(&tmp("native-x86"), "app", "t11").unwrap();
+    let mut x86 = arm_elf();
+    x86[18] = 62; // EM_X86_64
+    add_native(&proj, &x86);
+    let f = build(&proj).unwrap_err();
+    assert_eq!(f[0].rule, "native-bin", "{:?}", f[0].msg);
+    std::fs::remove_file(proj.join("bin/svcd")).unwrap();
+    assert_eq!(build(&proj).unwrap_err()[0].rule, "native-bin");
+}

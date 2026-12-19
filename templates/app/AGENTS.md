@@ -49,7 +49,8 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `whole-file-text` | warning | A `whole-file` change replaces a `.css`, `.js` or `.html` stock file. A full copy carries stock content: ship only the changed lines as a `three-way` diff. |
 | `diff-apply` | error | A `three-way` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
 | `no-baseline` | warning | No local baseline directory is recorded, so `three-way` diffs were not applied. Record one with `baseline check`. |
-| `native-phase2` | error | `native:` is set. Native backends are not supported yet. |
+| `native` | error | A `native:` entry has a service name that is not `[A-Za-z0-9_]+` or is longer than 64 characters, names the same service twice, has a `bin` that is empty, absolute, contains a backslash, has an empty, `.` or `..` segment or starts with `ui`, or the package has no `app:` block. |
+| `native-bin` | error | A `native:` `bin` does not exist or is not a 32-bit little-endian ARM ELF executable. |
 
 Other commands report these ids:
 
@@ -124,7 +125,15 @@ svc.on("state", fn)              // fn({state}) or fn({error}) on every daemon r
 
 Services:
 
-- Declare the service in `sm.conf` and `sm_WCP.conf` with an xml-node insert of one `<service name="<name>" autorun="no">`. Both files get the identical set.
+- Declare the service in `mod.yaml`. `build` ships the binary at mode 0755, adds an identical on-demand `<service>` to both SM files (`/jci/sm/sm.conf` and `/jci/sm/sm_WCP.conf`) and sets `restart: true`, because the system manager reads its files only at start:
+
+  ```yaml
+  native:
+    - service: my_pkg_worker   # the name passed to RevisedHMI.service()
+      bin: bin/worker          # a 32-bit ARM executable in the project, outside ui/
+  ```
+
+  The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with `native:` needs an `app:` block, which claims the service.
 - A claim lives on the HMI connection and survives your app closing. Call `stop` when done.
 - The service stops 10 s after the last claim is released or the HMI disconnects.
 - `error: "reboot pending"` is reported until the reboot after install (also by `status`).

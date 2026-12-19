@@ -1,7 +1,6 @@
 //! `mod.yaml`: the project description `build` compiles into a `.rvp`.
 use crate::report::Finding;
 use serde::{Deserialize, Serialize};
-use serde_yaml::Value;
 use std::path::Path;
 
 /// The only firmware a package may target.
@@ -78,6 +77,16 @@ pub struct Change {
     pub reason: String,
 }
 
+/// A native service (`native:` item): an executable of the project run by the system manager.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Native {
+    /// System manager service name, `[A-Za-z0-9_]+`, claimed with `RevisedHMI.service(name)`.
+    pub service: String,
+    /// Project path of the executable (32-bit ARM ELF), shipped at mode 0755.
+    pub bin: String,
+}
+
 /// A Home widget (`home:` item): key `"<name>/<id>"`, drawn by the Home host in the listed shapes.
 #[derive(Deserialize, Clone, Debug)]
 pub struct Widget {
@@ -144,7 +153,9 @@ pub struct ModYaml {
     #[serde(rename = "targetCMU")]
     pub target_cmu: String,
     pub app: Option<App>,
-    pub native: Option<Value>,
+    /// Native services: one SM service per entry, started on demand by the package's HMI code.
+    #[serde(default)]
+    pub native: Vec<Native>,
     #[serde(default)]
     pub permissions: Vec<String>,
     #[serde(default)]
@@ -181,6 +192,12 @@ impl ModYaml {
             None => "System mods",
         }
     }
+}
+
+/// A relative project path outside `ui/`. Checked by segment, so `./ui/x` or `ui/./x` cannot slip
+/// into ui/; `/abs` and `a//b` give an empty segment.
+fn project_path_outside_ui(f: &str) -> bool {
+    !f.contains('\\') &&!f.split('/').any(|s| matches!(s, "" | "." | "..")) && f.split('/').next() != Some("ui")
 }
 
 /// Project names are package names and HMI ids: `[a-z0-9][a-z0-9-]{0,31}`.
@@ -228,7 +245,7 @@ pub fn valid_version(v: &str) -> bool {
         && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
 }
 
-/// Parse and validate the shape. Phase 1 refuses `native:`.
+/// Parse and validate the shape.
 pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
     let m: ModYaml = serde_yaml::from_str(text).map_err(|e| {
         let f = Finding::error("mod-yaml", &e.to_string());
@@ -253,8 +270,23 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             &format!("targetCMU {:?} is not supported; the only supported value is {TARGET_CMU:?}", m.target_cmu),
         ));
     }
-    if m.native.is_some() {
-        errs.push(Finding::error("native-phase2", "`native:` backends are not supported yet (SDK phase 2)"));
+    for (i, n) in m.native.iter().enumerate() {
+        let s = &n.service;
+        if s.is_empty() || s.len() > 64 || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            errs.push(Finding::error("native", &format!("native[{i}].service {s:?} must be [A-Za-z0-9_]+, at most 64 chars")));
+        }
+        if m.native[..i].iter().any(|p| p.service == *s) {
+            errs.push(Finding::error("native", &format!("native[{i}].service {s:?} is listed twice")));
+        }
+        if !project_path_outside_ui(&n.bin) {
+            errs.push(Finding::error(
+                "native",
+                &format!("native[{i}].bin {:?} must be a relative project path outside ui/, with `/` separators and no empty, `.` or `..` segments", n.bin),
+            ));
+        }
+    }
+    if !m.native.is_empty() && m.app.is_none() {
+        errs.push(Finding::error("native", "`native:` needs an `app:` block: the package's HMI code starts and stops its services"));
     }
     if m.app.is_none() && m.changes.is_empty() && m.home.is_empty() && m.layout.is_none() {
         errs.push(Finding::error("no-app", "mod.yaml needs an `app:` block, a `changes:` list, `home:` widgets or a `layout:`"));
@@ -324,9 +356,7 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             ));
         }
         let f = &c.file;
-        // By segment, so `./ui/x` or `ui/./x` cannot slip into ui/; `/abs` and `a//b` give an empty segment.
-        let bad_seg = f.split('/').any(|s| matches!(s, "" | "." | ".."));
-        if f.contains('\\') || bad_seg || f.split('/').next() == Some("ui") {
+        if !project_path_outside_ui(f) {
             errs.push(Finding::error(
                 "change-file",
                 &format!("changes[{i}].file {f:?} must be a relative project path outside ui/, with `/` separators and no empty, `.` or `..` segments"),
