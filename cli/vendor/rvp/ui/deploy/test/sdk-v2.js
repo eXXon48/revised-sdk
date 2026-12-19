@@ -102,17 +102,43 @@ var nScripts = scripts().length;
 R.host.mountWidget("b/two", new Node("div"), "tall").press();
 assert.strictEqual(bgOpened, 0); assert.strictEqual(scripts().length, nScripts);
 
-// ---- throwing render: null, disabled, "home" fired, dropped from widgets() ---
-R.home("a/aux", { render: function () { throw new Error("boom"); } });
-var ev0 = homeEv;
-assert.strictEqual(R.host.mountWidget("a/aux", new Node("div"), "small"), null);
+// ---- a throwing widget is restarted three times, then shows a note in its card ----
+function note(e) { return e.children.length === 1 ? e.children[0].textContent : null; }
+var renders = 0;
+R.home("a/aux", { render: function () { renders++; throw new Error("boom"); } });
+var ev0 = homeEv, auxEl = new Node("div");
+var hAux = R.host.mountWidget("a/aux", auxEl, "small");
+assert.strictEqual(renders, 4);   // the first run and three restarts
+assert(hAux); assert.strictEqual(note(auxEl), "Aux cannot start");
+assert.strictEqual(auxEl.style.position, "relative");
+assert.strictEqual(hAux.available(), true);
+hAux.show(); hAux.hide(); hAux.press(); hAux.unmount();   // the note's handle does nothing
 assert.strictEqual(homeEv, ev0 + 1);
-assert.deepStrictEqual(R.host.widgets("small"), []);
+assert.deepStrictEqual(R.host.widgets("small").map(k), ["a/aux"]);   // the card keeps its place
+assert(logs.some(function (m) { return m.indexOf("a/aux") >= 0 && m.indexOf("restart 3/3") >= 0; }));
 assert(logs.some(function (m) { return m.indexOf("a/aux") >= 0 && m.indexOf("disabled") >= 0; }));
-// a throwing show disables the widget too
-impl2.show = function () { throw new Error("show"); };
-var h2 = R.host.mountWidget("b/two", new Node("div"), "tall"); ev0 = homeEv;
-h2.show(); assert.strictEqual(homeEv, ev0 + 1); assert.deepStrictEqual(R.host.widgets("tall").map(k), ["a/one"]);
+// mounted again later: the note at once, no render
+var aux2 = new Node("div"); aux2.style.position = "absolute";
+assert(R.host.mountWidget("a/aux", aux2, "small")); assert.strictEqual(renders, 4);
+assert.strictEqual(note(aux2), "Aux cannot start"); assert.strictEqual(aux2.style.position, "absolute");
+// a widget that throws once is restarted in place: same handle, shown again, no "home"
+var tries = 0, showsOk = [], ctxs = [];
+R.home("b/two", { render: function (c) { ctxs.push(c); }, show: function () { tries++; if (tries === 1) throw new Error("show"); showsOk.push(tries); } });
+var twoEl = new Node("div"), h2 = R.host.mountWidget("b/two", twoEl, "tall"); ev0 = homeEv;
+twoEl.appendChild(new Node("span"));
+h2.show();
+assert.strictEqual(ctxs.length, 2); assert.deepStrictEqual(showsOk, [2]); assert.strictEqual(homeEv, ev0);
+assert.strictEqual(twoEl.children.length, 0);   // cleared for the new run
+assert.deepStrictEqual(R.host.widgets("tall").map(k), ["a/one", "b/two"]);
+ctxs[0].lines(["stale"]); assert.strictEqual(twoEl.children.length, 0);   // the old run's ctx is cut off
+ctxs[1].lines(["fresh"]); assert.strictEqual(twoEl.children.length, 1);
+// a line widget that gives up is dropped, as before
+var lineRenders = 0;
+R.home("a/one", { render: function () { lineRenders++; throw new Error("line"); } });
+assert.strictEqual(R.host.mountWidget("a/one", new Node("div"), "line"), null);
+assert.strictEqual(lineRenders, 4);
+assert.deepStrictEqual(R.host.widgets("line"), []);
+assert.deepStrictEqual(R.host.widgets("tall").map(k), ["a/one", "b/two"]);   // its card shape keeps the note
 
 // ---- data topics ---------------------------------------------------------------
 boot(REG);
@@ -160,24 +186,28 @@ var hw = R.host.mountWidget("a/one", new Node("div"), "tall");
 assert.strictEqual(wd.starts, 1); wd.push("x"); assert.deepStrictEqual(wvals, ["x"]);
 hw.unmount(); assert.strictEqual(wd.stops, 1);
 wd.push("y"); assert.deepStrictEqual(wvals, ["x"]);
-// a widget's data subscriber that throws disables the widget: on a later push, and on the replay in render
+// a widget's data subscriber that throws restarts the widget; the fourth throw leaves the note:
+// on later pushes, and on the replay in render
 var wHome = 0; R.on("home", function () { wHome++; });
-var wthrow = false; R.home("b/two", { render: function (c) { c.data("wtopic", function () { if (wthrow) throw new Error("data"); }); } });
-R.host.mountWidget("b/two", new Node("div"), "tall");
-wHome = 0; wthrow = true; wd.push("z");
-assert.strictEqual(wHome, 1);
-assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
+var wthrow = false, wruns = 0, wEl = new Node("div");
+R.home("b/two", { render: function (c) { wruns++; c.data("wtopic", function () { if (wthrow) throw new Error("data"); }); } });
+R.host.mountWidget("b/two", wEl, "tall");
+wHome = 0; wthrow = true; wd.push("z");   // the replay in each restart throws too
+assert.strictEqual(wruns, 4); assert.strictEqual(wHome, 1);
+assert.strictEqual(note(wEl), "Two cannot start");
+assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), 1);
 boot(REG);
 R.provide("wtopic", { start: function (push) { push("now"); }, stop: function () {} });
 R.home("b/two", { render: function (c) { c.data("wtopic", function () { throw new Error("data"); }); } });
-assert.strictEqual(R.host.mountWidget("b/two", new Node("div"), "tall"), null);
-assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
-boot(REG);   // a value already there: the replay inside render throws
-var pw = null; R.provide("wtopic", { start: function (push) { pw = push; }, stop: function () {} });
+var w2El = new Node("div");
+assert(R.host.mountWidget("b/two", w2El, "tall")); assert.strictEqual(note(w2El), "Two cannot start");
+boot(REG);   // a value already there: the replay inside render throws once, the restart works
+var pw = null, once = true; R.provide("wtopic", { start: function (push) { pw = push; }, stop: function () {} });
 R.data("wtopic", function () {}); pw("old");
-R.home("b/two", { render: function (c) { c.data("wtopic", function () { throw new Error("data"); }); } });
-assert.strictEqual(R.host.mountWidget("b/two", new Node("div"), "tall"), null);
-assert.deepStrictEqual(R.host.widgets("tall").map(k).indexOf("b/two"), -1);
+var got3 = []; R.home("b/two", { render: function (c) { c.data("wtopic", function (v) { if (once) { once = false; throw new Error("data"); } got3.push(v); }); } });
+var w3El = new Node("div");
+assert(R.host.mountWidget("b/two", w3El, "tall")); assert.strictEqual(note(w3El), null);
+pw("new"); assert.deepStrictEqual(got3, ["old", "new"]);   // one live subscriber, the dropped one gets nothing
 
 // ---- layouts -------------------------------------------------------------------
 boot(REG);
