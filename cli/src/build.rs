@@ -146,8 +146,9 @@ fn ui_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value>) -
     Ok(())
 }
 
-/// `native:`: each bin ships at 0755, and both SM files get one identical on-demand `<service>`
-/// per entry, inserted after `jcixmad` (the Store starts it while the HMI part claims it).
+/// `native:`: each bin ships at 0755, and both SM files get one identical `<service>` per entry,
+/// inserted after `jcixmad`. On demand by default (the Store starts it while the HMI part claims
+/// it); with `autorun: true` the system manager starts it at boot, after the HMI stage.
 fn native_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value>) -> Result<(), Vec<Finding>> {
     if m.native.is_empty() {
         return Ok(());
@@ -160,8 +161,13 @@ fn native_entries(dir: &Path, m: &ModYaml, stage: &Path, entries: &mut Vec<Value
         std::fs::copy(dir.join(&n.bin), &dst).map_err(|e| io(&dst, e))?;
         entries.push(json!({"live": n.bin, "payload": payload,
             "mode": "0755", "owner": "1000:1000", "type": "new", "apply": "whole-file"}));
+        let (autorun, tail) = if n.autorun {
+            ("yes", "><dependency type=\"service\" value=\"stage_3\"/></service>")
+        } else {
+            ("no", "/>")
+        };
         let node = format!(
-            "<service type=\"process\" name=\"{}\" path=\"/data_persist/cmu-re/pkg/{}/{}\" autorun=\"no\" reset_board=\"no\" retry_count=\"3\"/>",
+            "<service type=\"process\" name=\"{}\" path=\"/data_persist/cmu-re/pkg/{}/{}\" autorun=\"{autorun}\" reset_board=\"no\" retry_count=\"3\"{tail}",
             n.service, m.name, n.bin
         );
         ops.push(json!({"insert": {"xpath": "//services/service[@name='jcixmad']", "position": "after", "node": node}}));

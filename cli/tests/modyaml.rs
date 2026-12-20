@@ -124,6 +124,18 @@ fn native_service_parses() {
 }
 
 #[test]
+fn native_autorun_parses() {
+    let m = parse(&yaml(&format!("{APP}native:
+  - service: a_svc
+    bin: bin/a
+    autorun: true
+  - service: b_svc
+    bin: bin/b
+"))).unwrap();
+    assert!(m.native[0].autorun && !m.native[1].autorun);
+}
+
+#[test]
 fn native_refuses_bad_entries() {
     let one = |n: &str| rules(&yaml(&format!("{APP}native:\n{n}")));
     for bad in ["  - service: my-svc\n    bin: bin/d\n", "  - service: \"\"\n    bin: bin/d\n"] {

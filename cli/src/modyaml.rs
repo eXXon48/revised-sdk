@@ -85,6 +85,9 @@ pub struct Native {
     pub service: String,
     /// Project path of the executable (32-bit ARM ELF), shipped at mode 0755.
     pub bin: String,
+    /// Start at boot after the HMI stage (`autorun="yes"`) instead of on demand.
+    #[serde(default)]
+    pub autorun: bool,
 }
 
 /// A Home widget (`home:` item): key `"<name>/<id>"`, drawn by the Home host in the listed shapes.
