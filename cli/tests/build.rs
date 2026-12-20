@@ -481,6 +481,26 @@ fn build_ships_a_native_service() {
 }
 
 #[test]
+fn build_ships_an_autorun_service() {
+    let proj = new_project(&tmp("native-autorun"), "app", "t12").unwrap();
+    add_native(&proj, &arm_elf());
+    let y = std::fs::read_to_string(proj.join("mod.yaml")).unwrap();
+    std::fs::write(proj.join("mod.yaml"), format!("{y}    autorun: true
+")).unwrap();
+    let (m, entries) = unpack(&build(&proj).unwrap());
+    let v = serde_json::to_value(&m).unwrap();
+    let sm = v["files"].as_array().unwrap().iter().find(|f| f["apply"] == "xml-node").unwrap();
+    let p = sm["payload"].as_str().unwrap();
+    let ops: serde_json::Value = serde_json::from_slice(&entries.iter().find(|e| e.name == p).unwrap().data).unwrap();
+    let ins = &ops["ops"][0]["insert"];
+    assert_eq!((&ins["xpath"], &ins["position"]), (&"//services/service[@name='jcixmad']".into(), &"after".into()));
+    assert_eq!(
+        ins["node"],
+        "<service type=\"process\" name=\"t_svc\" path=\"/data_persist/cmu-re/pkg/t12/bin/svcd\" autorun=\"yes\" reset_board=\"no\" retry_count=\"3\"><dependency type=\"service\" value=\"stage_3\"/></service>"
+    );
+}
+
+#[test]
 fn build_refuses_a_native_bin_that_is_not_arm() {
     let proj = new_project(&tmp("native-x86"), "app", "t11").unwrap();
     let mut x86 = arm_elf();

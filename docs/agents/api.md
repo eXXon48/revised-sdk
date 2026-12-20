@@ -22,7 +22,7 @@ svc.on("state", fn)              // fn({state}) or fn({error}) on every daemon r
 
 Services:
 
-- Declare the service in `mod.yaml`. `build` ships the binary at mode 0755, adds an identical on-demand `<service>` to both SM files (`/jci/sm/sm.conf` and `/jci/sm/sm_WCP.conf`) and sets `restart: true`, because the system manager reads its files only at start:
+- Declare the service in `mod.yaml`. `build` ships the binary at mode 0755, adds an identical `<service>` (on demand unless `autorun: true`) to both SM files (`/jci/sm/sm.conf` and `/jci/sm/sm_WCP.conf`) and sets `restart: true`, because the system manager reads its files only at start:
 
   ```yaml
   native:
@@ -38,7 +38,7 @@ Services:
 - The `state` listener fires on every reply frame, not only on a change. An error reply carries no `state`; `svc.state()` keeps the last known one.
 - Service names are `[A-Za-z0-9_]+` and must be new: a name already in the stock SM files or in another package is refused at install.
 - A reboot drops every claim. If the service should keep running, call `start()` from your app's main when it loads.
-- `autorun="yes"` services are not controllable.
+- `autorun: true` on a `native:` entry starts the service at boot, after the HMI stage (`<dependency type="service" value="stage_3"/>`). The app cannot start or stop it: `autorun="yes"` services are not controllable.
 
 `ctx`, the argument of `open`:
 
