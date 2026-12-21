@@ -179,7 +179,7 @@ A value is a list of widget keys. A key may name a widget that is not installed 
 store does not check this, and the layout skips it when it draws.
 
 Template output: the keys joined with `,` (no spaces), or the empty string for an empty list.
-Example: `"cmu-re-widget-clock/today,cmu-re-data-bridge/calls"`.
+Example: `"cmu-re-widget-clock/today,cmu-re-widget-calls/calls"`.
 
 ### Output
 

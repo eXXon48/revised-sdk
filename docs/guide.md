@@ -431,6 +431,10 @@ Topics, version 1 (fields may be added later, none removed or renamed):
 |---|---|
 | `nowplaying` | `{source, title, artist, album, state, elapsed, duration}`. `source` is the stock source id (`btaudio`, `usbaudio`, `fmradio`, ...); `state` is `playing`, `paused` or `stopped`; `elapsed` and `duration` are seconds or `null`. For radio, `title` is the station and `artist` the radio text. |
 | `calls` | `{items: [{name, number, type, time}]}`, newest first, at most 5. `type` is `incoming`, `outgoing` or `missed`; `name` may be `""`; `time` is milliseconds since the epoch or `null`. |
+| `guidance` | The next maneuver of the active navigation: `{maneuver, distance, unit, street, speedLimit, speedUnit, lanes, source}`. Needs `cmu-re-guidanced`. |
+| `vehicle`, `vehicle.revs`, `vehicle.pedals`, `vehicle.gmeter` | A flat object of vehicle values keyed by channel id, `null` per value when not fresh. Needs `cmu-re-vehicled`. |
+
+The topics are published by `cmu-re-data-bridge`; the guidance and vehicle topics read native services. See [Data services](https://docs.cmu-revised.com/develop/sdk/data-services) for the values, the dependencies to declare and the services' WebSocket protocols.
 
 ## Loop
 
