@@ -155,6 +155,15 @@ fn native_refuses_bad_entries() {
 fn native_needs_an_app() {
     let r = rules(&yaml("category: System mods\nchanges: []\nnative:\n  - service: s\n    bin: bin/d\n"));
     assert!(r.iter().any(|(rule, msg)| rule == "native" && msg.contains("app")), "{r:?}");
+    // one on-demand service among autorun ones still needs the app that starts it
+    let r = rules(&yaml("native:\n  - service: s\n    bin: bin/d\n    autorun: true\n  - service: t\n    bin: bin/e\n"));
+    assert!(r.iter().any(|(rule, msg)| rule == "native" && msg.contains("app")), "{r:?}");
+}
+
+#[test]
+fn autorun_services_need_no_app() {
+    let m = parse(&yaml("category: System mods\nnative:\n  - service: s\n    bin: bin/d\n    autorun: true\n")).unwrap();
+    assert!(m.app.is_none() && m.native[0].autorun);
 }
 
 #[test]

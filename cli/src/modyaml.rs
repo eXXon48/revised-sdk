@@ -288,10 +288,11 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             ));
         }
     }
-    if !m.native.is_empty() && m.app.is_none() {
-        errs.push(Finding::error("native", "`native:` needs an `app:` block: the package's HMI code starts and stops its services"));
+    // an autorun service starts at boot; only on-demand ones need HMI code to claim them
+    if m.native.iter().any(|n| !n.autorun) && m.app.is_none() {
+        errs.push(Finding::error("native", "an on-demand `native:` service needs an `app:` block: the package's HMI code starts and stops it"));
     }
-    if m.app.is_none() && m.changes.is_empty() && m.home.is_empty() && m.layout.is_none() {
+    if m.app.is_none() && m.changes.is_empty() && m.home.is_empty() && m.layout.is_none() && m.native.is_empty() {
         errs.push(Finding::error("no-app", "mod.yaml needs an `app:` block, a `changes:` list, `home:` widgets or a `layout:`"));
     }
     if let Some(c) = &m.category {

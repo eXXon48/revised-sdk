@@ -30,7 +30,7 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `name` | error | `name` (or the `new` argument) is not `[a-z0-9][a-z0-9-]*`, at most 32 characters. |
 | `version` | error | `version` uses characters outside `[0-9A-Za-z.+-]`, is longer than 64, starts with `.` or `-`, or contains `..`. |
 | `target-cmu` | error | `targetCMU` is not `74.00.324A`, the only supported firmware. |
-| `no-app` | error | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:`. |
+| `no-app` | error | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget, `layout:` or `native:` service. |
 | `category` | error | `category` is not `Apps`, `Skins` or `System mods`. Without it, the category is `Apps` for a project with an app and `System mods` otherwise. |
 | `depends`, `conflicts` | error | The field is not a comma-separated list of names, each with optional `\| name` alternatives and an optional version such as `(>= 2)`. |
 | `provides` | error | The field is not a comma-separated list of single names, each with an optional `(= version)`. |
@@ -49,14 +49,14 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `whole-file-text` | warning | A `whole-file` change replaces a `.css`, `.js` or `.html` stock file. A full copy carries stock content: ship only the changed lines as a `three-way` diff. |
 | `diff-apply` | error | A `three-way` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
 | `no-baseline` | warning | No local baseline directory is recorded, so `three-way` diffs were not applied. Record one with `baseline check`. |
-| `native` | error | A `native:` entry has a service name that is not `[A-Za-z0-9_]+` or is longer than 64 characters, names the same service twice, has a `bin` that is empty, absolute, contains a backslash, has an empty, `.` or `..` segment or starts with `ui`, or the package has no `app:` block. |
+| `native` | error | A `native:` entry has a service name that is not `[A-Za-z0-9_]+` or is longer than 64 characters, names the same service twice, has a `bin` that is empty, absolute, contains a backslash, has an empty, `.` or `..` segment or starts with `ui`, or an on-demand entry (no `autorun: true`) is in a package with no `app:` block. |
 | `native-bin` | error | A `native:` `bin` does not exist or is not a 32-bit little-endian ARM ELF executable. |
 
 Other commands report these ids:
 
 | Rule | Level | Command | Meaning |
 |---|---|---|---|
-| `no-app` | error | `build` | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget or `layout:` (the same check as lint). |
+| `no-app` | error | `build` | `mod.yaml` has no `app:` block, `changes:` list, `home:` widget, `layout:` or `native:` service (the same check as lint). |
 | `rows` | error | `build` | `app.rows` is empty. |
 | `stock-path` | error | `baseline png-size` | The path is not a PNG of the stock baseline list. |
 | `stock-path` | error | `build` | A change's `live` has no mode in the stock baseline list. `build` never guesses a mode. |
@@ -133,7 +133,7 @@ Services:
       bin: bin/worker          # a 32-bit ARM executable in the project, outside ui/
   ```
 
-  The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with `native:` needs an `app:` block, which claims the service.
+  The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with an on-demand service needs an `app:` block, which claims it; a package whose services are all `autorun` needs none.
 - The claim names the owning package: the part before `/` of the open app's key, or of `key` when given. Code that runs while none of your apps is open (a `background` app, a data provider) must pass `key`, for example `RevisedHMI.service("my_pkg_worker", "my-pkg/main")`; without an owner the daemon refuses the claim.
 - A claim lives on the HMI connection and survives your app closing. Call `stop` when done.
 - The service stops 10 s after the last claim is released or the HMI disconnects.
@@ -141,7 +141,7 @@ Services:
 - The `state` listener fires on every reply frame, not only on a change. An error reply carries no `state`; `svc.state()` keeps the last known one.
 - Service names are `[A-Za-z0-9_]+` and must be new: a name already in the stock SM files or in another package is refused at install.
 - A reboot drops every claim. If the service should keep running, call `start()` from your app's main when it loads.
-- `autorun: true` on a `native:` entry starts the service at boot, after the HMI stage (`<dependency type="service" value="stage_3"/>`). The app cannot start or stop it: `autorun="yes"` services are not controllable.
+- `autorun: true` on a `native:` entry starts the service at boot, after the HMI stage (`<dependency type="service" value="stage_3"/>`). The app cannot start or stop it: `autorun="yes"` services are not controllable. Such a service does not need an `app:` block, so a package can ship only services, for other packages to use.
 
 `ctx`, the argument of `open`:
 

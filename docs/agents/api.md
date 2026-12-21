@@ -30,7 +30,7 @@ Services:
       bin: bin/worker          # a 32-bit ARM executable in the project, outside ui/
   ```
 
-  The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with `native:` needs an `app:` block, which claims the service.
+  The binary runs as `/data_persist/cmu-re/pkg/<package>/<bin>`. Build it for `arm-unknown-linux-musleabi` (static) or any other target that runs on the head unit's kernel 3.0.35. A package with an on-demand service needs an `app:` block, which claims it; a package whose services are all `autorun` needs none.
 - The claim names the owning package: the part before `/` of the open app's key, or of `key` when given. Code that runs while none of your apps is open (a `background` app, a data provider) must pass `key`, for example `RevisedHMI.service("my_pkg_worker", "my-pkg/main")`; without an owner the daemon refuses the claim.
 - A claim lives on the HMI connection and survives your app closing. Call `stop` when done.
 - The service stops 10 s after the last claim is released or the HMI disconnects.
@@ -38,7 +38,7 @@ Services:
 - The `state` listener fires on every reply frame, not only on a change. An error reply carries no `state`; `svc.state()` keeps the last known one.
 - Service names are `[A-Za-z0-9_]+` and must be new: a name already in the stock SM files or in another package is refused at install.
 - A reboot drops every claim. If the service should keep running, call `start()` from your app's main when it loads.
-- `autorun: true` on a `native:` entry starts the service at boot, after the HMI stage (`<dependency type="service" value="stage_3"/>`). The app cannot start or stop it: `autorun="yes"` services are not controllable.
+- `autorun: true` on a `native:` entry starts the service at boot, after the HMI stage (`<dependency type="service" value="stage_3"/>`). The app cannot start or stop it: `autorun="yes"` services are not controllable. Such a service does not need an `app:` block, so a package can ship only services, for other packages to use.
 
 `ctx`, the argument of `open`:
 
