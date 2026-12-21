@@ -197,7 +197,7 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     let stage = dir.join(".revised").join("stage");
     let _ = std::fs::remove_dir_all(&stage);
     let mut entries = Vec::new();
-    // `parse` refuses a project with no app, changes, widgets or layout.
+    // `parse` refuses a project with no app, changes, widgets, layout or native services.
     if let Some(app) = &m.app {
         check_app(dir, &m, app)?;
     }
