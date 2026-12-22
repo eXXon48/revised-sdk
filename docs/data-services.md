@@ -61,7 +61,7 @@ few values uses a narrow topic, whose value has only these keys:
 
 | Topic | Keys |
 |---|---|
-| `vehicle.revs` | `rpm`, `speed`, `gear` |
+| `vehicle.revs` | `rpm`, `speed`, `gear`, `coolant`, `intake` |
 | `vehicle.pedals` | `throttle`, `brake.pressure`, `gear`, `steer`, `steer.est` |
 | `vehicle.gmeter` | `lateral`, `longitudinal` |
 
