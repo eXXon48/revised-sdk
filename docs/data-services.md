@@ -61,7 +61,7 @@ few values uses a narrow topic, whose value has only these keys:
 
 | Topic | Keys |
 |---|---|
-| `vehicle.revs` | `rpm`, `speed`, `gear`, `coolant`, `intake` |
+| `vehicle.revs` | `rpm`, `speed`, `gear`, `coolant`, `intake`, `fuel.rate` |
 | `vehicle.pedals` | `throttle`, `brake.pressure`, `gear`, `steer`, `steer.est` |
 | `vehicle.gmeter` | `lateral`, `longitudinal` |
 
@@ -144,6 +144,7 @@ connections: the clock may have started again.
 | `steer.est` | deg at the steering wheel, positive left; estimated (from 5 km/h, then held) | on change |
 | `odometer` | km, as the instrument cluster shows | on change |
 | `distance` | m driven since the service started (0.2 m steps) | on change |
+| `fuel.rate` | ml/s of fuel, averaged over 5 s; provisional scale (about 25 % uncertain) | 3 s |
 | `car.model` | model name such as `MX-5 (ND)`, or `unknown` | on change |
 | `coolant`, `ambient`, `intake` | °C (`intake`: intake air) | 10 s |
 | `brake`, `parkbrake`, `reverse` | boolean | on change |
