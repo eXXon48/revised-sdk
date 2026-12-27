@@ -39,7 +39,9 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `home-depends` | error | `home:` or `layout:` is set, but `depends` has no clause `revised-home (>= 2)` (or a later version), and the package does not itself provide `revised-home (= 2)` or later. |
 | `palette` | error | A `palette:` colour is not `#RRGGBB`. All six roles are required; an unknown key is a `mod-yaml` error. |
 | `accent-hex` | warning | A `ui/**/*.js` or `ui/**/*.css` file hard-codes one of the default accent colours. Take colours from `RevisedHMI.palette()`. Not checked for a package that provides `revised-home`. |
-| `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file). |
+| `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file, except variants: entries with `over: true` and different `when`). |
+| `change-over` | error | `over` is set on a `three-way` change; `when` is set without `over: true` or is not one package relation such as `name` or `name (>= 2)`; or a file with `when` entries has no entry without `when`. |
+| `store-version` | error | `depends` admits a Store that is too old: `apply: binary`, `over` and `when` need `cmu-re-store (>= 1.22.0)`, a widget with the `xwide` size needs `cmu-re-store (>= 1.19.0)`. |
 | `change-file` | error | A change's `file` is empty or absolute, contains a backslash, has an empty, `.` or `..` segment, or starts with the `ui` segment. |
 | `change-reason` | error | A change's `reason` is empty. |
 | `stock-path` | error | A change's `live` is not a regular file of the stock baseline list, is `/` or has a `..` segment. For a symlink, the message names the target to change instead. |
@@ -47,8 +49,9 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `png-size` | error | A whole-file PNG has a different pixel size than the stock PNG it replaces. |
 | `png-format` | error | A whole-file change of a `.png` is not a PNG file. |
 | `whole-file-text` | warning | A `whole-file` change replaces a `.css`, `.js` or `.html` stock file. A full copy carries stock content: ship only the changed lines as a `three-way` diff. |
-| `diff-apply` | error | A `three-way` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
-| `no-baseline` | warning | No local baseline directory is recorded, so `three-way` diffs were not applied. Record one with `baseline check`. |
+| `stock-content` | error | A `binary` diff carries bytes of the stock file instead of copying them on the unit. Make it with `revised-sdk delta`. |
+| `diff-apply` | error | A `three-way` or `binary` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
+| `no-baseline` | warning | No local baseline directory is recorded, so `three-way` and `binary` diffs were not applied. Record one with `baseline check`. |
 | `native` | error | A `native:` entry has a service name that is not `[A-Za-z0-9_]+` or is longer than 64 characters, names the same service twice, has a `bin` that is empty, absolute, contains a backslash, has an empty, `.` or `..` segment or starts with `ui`, or an on-demand entry (no `autorun: true`) is in a package with no `app:` block. |
 | `native-bin` | error | A `native:` `bin` does not exist or is not a 32-bit little-endian ARM ELF executable. |
 
@@ -442,6 +445,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `lint` | Checks the project (see Rules). |
 | `build` | Runs lint, then writes `dist/<name>-<version>.rvp` (unsigned). |
 | `baseline import <rootfs.tar> [--replace]` | Unpacks the stock rootfs into the `revised-sdk-baseline` volume, checks it against the published md5 list and records it. An existing volume is deleted only with `--replace`. |
+| `delta <stock-file> <new-file> <out>` | Writes the binary diff that turns the stock file into the new one, for a change with `apply: binary`. |
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
 | `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the imported volume or a baseline directory, `--vnc` adds a live view (see Skins). |
@@ -571,6 +575,32 @@ A skin is a package with `category: Skins` and no app. It changes stock HMI file
 ### Ownership and switching
 
 A package owns the stock files it replaces whole-file. Installing a skin that replaces a file another installed package also replaces whole-file is a switch: the store uninstalls the other package and installs the new one in one step, and its confirm pane shows `Replaces: <title>` first. A whole-file change and a `three-way` diff on the same file from different packages conflict: the install is refused and names the other package. `three-way` diffs from different packages stack when they apply. When the last package that changes a file is uninstalled, the stock file is restored.
+
+### Binary files that reuse stock data
+
+`apply: binary` replaces a stock file with one built on the unit from the stock file and a binary diff. The diff holds your own bytes and the ranges to copy from the stock file, so a package can keep a part of a stock video or image without carrying it. Make the diff with `revised-sdk delta <stock-file> <new-file> <out>`. Ownership is the same as for `whole-file`. The package needs `depends: "cmu-re-store (>= 1.22.0)"`.
+
+### A file over another package's file
+
+A change with `over: true` (`whole-file` or `binary`) lies on top of the package that owns the file instead of replacing that package. It wins whatever the install order, and uninstalling it brings the owner's file back. Only one installed package can lie over a file.
+
+With `when`, the entry is used while an installed package meets the relation. List one entry per case and one without `when` for all other cases. The store chooses again whenever packages are installed, updated or removed, so the file follows the installed skin:
+
+```yaml
+depends: "cmu-re-store (>= 1.22.0)"
+changes:
+  - live: /jci/resources/TranLogoEnd.ivf
+    file: video/end-green.ivf
+    apply: whole-file
+    over: true
+    when: cmu-re-skin-revised-green
+    reason: "loading animation in the skin's colour"
+  - live: /jci/resources/TranLogoEnd.ivf
+    file: video/end-white.ivf
+    apply: whole-file
+    over: true
+    reason: "loading animation for any other skin"
+```
 
 ### PNG size
 

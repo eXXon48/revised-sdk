@@ -3,7 +3,7 @@ name: build
 on:
   push:
     branches: [ main, develop ]
-    # v* = prod release; dev/v<manifest version>.<n> = dev prerelease (dev root + dev hosts)
+    # v* = prod release; dev/v<manifest version>.<n>_dev = dev prerelease (dev root + dev hosts)
     tags: [ 'v*', 'dev/v*' ]
   pull_request:
     branches: [ main, develop ]
@@ -70,9 +70,11 @@ jobs:
               # dev: 4-part version (the api accepts only digits and dots), root-dev.pub, dev hosts
               root=daemon/trust/root-dev.pub
               branch=develop
+              case "$GITHUB_REF_NAME" in *_dev) ;; *) echo "::error::dev tag $GITHUB_REF_NAME must end with _dev"; exit 1 ;; esac
               tagver="${GITHUB_REF_NAME#dev/v}"
+              tagver="${tagver%_dev}"
               if [ -z "$ver" ] || [ "${tagver%.*}" != "$ver" ] || ! printf '%s' "${tagver##*.}" | grep -Eq '^[0-9]+$'; then
-                echo "::error::dev tag $GITHUB_REF_NAME must be dev/v$ver.<n> (store-manifest.json version '$ver')"
+                echo "::error::dev tag $GITHUB_REF_NAME must be dev/v$ver.<n>_dev (store-manifest.json version '$ver')"
                 exit 1
               fi
               if cmp -s "$root" daemon/trust/root.pub; then

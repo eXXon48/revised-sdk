@@ -197,8 +197,16 @@ fn validate(m: &Manifest) -> Result<BTreeSet<&str>, RvpError> {
                 return Err(err(format!("payload listed twice: {p}")));
             }
         }
-        if !lives.insert(f.live.as_str()) {
+        // the entries of a file with variants differ in `when`; one of them has none
+        if f.when.is_none() && !lives.insert(f.live.as_str()) {
             return Err(err(format!("live path listed twice: {}", f.live)));
+        }
+    }
+    for f in m.files.iter().filter(|f| f.when.is_some()) {
+        match m.files.iter().find(|o| o.live == f.live && o.when.is_none()) {
+            None => return Err(err(format!("{}: variants with `when` need a fallback entry without it", f.live))),
+            Some(o) if !o.over => return Err(err(format!("live path listed twice: {}", f.live))),
+            Some(_) => {}
         }
     }
     if let Some(c) = &m.config {
@@ -223,6 +231,15 @@ fn check_file_entry(f: &FileEntry, jailed_new: &[&str]) -> Result<(), RvpError> 
             f.live
         )));
     }
+    if f.over && !(f.r#type == FileType::Modify && matches!(f.apply, Apply::WholeFile | Apply::Binary)) {
+        return Err(err(format!("{}: over is only for type modify with apply whole-file or binary", f.live)));
+    }
+    if let Some(w) = &f.when {
+        if !f.over {
+            return Err(err(format!("{}: when is only for entries with over", f.live)));
+        }
+        when_rel(w).map_err(|e| err(format!("{}: {e}", f.live)))?;
+    }
     // the SM service rules (smsvc) only read xml-node edits: any other way into an SM file would skip them
     if crate::smsvc::SM_FILES.contains(&f.live.as_str())
         && !(f.r#type == FileType::Modify && f.apply == Apply::XmlNode)
@@ -233,6 +250,13 @@ fn check_file_entry(f: &FileEntry, jailed_new: &[&str]) -> Result<(), RvpError> 
         check_payload_path(p)?;
     }
     Ok(())
+}
+
+/// A file entry's `when`: one package relation, no `,` or `|`.
+pub fn when_rel(w: &str) -> Result<crate::deps::Rel, RvpError> {
+    let bad = || err(format!("when must be one package relation, got {w:?}"));
+    let one = crate::deps::parse_rels(w)?.pop().filter(|_| !w.contains(',')).ok_or_else(bad)?;
+    <[_; 1]>::try_from(one).map(|[r]| r).map_err(|_| bad())
 }
 
 /// Every regular file under `dir`, as `prefix/<rel>` paths. Symlinks and non-UTF-8 names fail.

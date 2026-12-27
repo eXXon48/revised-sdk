@@ -4,6 +4,7 @@
 //!   rvp-pack --from-core <core> <out.rvp> [--sig <core.minisig>]
 //!   rvp-pack <src_dir> <out.rvp> [--sig <core.minisig>]
 //!   rvp-pack --extract-core <in.rvp> <out.core>   (signed or unsigned input)
+//!   rvp-pack --mark-paid <core_in> <core_out>     (sets `paid: true` before signing)
 //!
 //! Edits of stock SM services print one `rvp-pack: warning:` line each (with the package's reason).
 //!
@@ -14,15 +15,17 @@ use std::process::ExitCode;
 
 use rvp::container::{container_read, container_write};
 use rvp::hash::blake2b512_hex;
-use rvp::pack::{check_signable, pack_dir, unpack_mem};
+use rvp::pack::{check_signable, gzip, pack_dir, unpack_mem};
 use rvp::smsvc::{sm_services, stock_edits};
 use rvp::stock::{check_stock, Stock};
+use rvp::ustar::{ustar_write, UstarEntry};
 
 const USAGE: &str = "usage:
   rvp-pack --emit-core <src_dir> <out.core>
   rvp-pack --from-core <core> <out.rvp> [--sig <core.minisig>]
   rvp-pack <src_dir> <out.rvp> [--sig <core.minisig>]
   rvp-pack --extract-core <in.rvp> <out.core>
+  rvp-pack --mark-paid <core_in> <core_out>
 any form also takes: [--extra-stock <paths-file>] (extra stock paths, for test fixtures)";
 
 fn read(p: &str) -> Result<Vec<u8>, String> {
@@ -61,6 +64,20 @@ fn pack(src: &str, extra: &str) -> Result<Vec<u8>, String> {
     checked(pack_dir(Path::new(src)).map_err(|e| e.to_string())?, extra)
 }
 
+/// `core` repacked with `paid: true` in its manifest. Only a canonical core is accepted, so the
+/// repack cannot drop anything (such as manifest fields this build does not know).
+fn mark_paid(core: &[u8]) -> Result<Vec<u8>, String> {
+    let mut m = check_signable(core).map_err(|e| e.to_string())?;
+    m.paid = true;
+    let (_, mut entries) = unpack_mem(core).map_err(|e| e.to_string())?;
+    entries.push(UstarEntry {
+        name: "manifest.json".into(),
+        data: m.to_canonical_json().map_err(|e| e.to_string())?,
+        is_dir: false,
+    });
+    gzip(&ustar_write(&entries).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut extra = String::new();
@@ -78,6 +95,11 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         ["--extract-core", rvp, out] => {
             let core = container_read(&read(rvp)?).map_err(|e| e.to_string())?.core;
+            write(out, &core)?;
+            core
+        }
+        ["--mark-paid", core_in, out] => {
+            let core = mark_paid(&read(core_in)?)?;
             write(out, &core)?;
             core
         }

@@ -223,7 +223,7 @@ fn fixture() -> PathBuf {
 }
 
 fn change(live: &str, file: &str, apply: ChangeApply) -> Change {
-    Change { live: live.into(), file: file.into(), apply, reason: "test".into() }
+    Change { live: live.into(), file: file.into(), apply, reason: "test".into(), over: false, when: None }
 }
 
 fn chk(c: &[Change], with_baseline: bool) -> Vec<Finding> {
@@ -421,8 +421,13 @@ fn lint_home_fields() {
     }
     // 24 chars (multibyte counts as one), every coin and size
     let w = "  - id: np-2\n    title: \"ééééééééééééééééééééééé1\"\n    coin: settings\n    sizes: [tall, wide, small, line, xwide]\n    main: ui/home/np.js\n";
-    let f = run(&home_proj("hf-ok", w, dep));
-    assert!(f.is_empty(), "{f:?}");
+    // an older Store drops a widget that lists `xwide`
+    let f = run(&home_proj("hf-old", w, dep));
+    assert_eq!((rules(&f, "store-version").len(), f.len()), (1, 1), "{f:?}");
+    for (v, ok) in [("(>= 1.18.0)", false), ("(<= 1.30.0)", false), ("", false), ("(>= 1.19.0)", true), ("(>= 1.21.5.7)", true)] {
+        let f = run(&home_proj("hf-ok", w, &format!("depends: \"revised-home (>= 2), cmu-re-store {v}\"\n")));
+        assert_eq!(f.is_empty(), ok, "{v}: {f:?}");
+    }
 }
 
 #[test]
@@ -447,4 +452,40 @@ fn lint_palette_and_accent_hex() {
     let y = std::fs::read_to_string(d.join("mod.yaml")).unwrap().replace(dep, "provides: \"revised-home (= 2)\"\n");
     put(&d, "mod.yaml", y);
     assert!(run(&d).is_empty(), "{:?}", run(&d));
+}
+
+#[test]
+fn changes_binary_diff() {
+    let stock = std::fs::read(fixture().join("baseline/jci/gui/common/css/x.css")).unwrap();
+    let d = std::env::temp_dir().join(format!("rsdk-l-bin-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let md5 = std::fs::read_to_string(fixture().join("md5.txt")).unwrap();
+    let base = fixture().join("baseline");
+    let check = |delta: Vec<u8>, b: Option<&Path>| {
+        std::fs::write(d.join("x.delta"), delta).unwrap();
+        changes::check(&d, &[change(CSS, "x.delta", ChangeApply::Binary)], b, &md5)
+    };
+    let new = [&stock[..], b"/* ours */"].concat();
+    assert!(check(rvp::delta::make(&stock, &new), Some(&base)).is_empty());
+    let f = check(rvp::delta::make(b"another file", &new), Some(&base));
+    assert_eq!((rules(&f, "diff-apply").len(), f.len()), (1, 1), "{f:?}");
+    let f = check(rvp::delta::make(&stock, &new), None);
+    assert_eq!((rules(&f, "no-baseline").len(), f.len()), (1, 1), "{f:?}");
+}
+
+#[test]
+fn cli_delta() {
+    let d = std::env::temp_dir().join(format!("rsdk-l-delta-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let stock: Vec<u8> = (0..5000u32).flat_map(|i| i.wrapping_mul(2654435761).to_le_bytes()).collect();
+    let new = [&stock[..9000], b"our own tail"].concat();
+    std::fs::write(d.join("a"), &stock).unwrap();
+    std::fs::write(d.join("b"), &new).unwrap();
+    let sdk = |args: &[&str]| std::process::Command::new(env!("CARGO_BIN_EXE_revised-sdk")).arg("-C").arg(&d).args(args).status().unwrap().code();
+    assert_eq!(sdk(&["delta", "a", "b", "c"]), Some(0));
+    let delta = std::fs::read(d.join("c")).unwrap();
+    assert!(delta.len() < 100, "{}", delta.len());
+    assert_eq!(rvp::delta::apply(&stock, &delta).unwrap(), new);
+    assert_ne!(sdk(&["delta", "a", "nope", "c"]), Some(0));
+    assert_ne!(sdk(&["delta", "a", "b"]), Some(0));
 }

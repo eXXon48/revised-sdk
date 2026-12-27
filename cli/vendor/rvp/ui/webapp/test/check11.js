@@ -376,7 +376,11 @@ assert(!hasCls(btn(t, "Apply"), "dis"), "Apply enabled after a change");
 btn(t, "Apply").onclick();
 assert.deepStrictEqual([lastStore(t).action, lastStore(t).value],
   ["config-set", { name: "skin", values: { accent: "#2ECC71", size: 16, count: 3, clock: true } }]);
+var applied = [];
+window.RevisedHMI = { settingsApplied: function (n) { applied.push(n); } };
 t.ctl.onDaemon({ t: "result", name: "skin", op: "config-set", ok: true, restart: false });
+delete window.RevisedHMI;
+assert.deepStrictEqual(applied, ["skin"], "applied settings reach the SDK at once");
 var ci2 = cfgItem(); ci2.config.values.accent = "#2ECC71";
 t.ctl.onDaemon(C([ci2]));
 assert(hasCls(btn(t, "Apply"), "dis"), "applied values = Apply disabled again");
@@ -832,12 +836,24 @@ btn(t, "Install").onclick();
 assert.deepStrictEqual([lastStore(t).action, lastStore(t).value], ["plan-usb", { path: "/tmp/mnt/sda1/u-sig.rvp" }]);
 t.ctl.onDaemon({ t: "plan", name: "u-sig", install: ["u-sig"] });
 assert(text(t.host).indexOf("These packages") >= 0 && text(t.host).indexOf("Permissions: not declared") >= 0, "usb confirm");
+assert(text(t.host).indexOf("u-sig 1.2.0") >= 0, "usb confirm: the version on the stick: " + text(t.host));
 btn(t, "Install").onclick();
 assert.deepStrictEqual([lastStore(t).action, lastStore(t).value], ["install-usb", { path: "/tmp/mnt/sda1/u-sig.rvp" }]);
 t.ctl.onDaemon(C([], { account: UNL }));
 assert(text(t.host).indexOf("usb u-sig") >= 0, "a catalog does not drop the USB page");
 t.key(8); t.key(8);
 assert(btn(t, "Install from USB"), "back to Account");
+// the same package is installed already: from its version to the one on the stick
+["1.1.0", "1.2.0"].forEach(function (installed) {
+  var t = mk(C([I("u-sig", { state: "installed", installed: installed, version: installed }), I("dep", { version: "3.0.0" })], { account: UNL }));
+  section(t, "Account"); btn(t, "Install from USB").onclick();
+  t.ctl.onDaemon({ t: "usb", items: USB });
+  openPage(t, "u-sig"); btn(t, "Install").onclick();
+  t.ctl.onDaemon({ t: "plan", name: "u-sig", install: ["dep", "u-sig"] });
+  var line = installed === "1.2.0" ? "u-sig 1.2.0" : "u-sig 1.1.0 -> 1.2.0";
+  assert(text(t.host).indexOf(line) >= 0, line + ": " + text(t.host));
+  assert(text(t.host).indexOf("dep 3.0.0") >= 0, "a dependency comes from the catalog");
+});
 
 // ---- drag_gate_closed_mid_drag_no_agree --------------------------------------------------------------
 t = acct(); enableBtn(t).onclick();
@@ -1187,6 +1203,16 @@ t = mk(C([I("b1", { beta: true }), I("b2")])); section(t, "Apps");
 assert.strictEqual(t.host.querySelectorAll(".rvp-badge").filter(function (b) { return text(b) === "BETA"; }).length, 1, "BETA on the beta card only");
 openPage(t, "T b1");
 assert(t.host.querySelectorAll(".rvp-badge").some(function (b) { return text(b) === "BETA"; }), "BETA on the page");
+// ---- paid packages: Purchased / Unverified chips, no Update for an unowned install ----
+t = mk(C([I("p1", { paid: true, owned: true }), I("p2", { paid: true, owned: false, state: "installed", installed: "1.0.0" }), I("p3", { paid: true, owned: false }), I("f1")])); section(t, "Apps");
+var chipText = t.host.querySelectorAll(".rvp-badge").map(text).sort().join();
+assert.strictEqual(chipText, "Purchased,Unverified", "chips on paid cards only (unowned and not installed shows none)");
+openPage(t, "T p2");
+assert(!text(t.host).match(/Update/) && text(t.host).indexOf("Remove") >= 0, "unverified: no Update, Remove stays");
+t = mk(C([I("pb", { paid: true, owned: false, beta: true, state: "installed", installed: "1.0.0" })])); section(t, "Apps");
+assert.strictEqual(t.host.querySelectorAll(".rvp-badge").map(text).join(), "Unverified", "beta+paid unowned card shows Unverified");
+openPage(t, "T pb");
+assert.strictEqual(t.host.querySelectorAll(".rvp-badge").map(text).join(), "Unverified", "beta+paid unowned page shows Unverified");
 // ---- startup repair: the first catalog frame's note is the top line, later frames keep it off ----
 t = mk(C([I("b1")], { repaired: "An interrupted install was undone: b1 removed. Install it again if needed." }));
 assert.strictEqual(text(t.host.querySelectorAll(".rvp-msg")[0]), "An interrupted install was undone: b1 removed. Install it again if needed.");

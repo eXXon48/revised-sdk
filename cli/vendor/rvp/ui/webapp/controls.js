@@ -170,6 +170,8 @@ var RevisedTestApp = (function () {
     ".rvp-cover .rvp-ico .rvp-i{left:12px;top:12px;width:32px;height:32px;}" +
     ".rvp-cat{position:absolute;left:8px;top:8px;padding:2px 7px;border-radius:9px;background:#000000;color:#FFFFFF;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:0.75;}" +
     ".rvp-betatag{left:auto;right:8px;background:#E11218;opacity:1;}" +   // beta chip, top right of the cover
+    ".rvp-card .rvp-paidbadge{top:6px;}" +   // clears the state icon at the right of a card
+    ".rvp-paidtag{left:auto;right:8px;top:auto;bottom:8px;opacity:1;}" +   // purchased / unverified chip, bottom right of the cover
     ".rvp-tbody{position:relative;min-height:36px;padding:10px 10px 10px 56px;}" +
     ".rvp-tbody .rvp-ico{left:10px;top:10px;margin-top:0;width:36px;height:36px;border-radius:8px;}" +
     ".rvp-tbody .rvp-ico .rvp-i{left:6px;top:6px;}" +
@@ -645,6 +647,11 @@ var RevisedTestApp = (function () {
 
     // --- views (one per screen kind) --------------------------------------------
     // catalog item, or a USB item (has `path`: manifest fields only)
+    // paid packages: "Purchased" (owned), "Unverified" (installed but not owned: no updates, Remove stays)
+    function paidLabel(pkg) {
+      if (!pkg.paid) return "";
+      return pkg.owned ? "Purchased" : pkg.installed ? "Unverified" : "";
+    }
     function card(pkg) {
       var cardEl = el("div", "rvp-card rvp-act"), name = pkg.name;
       cardEl.appendChild(iconBox(pkg));
@@ -655,7 +662,8 @@ var RevisedTestApp = (function () {
       if (progress[name] && !errors[name]) setProgressBar(cardEl, progress[name]);
       var stateIcon = pkg.unsigned ? "warn" : pkg.state === "update" ? "upd" : pkg.state === "installed" ? "info" : "";   // no text, an icon
       if (stateIcon) cardEl.appendChild(el("div", "rvp-bi rvp-bi-" + stateIcon)).innerHTML = svg(stateIcon);
-      if (pkg.beta) cardEl.appendChild(el("div", "rvp-badge", "BETA"));
+      if (paidLabel(pkg)) cardEl.appendChild(el("div", "rvp-badge rvp-paidbadge", paidLabel(pkg)));   // wins the slot over BETA
+      else if (pkg.beta) cardEl.appendChild(el("div", "rvp-badge", "BETA"));
       cardEl.onclick = function () { if (pkg.path) openUsbPage(pkg); else openPage(name); };
       return cardEl;
     }
@@ -667,6 +675,7 @@ var RevisedTestApp = (function () {
       else cover.appendChild(iconBox(pkg));
       if (pkg.category) cover.appendChild(el("div", "rvp-cat", pkg.category));
       if (pkg.beta) cover.appendChild(el("div", "rvp-cat rvp-betatag", "Beta"));
+      if (paidLabel(pkg)) cover.appendChild(el("div", "rvp-cat rvp-paidtag", paidLabel(pkg)));
       body = tileEl.appendChild(el("div", "rvp-tbody"));
       body.appendChild(iconBox(pkg));
       body.appendChild(el("div", "rvp-nm", pkg.title || name));
@@ -1169,6 +1178,7 @@ var RevisedTestApp = (function () {
         if (pkg.myStars) { rateBtn.className += " ghost"; rateBtn.appendChild(stars(pkg.myStars, 5)); }   // red stars vanish on the red button
       }
       if (pkg.unsigned) head.appendChild(el("div", "rvp-badge", "UNSIGNED"));
+      else if (paidLabel(pkg)) head.appendChild(el("div", "rvp-badge", paidLabel(pkg)));   // wins the slot over BETA
       else if (pkg.beta) head.appendChild(el("div", "rvp-badge", "BETA"));
     }
     // page accordions: About, What's new, Technical details
@@ -1233,16 +1243,17 @@ var RevisedTestApp = (function () {
       pageDetails(view, screen, pkg);
       return view;
     }
-    function verLine(name) {
-      var pkg = catalogItem(name);
-      if (!pkg) return name;
-      return name + " " + (pkg.state === "update" && pkg.installed ? pkg.installed + " -> " + pkg.version : pkg.version);
+    // usb: the package on the stick; the catalog has only the installed version of it, or another one
+    function verLine(name, usb) {
+      var pkg = catalogItem(name), local = usb && usb.name === name, version = local ? usb.version : pkg && pkg.version;
+      if (!version) return name;
+      return name + " " + (pkg && pkg.installed && (local ? pkg.installed !== version : pkg.state === "update") ? pkg.installed + " -> " : "") + version;
     }
     // confirm: everything the daemon's plan will fetch, plus the permissions
     function confirmView(screen) {
       var verb = screen.op === "update" ? "Update" : "Install", pkg = screen.usb || catalogItem(screen.name);
       var view = pane(verb + " " + (pkg && pkg.title || screen.name) + "?", "These packages will be installed:"), i, row, entries;
-      for (i = 0; i < screen.list.length; i++) view.appendChild(el("div", "rvp-li", verLine(screen.list[i])));
+      for (i = 0; i < screen.list.length; i++) view.appendChild(el("div", "rvp-li", verLine(screen.list[i], screen.usb)));
       if (screen.replaces.length) {
         entries = [];
         for (i = 0; i < screen.replaces.length; i++) entries.push(itemTitle(screen.replaces[i]));
@@ -1622,6 +1633,7 @@ var RevisedTestApp = (function () {
           if (restartPending.indexOf(pendingTitle) < 0) restartPending.push(pendingTitle);   // the catalog that follows brings the full list
           show(); openRestart(); return;
         }
+        if (msg.op === "config-set" && window.RevisedHMI && window.RevisedHMI.settingsApplied) window.RevisedHMI.settingsApplied(name);
       }
       show();
     }

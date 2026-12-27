@@ -204,21 +204,31 @@ pub fn build(dir: &Path) -> Result<PathBuf, Vec<Finding>> {
     if m.app.is_some() || home_v2(&m) {
         ui_entries(dir, &m, &stage, &mut entries)?;
     }
-    for c in &m.changes {
+    for (i, c) in m.changes.iter().enumerate() {
         // lint already refused a live outside the md5 list; never fall back to a default mode
         let Some((mode, owner)) = baseline::mode_of(&c.live) else {
             return Err(err("stock-path", format!("{} has no mode in the stock baseline list", c.live)));
         };
-        let payload = format!("payload/stock{}", c.live);
+        // variants of one file share the live path, so they are told apart by their place in the list
+        let nth = c.when.as_ref().map_or(String::new(), |_| format!(".{i}"));
+        let payload = format!("payload/stock{}{nth}", c.live);
         let dst = stage.join(&payload);
         std::fs::create_dir_all(dst.parent().unwrap_or(&stage)).map_err(|e| io(&dst, e))?;
         std::fs::copy(dir.join(&c.file), &dst).map_err(|e| io(&dst, e))?;
         let apply = match c.apply {
             ChangeApply::WholeFile => "whole-file",
             ChangeApply::ThreeWay => "3way",
+            ChangeApply::Binary => "binary",
         };
-        entries.push(json!({"live": c.live, "payload": payload, "mode": mode, "owner": owner,
-            "type": "modify", "apply": apply, "reason": c.reason}));
+        let mut e = json!({"live": c.live, "payload": payload, "mode": mode, "owner": owner,
+            "type": "modify", "apply": apply, "reason": c.reason});
+        if c.over {
+            e["over"] = true.into();
+        }
+        if let Some(w) = &c.when {
+            e["when"] = w.as_str().into();
+        }
+        entries.push(e);
     }
     native_entries(dir, &m, &stage, &mut entries)?;
     let description = m.app.as_ref().map_or(&m.name, |a| &a.title);

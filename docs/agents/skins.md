@@ -6,6 +6,32 @@ A skin is a package with `category: Skins` and no app. It changes stock HMI file
 
 A package owns the stock files it replaces whole-file. Installing a skin that replaces a file another installed package also replaces whole-file is a switch: the store uninstalls the other package and installs the new one in one step, and its confirm pane shows `Replaces: <title>` first. A whole-file change and a `three-way` diff on the same file from different packages conflict: the install is refused and names the other package. `three-way` diffs from different packages stack when they apply. When the last package that changes a file is uninstalled, the stock file is restored.
 
+### Binary files that reuse stock data
+
+`apply: binary` replaces a stock file with one built on the unit from the stock file and a binary diff. The diff holds your own bytes and the ranges to copy from the stock file, so a package can keep a part of a stock video or image without carrying it. Make the diff with `revised-sdk delta <stock-file> <new-file> <out>`. Ownership is the same as for `whole-file`. The package needs `depends: "cmu-re-store (>= 1.22.0)"`.
+
+### A file over another package's file
+
+A change with `over: true` (`whole-file` or `binary`) lies on top of the package that owns the file instead of replacing that package. It wins whatever the install order, and uninstalling it brings the owner's file back. Only one installed package can lie over a file.
+
+With `when`, the entry is used while an installed package meets the relation. List one entry per case and one without `when` for all other cases. The store chooses again whenever packages are installed, updated or removed, so the file follows the installed skin:
+
+```yaml
+depends: "cmu-re-store (>= 1.22.0)"
+changes:
+  - live: /jci/resources/TranLogoEnd.ivf
+    file: video/end-green.ivf
+    apply: whole-file
+    over: true
+    when: cmu-re-skin-revised-green
+    reason: "loading animation in the skin's colour"
+  - live: /jci/resources/TranLogoEnd.ivf
+    file: video/end-white.ivf
+    apply: whole-file
+    over: true
+    reason: "loading animation for any other skin"
+```
+
 ### PNG size
 
 A whole-file PNG must have the exact pixel size of the stock PNG it replaces (lint rule `png-size`). Get the size from the published list:

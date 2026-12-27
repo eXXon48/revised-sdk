@@ -6,6 +6,12 @@ use std::path::Path;
 /// The only firmware a package may target.
 pub const TARGET_CMU: &str = "74.00.324A";
 
+/// Store package, and the first versions of it that know a feature: an older one drops an `xwide`
+/// widget, refuses `apply: binary` and ignores `over` and `when`.
+const STORE: &str = "cmu-re-store";
+const STORE_XWIDE: &str = "1.19.0";
+const STORE_LAYERS: &str = "1.22.0";
+
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Row {
@@ -66,6 +72,8 @@ pub struct App {
 pub enum ChangeApply {
     WholeFile,
     ThreeWay,
+    /// `file` is a binary diff from the stock file, made by `revised-sdk delta`.
+    Binary,
 }
 
 /// One edit to a stock file: `file` (project path) replaces or patches `live` (absolute path on the unit).
@@ -75,6 +83,12 @@ pub struct Change {
     pub file: String,
     pub apply: ChangeApply,
     pub reason: String,
+    /// Lie over the package that owns the file instead of replacing that package.
+    #[serde(default)]
+    pub over: bool,
+    /// With `over`: use this entry while an installed package meets the relation.
+    #[serde(default)]
+    pub when: Option<String>,
 }
 
 /// A native service (`native:` item): an executable of the project run by the system manager.
@@ -353,11 +367,26 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             errs.push(Finding::error("change-live", &format!("changes[{i}].live {:?} must be an absolute path on the unit", c.live)));
         }
         // Exact match is enough: lint accepts only paths exactly as they appear in the baseline list.
-        if let Some(j) = m.changes[..i].iter().position(|p| p.live == c.live) {
+        let variants = |p: &Change| p.over && c.over && p.when != c.when;
+        if let Some(j) = m.changes[..i].iter().position(|p| p.live == c.live && !variants(p)) {
             errs.push(Finding::error(
                 "change-live",
                 &format!("changes[{j}] and changes[{i}] both change {}: one change per stock file", c.live),
             ));
+        }
+        if c.over && c.apply == ChangeApply::ThreeWay {
+            errs.push(Finding::error("change-over", &format!("changes[{i}]: `over` needs `apply: whole-file` or `apply: binary`; three-way diffs stack by themselves")));
+        }
+        if let Some(w) = &c.when {
+            if !c.over {
+                errs.push(Finding::error("change-over", &format!("changes[{i}]: `when` needs `over: true`")));
+            }
+            if let Err(e) = rvp::pack::when_rel(w) {
+                errs.push(Finding::error("change-over", &format!("changes[{i}]: {e}")));
+            }
+            if !m.changes.iter().any(|o| o.live == c.live && o.when.is_none()) {
+                errs.push(Finding::error("change-over", &format!("changes[{i}]: {} needs one more entry without `when`, for when no `when` is met", c.live)));
+            }
         }
         let f = &c.file;
         if !project_path_outside_ui(f) {
@@ -370,11 +399,26 @@ pub fn parse(text: &str) -> Result<ModYaml, Vec<Finding>> {
             errs.push(Finding::error("change-reason", &format!("changes[{i}].reason is empty: say why the stock file is changed")));
         }
     }
+    let layers = m.changes.iter().any(|c| c.over || c.when.is_some() || c.apply == ChangeApply::Binary);
+    let xwide = m.home.iter().any(|w| w.sizes.iter().any(|s| s == "xwide"));
+    let need = [(layers, STORE_LAYERS, "`apply: binary`, `over` and `when`"), (xwide, STORE_XWIDE, "the `xwide` size")];
+    if let Some((_, v, what)) = need.iter().find(|n| n.0 && !needs_store(&m.depends, n.1)) {
+        errs.push(Finding::error("store-version", &format!("{what} need a newer Store: add `{STORE} (>= {v})` to `depends`")));
+    }
     if errs.is_empty() {
         Ok(m)
     } else {
         Err(errs)
     }
+}
+
+/// `depends` admits no Store older than `min`.
+fn needs_store(depends: &str, min: &str) -> bool {
+    use rvp::deps::{cmp_version, parse_rels, RelOp};
+    parse_rels(depends).unwrap_or_default().iter().any(|c| {
+        matches!(&c[..], [r] if r.name == STORE
+            && matches!(&r.ver, Some((RelOp::Ge | RelOp::Gt | RelOp::Eq, v)) if cmp_version(v, min).is_ge()))
+    })
 }
 
 pub fn load(dir: &Path) -> Result<ModYaml, Vec<Finding>> {

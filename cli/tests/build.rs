@@ -511,3 +511,39 @@ fn build_refuses_a_native_bin_that_is_not_arm() {
     std::fs::remove_file(proj.join("bin/svcd")).unwrap();
     assert_eq!(build(&proj).unwrap_err()[0].rule, "native-bin");
 }
+
+/// Variants of one stock file: distinct payloads, `over`/`when` in the manifest, and the rules around them.
+#[test]
+fn build_file_variants() {
+    let d = tmp("variants");
+    let live = "/jci/resources/TranLogoEnd.ivf";
+    for f in ["red", "white"] {
+        std::fs::write(d.join(f), f).unwrap();
+    }
+    let yaml = |depends: &str, red: &str, white: &str| {
+        format!("name: v\nversion: 1.0.0\ntargetCMU: \"74.00.324A\"\ncategory: Skins\ndepends: \"{depends}\"\nchanges:\n\
+            \x20 - {{ live: {live}, file: red, reason: r, apply: whole-file, {red} }}\n  - {{ live: {live}, file: white, reason: r, apply: whole-file, {white} }}\n")
+    };
+    let (dep, red, white) = ("cmu-re-store (>= 1.22.0)", "over: true, when: my-skin-red", "over: true");
+    std::fs::write(d.join("mod.yaml"), yaml(dep, red, white)).unwrap();
+    let bytes = std::fs::read(build(&d).unwrap()).unwrap();
+    let (m, entries) = rvp::pack::unpack_mem(&bytes[7..]).unwrap();
+    let got: Vec<_> = m.files.iter().map(|f| {
+        let p = f.payload.as_deref().unwrap();
+        (f.when.as_deref(), f.over, String::from_utf8(entries.iter().find(|e| e.name == p).unwrap().data.clone()).unwrap())
+    }).collect();
+    assert_eq!(got, [(Some("my-skin-red"), true, "red".to_string()), (None, true, "white".to_string())]);
+
+    for (dep, red, white, rule) in [
+        ("cmu-re-store (>= 1.21.0)", red, white, "store-version"),
+        (dep, "over: true, when: a", "over: true, when: b", "change-over"),
+        (dep, "over: true, when: \"a, b\"", white, "change-over"),
+        (dep, "when: a", white, "change-over"),
+        (dep, "over: true", white, "change-live"),
+        (dep, red, "over: false", "change-live"),
+    ] {
+        std::fs::write(d.join("mod.yaml"), yaml(dep, red, white)).unwrap();
+        let f = build(&d).unwrap_err();
+        assert!(f.iter().any(|f| f.rule == rule), "{red} / {white}: {f:?}");
+    }
+}

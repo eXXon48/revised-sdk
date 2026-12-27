@@ -35,7 +35,9 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `home-depends` | error | `home:` or `layout:` is set, but `depends` has no clause `revised-home (>= 2)` (or a later version), and the package does not itself provide `revised-home (= 2)` or later. |
 | `palette` | error | A `palette:` colour is not `#RRGGBB`. All six roles are required; an unknown key is a `mod-yaml` error. |
 | `accent-hex` | warning | A `ui/**/*.js` or `ui/**/*.css` file hard-codes one of the default accent colours. Take colours from `RevisedHMI.palette()`. Not checked for a package that provides `revised-home`. |
-| `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file). |
+| `change-live` | error | A change's `live` is not an absolute path on the unit, or two changes name the same `live` (one change per stock file, except variants: entries with `over: true` and different `when`). |
+| `change-over` | error | `over` is set on a `three-way` change; `when` is set without `over: true` or is not one package relation such as `name` or `name (>= 2)`; or a file with `when` entries has no entry without `when`. |
+| `store-version` | error | `depends` admits a Store that is too old: `apply: binary`, `over` and `when` need `cmu-re-store (>= 1.22.0)`, a widget with the `xwide` size needs `cmu-re-store (>= 1.19.0)`. |
 | `change-file` | error | A change's `file` is empty or absolute, contains a backslash, has an empty, `.` or `..` segment, or starts with the `ui` segment. |
 | `change-reason` | error | A change's `reason` is empty. |
 | `stock-path` | error | A change's `live` is not a regular file of the stock baseline list, is `/` or has a `..` segment. For a symlink, the message names the target to change instead. |
@@ -43,8 +45,9 @@ Every finding has a `rule` id, a `level` (`error` or `warning`), and `file`, `li
 | `png-size` | error | A whole-file PNG has a different pixel size than the stock PNG it replaces. |
 | `png-format` | error | A whole-file change of a `.png` is not a PNG file. |
 | `whole-file-text` | warning | A `whole-file` change replaces a `.css`, `.js` or `.html` stock file. A full copy carries stock content: ship only the changed lines as a `three-way` diff. |
-| `diff-apply` | error | A `three-way` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
-| `no-baseline` | warning | No local baseline directory is recorded, so `three-way` diffs were not applied. Record one with `baseline check`. |
+| `stock-content` | error | A `binary` diff carries bytes of the stock file instead of copying them on the unit. Make it with `revised-sdk delta`. |
+| `diff-apply` | error | A `three-way` or `binary` diff does not apply to the stock file in the local baseline directory. Line endings are compared as they are. |
+| `no-baseline` | warning | No local baseline directory is recorded, so `three-way` and `binary` diffs were not applied. Record one with `baseline check`. |
 | `native` | error | A `native:` entry has a service name that is not `[A-Za-z0-9_]+` or is longer than 64 characters, names the same service twice, has a `bin` that is empty, absolute, contains a backslash, has an empty, `.` or `..` segment or starts with `ui`, or an on-demand entry (no `autorun: true`) is in a package with no `app:` block. |
 | `native-bin` | error | A `native:` `bin` does not exist or is not a 32-bit little-endian ARM ELF executable. |
 

@@ -243,4 +243,10 @@ R.layout("l/grid", { mount: function () { throw new Error("mount"); } });
 assert.strictEqual(R.host.mountLayout(new Node("div"), { coins: [], focusUp: fu }), false);
 assert.strictEqual(R.host.layout(), null);
 
+// ---- settingsApplied: the store wrote new settings, the host and layouts reload them ----
+boot(REG);
+homeEv = 0; R.on("home", function () { homeEv++; });
+R.settingsApplied("l");
+assert.strictEqual(homeEv, 1, "settingsApplied fires the home event");
+
 console.log("sdk-v2: all checks passed");
