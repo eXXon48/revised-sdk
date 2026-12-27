@@ -252,7 +252,7 @@ fn into_aapa(xpath: &str, position: &str, node: &str, reason: &str) -> Vec<u8> {
 }
 
 #[test]
-fn aa_hud_preload_is_the_only_node_allowed_into_jciaapa() {
+fn aa_hud_preload_is_allowed_into_jciaapa() {
     let p = into_aapa("//service[@name='jciAAPA']", "into", AA_HUD, "r");
     assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
     let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
@@ -266,6 +266,28 @@ fn aa_hud_preload_is_the_only_node_allowed_into_jciaapa() {
         into_aapa("//service[@name='jciAAPA']", "into", &AA_HUD.replace("LD_PRELOAD", "LD_LIBRARY_PATH"), "r"),
         into_aapa("//service[@name='jciAAPA']", "into", &svc("x", "yes"), "r"),
         into_aapa("//service[@name='aap_service']", "into", AA_HUD, "r"),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
+const AA_RETRY: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-boot-order/lib/libcmure-aa-retry.so\"/>";
+
+#[test]
+fn aa_retry_preload_is_allowed_only_into_jciaapa() {
+    let aapa = "//service[@name='jciAAPA']";
+    let p = into_aapa(aapa, "into", AA_RETRY, "r");
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![format!(
+        "SM service jciAAPA: {AA_RETRY} (cmu-re-boot-order makes the Android Auto service repeat a session request lost during start-up). Reason: r"
+    )]);
+    for p in [
+        into_aapa(aapa, "into", AA_RETRY, " "),
+        into_aapa(aapa, "after", AA_RETRY, "r"),
+        into_aapa(aapa, "into", &AA_RETRY.replace("aa-retry", "other"), "r"),
+        into_aapa("//service[@name='jciBCA']", "into", AA_RETRY, "r"),
     ] {
         assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
     }
@@ -293,6 +315,29 @@ fn carplay_hud_preload_is_the_only_node_allowed_into_jcicarplay() {
     }
 }
 
+const NO_AUTOCALL: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-multidevice-bt/lib/libno-autocall.so\"/>";
+
+#[test]
+fn no_autocall_preload_is_the_only_node_allowed_into_jcibca() {
+    let bca = "//service[@name='jciBCA']";
+    let p = into_aapa(bca, "into", NO_AUTOCALL, "r");
+    assert_eq!(both(p.clone(), p.clone()).unwrap(), vec![]);
+    let (m, e) = pkg(&[(SM, p.clone()), (WCP, p)]);
+    assert_eq!(stock_edits(&m, &e).unwrap(), vec![format!(
+        "SM service jciBCA: {NO_AUTOCALL} (cmu-re-multidevice-bt stops the unit from calling phones over Bluetooth by itself). Reason: r"
+    )]);
+    for p in [
+        into_aapa(bca, "into", NO_AUTOCALL, " "),
+        into_aapa(bca, "before", NO_AUTOCALL, "r"),
+        into_aapa(bca, "into", AA_HUD, "r"),
+        into_aapa("//service[@name='jciAAPA']", "into", NO_AUTOCALL, "r"),
+        into_aapa(bca, "into", &NO_AUTOCALL.replace("multidevice-bt", "other"), "r"),
+    ] {
+        assert!(matches!(both(p.clone(), p.clone()), Err(RvpError::Package(_))), "{}", String::from_utf8_lossy(&p));
+    }
+}
+
 #[test]
 fn service_insert_only_into_the_list_or_next_to_a_service() {
     let at = |xpath: &str, position: &str| {
@@ -310,5 +355,18 @@ fn service_insert_only_into_the_list_or_next_to_a_service() {
         ("/", "into"),
     ] {
         assert!(matches!(both(at(x, p), at(x, p)), Err(RvpError::Package(_))), "{p} {x}");
+    }
+}
+
+/// `stage_wifi` waits for the Bluetooth service: with Bluetooth down the store would never start,
+/// and the package that broke it could not be removed.
+#[test]
+fn store_daemon_starts_without_bluetooth() {
+    for payload in [include_str!("../ui/deploy/sm.json"), include_str!("../ui/deploy/sm_WCP.json")] {
+        let v: serde_json::Value = serde_json::from_str(payload).unwrap();
+        let node = v["ops"][0]["insert"]["node"].as_str().unwrap();
+        let deps: Vec<_> = node.split("<dependency ").skip(1).collect();
+        assert_eq!(deps.len(), 1, "{node}");
+        assert!(deps[0].contains("value=\"start_network\""), "{node}");
     }
 }

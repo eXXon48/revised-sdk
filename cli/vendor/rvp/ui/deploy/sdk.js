@@ -219,14 +219,29 @@
   // Close on ANY screen change. A screen change is a context change of the focused app, or a new
   // app on top of the focus stack. Apps off the stack change contexts in the background (contacts
   // after a phone import, any app parking itself in "Idle") and leave the screen as it is.
+  var CAMERA = "backupparking", RESUME_MS = 500, interrupted = null;   // see screenChanged
   function patchContextChange(framework) {
     if (framework.__rvpCtxPatched) return;
     var orig = framework._contextChange, origStack = framework._focusStackChange, lastCtx = {};
     if (typeof orig !== "function") { logMsg("no _contextChange to wrap"); return; }
     framework.__rvpCtxPatched = true;
     function focusedApp() { var s = framework._focusStack; return s && s.length && s[0] ? s[0].id : null; }
+    // The reverse camera (stock backupparking) interrupts the screen and gives it back when it ends:
+    // the app it closed opens again once that screen is back (debounced: MMUI may restore the app
+    // and its context in more than one message). Any other screen in between drops the reopen.
+    var screen = null, resumeTimer = null;
     function screenChanged(uiaId, ctxtId) {
+      var open = active ? active.key : pendingKey;
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+      if (uiaId === CAMERA) { if (open && !interrupted) interrupted = { key: open, back: screen }; }
+      else if (interrupted && !(interrupted.back && interrupted.back.uiaId === uiaId && interrupted.back.ctxtId === ctxtId)) interrupted = null;
       if (active || pendingKey) { try { closeOverlay(); } catch (e) {} }
+      if (uiaId !== CAMERA) screen = { uiaId: uiaId, ctxtId: ctxtId };
+      if (interrupted && uiaId !== CAMERA) resumeTimer = setTimeout(function () {
+        var key = interrupted && interrupted.key;
+        resumeTimer = null; interrupted = null;
+        if (key && !active && !pendingKey) { logMsg("reopened after the reverse camera", key); openKey(key); }
+      }, RESUME_MS);
       fire("screen", { uiaId: uiaId, ctxtId: ctxtId });
     }
     framework._contextChange = function (change) {
@@ -275,6 +290,27 @@
     saved.push([name, obj.hasOwnProperty(name), obj[name]]);
     obj[name] = value;
   }
+  // The app name in the stock bar. An app over a stock screen changes no context, so no stock code
+  // writes the name again when the app closes: set() keeps the stock name, restore() puts it back,
+  // unless the system has written another one meanwhile.
+  function sbName(statusBar) {
+    var stock = null, own = null;
+    function read() { var d = statusBar._appNameDiv; return [d.textContent, d.style.backgroundImage]; }
+    function isOwn(now) { return own !== null && now[0] === own[0] && now[1] === own[1]; }
+    return {
+      set: function (t) {
+        var now = read();
+        if (!isOwn(now)) stock = now;
+        statusBar.setAppName(t);
+        own = read();
+      },
+      restore: function () {
+        if (!isOwn(read())) return;
+        statusBar._appNameDiv.textContent = stock[0];
+        statusBar._appNameDiv.style.backgroundImage = stock[1];
+      }
+    };
+  }
   function buildSbOverlay(entry, key, app) {
     var state = { key: key, app: app, pendingY: null, queued: false, timer: null, slot: null, port: null };
     var overlay = document.createElement("div");
@@ -312,7 +348,7 @@
       statusBar.divElt.style.background = "transparent";
       statusBar.showHomeBtn(true);
     }
-    state.sb = statusBar;
+    if (statusBar) state.sbName = sbName(statusBar);
     state.restore = function () {
       var i, x;
       if (css.parentNode) css.parentNode.removeChild(css);
@@ -323,6 +359,7 @@
       }
       statusBar.divElt.style.background = stockBg;
       statusBar.showHomeBtn(homeShown);
+      state.sbName.restore();
     };
     return state;
   }
@@ -383,7 +420,14 @@
     back.onclick = function () { if (active === state) overlayKey(state, { key: 8, phase: "down" }); };
     header.appendChild(title); header.appendChild(slot); header.appendChild(clock); header.appendChild(back);
     function pad2(num) { return (num < 10 ? "0" : "") + num; }
-    function tickClock() { try { var d = new Date(); clock.textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes()); } catch (e) {} }
+    // the HMI's time: MMUI sends it as local time, zone and daylight saving included (the Linux clock runs in UTC)
+    function tickClock() {
+      try {
+        var ms = window.framework.common.getCurrentTime(), d = new Date(ms), h = d.getHours();
+        var h12 = window.framework.localize.getTimeFormat() === "12hrs";
+        clock.textContent = ms > 0 ? (h12 ? h % 12 || 12 : pad2(h)) + ":" + pad2(d.getMinutes()) : "";
+      } catch (e) {}
+    }
     tickClock(); state.timer = setInterval(tickClock, 15000);   // note: minutes only, 15s poll is plenty
     overlay.appendChild(header);
     state.title = title; state.slot = slot;
@@ -460,7 +504,7 @@
       headerSlot: state.slot,
       setTitle: function (t) {
         if (state.title) state.title.textContent = t;
-        else if (state.sb) { try { state.sb.setAppName(t); } catch (e) {} }
+        else if (state.sbName) { try { state.sbName.set(t); } catch (e) {} }
       },
       onKey: function (fn) { state.keyFn = typeof fn === "function" ? fn : null; },
       close: function () { if (active === state) closeOverlay(); },
@@ -521,6 +565,7 @@
 
   function openKey(key) {
     if (disabled[key]) { logMsg("disabled, not opening", key); return; }
+    interrupted = null;   // an app opened by other means: nothing to reopen any more
     closeOverlay();   // only one overlay at a time
     var entry = findEntry(key);
     if (!entry) { logMsg("unknown app " + key); return; }
@@ -840,6 +885,8 @@
     home: function (key, impl) { registerHome(homeDecl, widgetImpls, "widget", key, impl); },
     layout: function (key, impl) { registerHome(layoutDecl, layoutImpls, "layout", key, impl); },
     palette: palette,
+    // the store wrote new settings of a package: a mounted Home reloads them on the "home" event
+    settingsApplied: function () { fire("home", {}); },
     provide: provide,
     data: function (topic, fn) { return subscribe(topic, fn, null); },
     // the Home screen host (the Revised skin) drives widgets and the layout through these

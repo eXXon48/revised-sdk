@@ -16,6 +16,8 @@ pub enum RvpError {
     Container(String),
     /// Signature or public key invalid / not acceptable.
     Verify(String),
+    /// Sealed (`.rvpe`) package problem; the message is shown to the user as is.
+    Seal(String),
 }
 
 impl fmt::Display for RvpError {
@@ -26,6 +28,7 @@ impl fmt::Display for RvpError {
             RvpError::Package(m) => write!(f, "package: {m}"),
             RvpError::Container(m) => write!(f, "container: {m}"),
             RvpError::Verify(m) => write!(f, "verify: {m}"),
+            RvpError::Seal(m) => write!(f, "{m}"),
         }
     }
 }

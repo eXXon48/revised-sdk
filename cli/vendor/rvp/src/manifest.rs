@@ -48,6 +48,8 @@ pub enum Apply {
     WholeFile,
     XmlNode,
     ThreeWay,
+    /// `type=modify` only: a [`crate::delta`] from the stock file to the package's own.
+    Binary,
 }
 
 impl TryFrom<String> for Apply {
@@ -57,8 +59,9 @@ impl TryFrom<String> for Apply {
             "whole-file" => Ok(Apply::WholeFile),
             "xml-node" => Ok(Apply::XmlNode),
             "3way" => Ok(Apply::ThreeWay),
+            "binary" => Ok(Apply::Binary),
             _ => Err(format!(
-                "invalid apply `{s}` (expected whole-file|xml-node|3way)"
+                "invalid apply `{s}` (expected whole-file|xml-node|3way|binary)"
             )),
         }
     }
@@ -70,6 +73,7 @@ impl From<Apply> for String {
             Apply::WholeFile => "whole-file",
             Apply::XmlNode => "xml-node",
             Apply::ThreeWay => "3way",
+            Apply::Binary => "binary",
         }
         .into()
     }
@@ -93,9 +97,24 @@ pub struct FileEntry {
     /// Why an override (absolute `live`) is needed; shown to the curator / on unsigned install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// `modify` + `whole-file`/`binary`: lies over the package that owns the file instead of
+    /// replacing that package; removing it uncovers the owner's file. Emitted only when `true`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub over: bool,
+    /// `over` only: use this entry while an installed package meets the relation (`name` or
+    /// `name (>= 1)`). Entries of one `live` are tried in order; exactly one has no `when`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
     /// Opaque to S1 (S4 owns its schema); preserved and re-emitted with sorted keys.
     #[serde(default = "empty_object")]
     pub revert: serde_json::Value,
+}
+
+impl FileEntry {
+    /// The entry replaces the stock file for good: one such package per file.
+    pub fn owns(&self) -> bool {
+        self.r#type == FileType::Modify && matches!(self.apply, Apply::WholeFile | Apply::Binary) && !self.over
+    }
 }
 
 fn empty_object() -> serde_json::Value {
@@ -127,6 +146,9 @@ pub struct Manifest {
     /// The HMI must restart for this package to take effect. Emitted only when `true`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub restart: bool,
+    /// Sold in the Store: installs only from a file encrypted to this car. Emitted only when `true`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub paid: bool,
     /// Package settings (store UI + templates rendered into the jail). Emitted only when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<crate::config::Config>,

@@ -20,6 +20,7 @@ Work in this loop: `new`, `lint`, `build`, `preview up`, `eval` and `shot`, then
 | `lint` | Checks the project (see Rules). |
 | `build` | Runs lint, then writes `dist/<name>-<version>.rvp` (unsigned). |
 | `baseline import <rootfs.tar> [--replace]` | Unpacks the stock rootfs into the `revised-sdk-baseline` volume, checks it against the published md5 list and records it. An existing volume is deleted only with `--replace`. |
+| `delta <stock-file> <new-file> <out>` | Writes the binary diff that turns the stock file into the new one, for a change with `apply: binary`. |
 | `baseline check <dir>` | Compares an extracted stock rootfs with the published md5 list. |
 | `baseline png-size <live>` | Prints the pixel size of a stock PNG as `W H` (`--json`: `width`, `height`). |
 | `preview up --accept-opera-license [--stock [dir]] [--vnc [--vnc-port n]]` | Starts the fake unit and a headless Opera 12.10. `--stock` runs the stock GUI from the imported volume or a baseline directory, `--vnc` adds a live view (see Skins). |

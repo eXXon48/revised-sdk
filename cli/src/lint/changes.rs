@@ -80,6 +80,18 @@ fn diff_applies(base: &Path, live: &str, diff: &[u8]) -> Result<(), String> {
     diffy::apply_bytes(&orig, &p).map(drop).map_err(|e| format!("three-way diff does not apply to {at}: {e}"))
 }
 
+/// The binary diff `delta` fits the stock file under `base` and carries none of its content.
+fn delta_applies(base: &Path, live: &str, delta: &[u8]) -> Result<(), (&'static str, String)> {
+    let at = format!("{}/{}", base.display(), live.trim_start_matches('/'));
+    let orig = std::fs::read(base.join(live.trim_start_matches('/'))).map_err(|e| ("diff-apply", format!("cannot read the stock file {at}: {e}")))?;
+    rvp::delta::apply(&orig, delta).map_err(|e| ("diff-apply", format!("does not apply to {at}: {e}")))?;
+    match rvp::delta::leaks(&orig, delta) {
+        Ok(None) => Ok(()),
+        Ok(Some(i)) => Err(("stock-content", format!("carries bytes of the stock file (from offset {i}): make it with `revised-sdk delta`"))),
+        Err(e) => Err(("diff-apply", e.to_string())),
+    }
+}
+
 /// Findings for `changes` of the project in `dir`; `md5` is the stock list (production: [`baseline::LIST`]).
 pub fn check(dir: &Path, changes: &[Change], base: Option<&Path>, md5: &str) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -113,6 +125,11 @@ pub fn check(dir: &Path, changes: &[Change], base: Option<&Path>, md5: &str) -> 
                 )
             }),
             ChangeApply::WholeFile => {}
+            ChangeApply::Binary => {
+                if let Some(Err((rule, msg))) = base.map(|b| delta_applies(b, &c.live, &bytes)) {
+                    out.push(err(rule, format!("{}: {msg}", c.file)));
+                }
+            }
             ChangeApply::ThreeWay => {
                 if c.live.ends_with(".css") {
                     css_added(&c.file, &String::from_utf8_lossy(&bytes), &mut out);
@@ -125,10 +142,10 @@ pub fn check(dir: &Path, changes: &[Change], base: Option<&Path>, md5: &str) -> 
             }
         }
     }
-    if base.is_none() && changes.iter().any(|c| c.apply == ChangeApply::ThreeWay) {
+    if base.is_none() && changes.iter().any(|c| c.apply != ChangeApply::WholeFile) {
         out.push(Finding::warning(
             "no-baseline",
-            "no local stock baseline: three-way diffs were not applied to the stock files (set one with `revised-sdk baseline check <dir>`)",
+            "no local stock baseline: diffs were not applied to the stock files (set one with `revised-sdk baseline check <dir>`)",
         ));
     }
     out

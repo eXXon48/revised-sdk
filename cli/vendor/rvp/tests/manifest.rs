@@ -86,3 +86,20 @@ fn manifest_bad_provides_refused() {
     let e = Manifest::parse(s.as_bytes()).unwrap_err().to_string();
     assert_eq!(e.matches("provides").count(), 1, "{e}");
 }
+
+#[test]
+fn paid_absent_is_false_and_not_emitted() {
+    let m = Manifest::parse(OK).unwrap();
+    assert!(!m.paid);
+    assert!(!String::from_utf8(m.to_canonical_json().unwrap()).unwrap().contains("\"paid\""));
+}
+
+#[test]
+fn paid_true_round_trips() {
+    let s = ok_str().replacen('{', "{ \"paid\": true,", 1);
+    let m = Manifest::parse(s.as_bytes()).unwrap();
+    assert!(m.paid);
+    let canon = m.to_canonical_json().unwrap();
+    assert!(String::from_utf8(canon.clone()).unwrap().contains("\"paid\":true"));
+    assert_eq!(Manifest::parse(&canon).unwrap(), m);
+}

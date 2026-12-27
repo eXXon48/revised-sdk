@@ -44,14 +44,36 @@ fn run(args: Vec<String>) -> i32 {
             _ => report::env_error_in(json, "baseline", "usage: revised-sdk baseline check <dir> | import <rootfs.tar> [--replace] | png-size <live>"),
         };
     }
+    if cmd == "delta" {
+        return delta_cmd(&rest[1..], json, &project);
+    }
     if cmd == "new" || cmd == "build" || cmd == "lint" {
         return project_command(&rest, json, &project);
     }
     report::env_error_in(
         json,
         &cmd,
-        &format!("unknown command {cmd:?} (setup, opera, new, build, lint, baseline, preview, push, unit)"),
+        &format!("unknown command {cmd:?} (setup, opera, new, build, lint, delta, baseline, preview, push, unit)"),
     )
+}
+
+/// `delta <stock-file> <new-file> <out>`: the binary diff a `changes:` entry with `apply: binary` ships.
+fn delta_cmd(args: &[String], json: bool, project: &std::path::Path) -> i32 {
+    let [stock, new, out] = args else {
+        return report::env_error_in(json, "delta", "usage: revised-sdk delta <stock-file> <new-file> <out>");
+    };
+    let read = |f: &String| std::fs::read(project.join(f)).map_err(|e| format!("{f}: {e}"));
+    let made = read(stock).and_then(|s| Ok(rvp::delta::make(&s, &read(new)?)));
+    let r = made.and_then(|d| std::fs::write(project.join(out), &d).map(|()| d.len()).map_err(|e| format!("{out}: {e}")));
+    match r {
+        Ok(n) => {
+            if !json {
+                println!("{out}: {n} bytes");
+            }
+            report::Report::new("delta", json!({"path": out, "size": n}), vec![]).emit(json)
+        }
+        Err(m) => report::env_error_in(json, "delta", &m),
+    }
 }
 
 /// `baseline import <tar> [--replace]`: unpack the rootfs into the engine volume and verify it.

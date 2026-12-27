@@ -28,9 +28,12 @@ function load(lateFw) {   // lateFw: window.framework appears only after the fir
     _contextChange: function (o) { calls.push(["ctx", o.ctxtId]); },
     _focusStackChange: function (l) { this._focusStack = l; },
     _appInstances: {}, _initApp: function (id) { this._appInstances[id] = emnaviFake(); } };
-  sb = { divElt: new Node("div"), homeBtn: { divElt: new Node("div") }, log: [],
+  sb = { divElt: new Node("div"), _appNameDiv: new Node("div"), homeBtn: { divElt: new Node("div") }, log: [],
     showHomeBtn: function (v) { this.log.push(["home", v]); this.homeBtn.divElt.style.display = v ? "block" : "none"; },
-    setAppName: function (t) { this.log.push(["name", t]); },
+    setAppName: function (t) {   // as the stock one: a .png is a picture instead of a text
+      var pic = t && t.indexOf(".png") >= 0;
+      this.log.push(["name", t]); this._appNameDiv.textContent = pic ? "" : t || ""; this._appNameDiv.style.backgroundImage = pic ? "url(" + t + ")" : "none";
+    },
     setSbnDisplayed: function (f) { this.log.push(["sbn", f]); },
     _homeBtnSelected: function () { this.log.push(["homeSel"]); } };
   sb.homeBtn.divElt.style.display = "none";
@@ -104,6 +107,15 @@ assert(inside(opened[0].root, ov)); assert.strictEqual(opened[0].assets, "/p1/ui
 assert.strictEqual(find(body, "rvp-inj-title").textContent, "Dash");
 opened[0].setTitle("X"); assert.strictEqual(find(body, "rvp-inj-title").textContent, "X");
 assert(find(body, "rvp-sdk-back"));
+
+// header_clock: the HMI's local time in the HMI's format; empty while the HMI has no time
+[["24hrs", "09:05"], ["12hrs", "9:05"], ["24hrs", "", 0]].forEach(function (c) {
+  load(); reg([P1]);
+  fw.common.getCurrentTime = function () { return c[2] === 0 ? 0 : new Date(2026, 11, 18, 9, 5).getTime(); };
+  fw.localize = { getTimeFormat: function () { return c[0]; } };
+  openApp(P1, { open: function () {}, close: function () {} });
+  assert.strictEqual(find(body, "rvp-inj-title").parentNode.children[2].textContent, c[1]);
+});
 
 // main_without_register
 load(); reg([P1]); var n0 = logs.length;
@@ -357,6 +369,21 @@ load(); reg([NAV]); nclosed = 0;
 openApp(NAV, { open: function () {}, close: function () { nclosed++; } });
 sb._homeBtnSelected(); assert.strictEqual(nclosed, 1); assert.deepStrictEqual(sb.log[sb.log.length - 1], ["homeSel"]);
 assert.strictEqual(find(body, "rvp-overlay"), null);
+// the title an app has set goes with the app; one the system has set meanwhile stays
+function nameNow() { return [sb._appNameDiv.textContent, sb._appNameDiv.style.backgroundImage]; }
+function titled(stock, run) {   // the name after an app that ran over a screen called stock
+  load(); reg([NAV]); sb.setAppName(stock);
+  openApp(NAV, { open: function (c) { nctx = c; } }); run(nctx); nctx.close();
+  assert.strictEqual(find(body, "rvp-overlay"), null);
+  return nameNow();
+}
+assert.deepStrictEqual(titled("Applications", function (c) { c.setTitle("Nav"); c.setTitle("Route"); }), ["Applications", "none"]);
+assert.deepStrictEqual(titled(null, function (c) { c.setTitle("Nav"); }), ["", "none"], "Home has no name");
+assert.deepStrictEqual(titled("a.png", function (c) { c.setTitle("Nav"); }), ["", "url(a.png)"], "a stock name that is a picture");
+assert.deepStrictEqual(titled("Applications", function (c) { c.setTitle("b.png"); }), ["Applications", "none"], "an app title that is a picture");
+assert.deepStrictEqual(titled("Applications", function (c) { c.setTitle("Nav"); sb.setAppName("Radio"); }), ["Radio", "none"]);
+assert.deepStrictEqual(titled("Applications", function (c) { c.setTitle("Nav"); sb.setAppName("Radio"); c.setTitle("Route"); }), ["Radio", "none"]);
+assert.deepStrictEqual(titled("Applications", function () { sb.setAppName("Radio"); }), ["Radio", "none"], "no title set by the app");
 // no stock status bar: the app still opens
 load(); reg([NAV]); delete fw.common; nctx = null;
 openApp(NAV, { open: function (c) { nctx = c; } }); assert(nctx); nctx.setTitle("x");
@@ -463,5 +490,35 @@ assert.strictEqual(find(body, "rvp-overlay"), null); assert.strictEqual(bg, 1);
 openApp(P1, { open: function () {}, close: function () { bg++; } });
 fw._contextChange({ ctxtId: "SoundTab", uiaId: "syssettings" });
 assert.strictEqual(find(body, "rvp-overlay"), null); assert.strictEqual(bg, 2);
+
+// reverse_camera_reopens: backupparking closes the open app and, once the screen under it is back,
+// the app opens again; another screen first, or an app opened meanwhile, drops the reopen
+function flush() { var f = frames; frames = []; f.forEach(function (x) { x(); }); }
+load(); reg([P1, NAVT]); var opens = 0, P1APP = { open: function () { opens++; } };
+fw._focusStack = [{ id: "system" }]; fw._contextChange({ ctxtId: "Applications", uiaId: "system" });
+openApp(P1, P1APP); assert.strictEqual(opens, 1);
+fw._focusStackChange([{ id: "backupparking" }, { id: "system" }]);
+assert.strictEqual(find(body, "rvp-overlay"), null, "the camera closes it");
+fw._contextChange({ ctxtId: "TVMCameraDisplay", uiaId: "backupparking" }); flush();
+assert.strictEqual(opens, 1, "not while the camera is up");
+fw._focusStackChange([{ id: "system" }, { id: "backupparking" }]);
+fw._contextChange({ ctxtId: "Applications", uiaId: "system" });
+assert.strictEqual(opens, 1, "debounced"); flush();
+assert.strictEqual(opens, 2, "reopened"); assert(find(body, "rvp-overlay"));
+// camera, then another screen: stays closed
+fw._focusStackChange([{ id: "backupparking" }, { id: "system" }]);
+fw._focusStackChange([{ id: "fmradio" }, { id: "backupparking" }]); flush();
+assert.strictEqual(opens, 2); assert.strictEqual(find(body, "rvp-overlay"), null);
+fw._focusStackChange([{ id: "system" }, { id: "fmradio" }]); flush();
+assert.strictEqual(opens, 2, "an old screen later does not reopen it");
+// the takeover reopens by itself on the compass; that open clears the pending reopen
+fw._initApp("emnavi"); var em2 = fw._appInstances.emnavi;
+fw._focusStackChange([{ id: "emnavi" }, { id: "system" }]); em2._contextTable.Compass.readyFunction();
+var nvS = scripts()[scripts().length - 1]; window.RevisedHMI.register("nv/navi", { open: function () {} }); nvS.onload();
+fw._focusStackChange([{ id: "backupparking" }, { id: "emnavi" }]);
+fw._focusStackChange([{ id: "emnavi" }, { id: "backupparking" }]); em2._contextTable.Compass.readyFunction();
+assert(find(body, "rvp-overlay"), "takeover back");
+fw._focusStackChange([{ id: "system" }, { id: "emnavi" }]); flush();
+assert.strictEqual(find(body, "rvp-overlay"), null, "Home later: nothing reopens");
 
 console.log("check-sdk ok");

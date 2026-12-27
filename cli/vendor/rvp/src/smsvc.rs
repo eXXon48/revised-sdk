@@ -21,14 +21,20 @@ pub const TRANLOGO_60FPS: &str =
 /// lowered while a navigation prompt plays. Exact string, like `TRANLOGO_60FPS`.
 pub const AUDIO_MANAGER_PROMPT_AUDIO: &str = "-m /usr/share/audio_management/audioMgr_SourceMatrix_JCI.lua -g unix:path=/tmp/dbus_service_socket --app unix:path=/tmp/dbus_service_socket --hmi unix:path=/tmp/dbus_hmi_socket -l /data_persist/cmu-re/pkg/cmu-re-prompt-audio/control_logic.lua -vvv";
 
-/// The stock Android Auto service whose process may get `AAPA_AA_HUD_PRELOAD`.
+/// The stock Android Auto service whose process may get `AAPA_AA_HUD_PRELOAD` or `AAPA_RETRY_PRELOAD`.
 pub const AAPA_SERVICE: &str = "//service[@name='jciAAPA']";
 
 /// `LD_PRELOAD` of the navigation bridge of package `cmu-re-aa-hud` into `jciAAPA`, which
 /// registers the stock Android Auto navigation callback and forwards turn data to that
-/// package's daemon. Exact node, inserted `into` `AAPA_SERVICE`; no other node is allowed there.
+/// package's daemon. Exact node, inserted `into` `AAPA_SERVICE`.
 pub const AAPA_AA_HUD_PRELOAD: &str =
     "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-aa-hud/lib/libaahud.so\"/>";
+
+/// `LD_PRELOAD` of a library of package `cmu-re-boot-order` into `jciAAPA`, which lets the stock
+/// retry loop repeat an Android Auto session request lost during start-up. Exact node, inserted
+/// `into` `AAPA_SERVICE`.
+pub const AAPA_RETRY_PRELOAD: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-boot-order/lib/libcmure-aa-retry.so\"/>";
 
 /// The stock CarPlay service whose process may get `CARPLAY_HUD_PRELOAD`.
 pub const CARPLAY_SERVICE: &str = "//service[@name='jciCARPLAY']";
@@ -39,11 +45,22 @@ pub const CARPLAY_SERVICE: &str = "//service[@name='jciCARPLAY']";
 pub const CARPLAY_HUD_PRELOAD: &str =
     "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-carplay-hud/lib/libcarplayhud.so\"/>";
 
-/// Stock services that may get one exact node inserted `into` them: (service xpath, node,
-/// effect shown to the curator).
-pub const PRELOADS: [(&str, &str, &str); 2] = [
+/// The stock Bluetooth connection manager whose process may get `BCA_NO_AUTOCALL_PRELOAD`.
+pub const BCA_SERVICE: &str = "//service[@name='jciBCA']";
+
+/// `LD_PRELOAD` of a library of package `cmu-re-multidevice-bt` into `jciBCA`, which keeps the
+/// connection manager from calling paired phones by itself. Exact node, inserted `into`
+/// `BCA_SERVICE`; no other node is allowed there.
+pub const BCA_NO_AUTOCALL_PRELOAD: &str =
+    "<environ_var env_name=\"LD_PRELOAD\" env_value=\"/data_persist/cmu-re/pkg/cmu-re-multidevice-bt/lib/libno-autocall.so\"/>";
+
+/// Nodes that may be inserted `into` a stock service, each exactly as written here: (service
+/// xpath, node, effect shown to the curator).
+pub const PRELOADS: [(&str, &str, &str); 4] = [
     (AAPA_SERVICE, AAPA_AA_HUD_PRELOAD, "the Android Auto service loads the navigation bridge of cmu-re-aa-hud"),
+    (AAPA_SERVICE, AAPA_RETRY_PRELOAD, "cmu-re-boot-order makes the Android Auto service repeat a session request lost during start-up"),
     (CARPLAY_SERVICE, CARPLAY_HUD_PRELOAD, "the CarPlay service loads the navigation bridge of cmu-re-carplay-hud"),
+    (BCA_SERVICE, BCA_NO_AUTOCALL_PRELOAD, "cmu-re-multidevice-bt stops the unit from calling phones over Bluetooth by itself"),
 ];
 
 pub const SM_FILES: [&str; 2] = ["/jci/sm/sm.conf", "/jci/sm/sm_WCP.conf"];
@@ -104,8 +121,8 @@ fn parse_file(live: &str, data: &[u8]) -> Result<Decl, RvpError> {
             sets.insert(stock_set(live, op, xpath, value)?);
             continue;
         }
-        if let Some(preload) = PRELOADS.iter().find(|p| op["insert"]["xpath"].as_str() == Some(p.0)) {
-            sets.insert(stock_preload(live, op, preload)?);
+        if let Some(p) = PRELOADS.iter().find(|p| op["insert"]["xpath"].as_str() == Some(p.0)) {
+            sets.insert(stock_preload(live, op, p.0)?);
             continue;
         }
         let (name, on_demand) = new_service(live, op)?;
@@ -128,22 +145,20 @@ fn stock_set(live: &str, op: &serde_json::Value, xpath: &str, value: &str) -> Re
     Ok((xpath.to_string(), value.to_string(), why.to_string()))
 }
 
-/// An insert into one of the `PRELOADS` services: only its exact node, with a reason. Recorded
+/// An insert into one of the `PRELOADS` services: only its exact nodes, with a reason. Recorded
 /// like a set so the curator sees it among the stock edits.
-fn stock_preload(
-    live: &str,
-    op: &serde_json::Value,
-    &(svc, allowed, _): &(&str, &str, &str),
-) -> Result<(String, String, String), RvpError> {
+fn stock_preload(live: &str, op: &serde_json::Value, svc: &str) -> Result<(String, String, String), RvpError> {
     let name = &svc["//service[@name='".len()..svc.len() - 2];
-    if op["insert"]["position"].as_str() != Some("into") || op["insert"]["node"].as_str() != Some(allowed) {
-        return Err(err(format!("{live}: the only node allowed into {name} is {allowed}")));
+    let allowed: Vec<&str> = PRELOADS.iter().filter(|p| p.0 == svc).map(|p| p.1).collect();
+    let node = op["insert"]["node"].as_str().unwrap_or_default();
+    if op["insert"]["position"].as_str() != Some("into") || !allowed.contains(&node) {
+        return Err(err(format!("{live}: the only nodes allowed into {name}: {}", allowed.join(" or "))));
     }
     let why = op["insert"]["reason"].as_str().map(str::trim).unwrap_or_default();
     if why.is_empty() {
         return Err(err(format!("{live}: insert into {name}: reason missing (say why this stock service changes)")));
     }
-    Ok((format!("{svc}/environ_var"), allowed.to_string(), why.to_string()))
+    Ok((format!("{svc}/environ_var"), node.to_string(), why.to_string()))
 }
 
 /// An insert op adding the package's own `<service>`: `(name, on_demand)`.
