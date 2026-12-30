@@ -136,7 +136,7 @@ connections: the clock may have started again.
 | `lateral` | g, positive in a left turn | 1 s |
 | `longitudinal` | g, positive when speeding up | 1 s |
 | `throttle` | accelerator pedal, % (sent while the engine runs) | on change |
-| `brake.pressure` | brake pressure in sensor counts above the released pedal; no unit | 1 s |
+| `brake.pressure` | brake pressure, MPa above the released pedal; sensor counts of 0.032768 MPa before `cmu-re-vehicled` 0.3.0 | 1 s |
 | `wheelspin` | %, driven wheels against the free-rolling ones (from 5 km/h; known models only) | 1 s |
 | `sideslip` | deg, positive with the nose left of the path (from 20 km/h, else 0) | 1 s |
 | `slide` | boolean | 1 s |
